@@ -1,0 +1,125 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwF4MwPeN3cbZNWS0Le/HazCzkWzN6Iiam2bWZj0vcOLOBGk3QlS6MjZMuTlkWIHrb5N6sOVdHxGZWY0PxV2jeIyBjglswZE9COxXCIszd574aOMyyNXMbbwPaeGBHkNE+GOi/YQlWSEuifuSsagC5PVkeGZjm+cXX2OrjfeSvcnvVN4EM/+knZ/pZ3KUV1EYN3EFXFS1xqbj1h1ftrRRr3w0oWLhVygbYVuNELy7PyXPCpS2lriMg0bti7uRcPkGnfrqjbRZIIl3RXVbJrhIRLht61t2regEfjxZg0NdxQboCRiqWqlYrZUm0lHsQPtSRnEBaQ4qI5jyBV6BmY1qPQIDAQAB",
+  "name": "네이버 매물 → 매경(이실장) 자동등록",
+  "version": "1.8.0",
+  "description": "네이버 부동산 매물 정보를 읽어 매경 이실장(aipartner)과 부동산써브 매물 등록 폼에 자동으로 채워줍니다.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "contentSettings",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://new.land.naver.com/*",
+    "https://fin.land.naver.com/*",
+    "https://m.land.naver.com/*",
+    "https://land.naver.com/*",
+    "https://www.aipartner.com/*",
+    "https://ma.serve.co.kr/*",
+    "https://www.serve.co.kr/*",
+    "https://maps.apigw.ntruss.com/*",
+    "https://naveropenapi.apigw.ntruss.com/*",
+    "https://dapi.kakao.com/*",
+    "https://landthumb-phinf.pstatic.net/*",
+    "https://api.ipify.org/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*",
+    "https://www.eais.go.kr/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "네이버 매물 → 매경 등록"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://new.land.naver.com/*",
+        "https://fin.land.naver.com/*",
+        "https://m.land.naver.com/*",
+        "https://land.naver.com/*"
+      ],
+      "js": [
+        "naver_hook.js",
+        "geo_main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://new.land.naver.com/*",
+        "https://fin.land.naver.com/*",
+        "https://m.land.naver.com/*",
+        "https://land.naver.com/*"
+      ],
+      "js": [
+        "common.js",
+        "naver.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://www.aipartner.com/*",
+        "https://ma.serve.co.kr/*",
+        "https://www.serve.co.kr/*"
+      ],
+      "js": [
+        "geo_main.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.aipartner.com/*"
+      ],
+      "js": [
+        "common.js",
+        "aipartner.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://ma.serve.co.kr/*",
+        "https://www.serve.co.kr/*"
+      ],
+      "js": [
+        "common.js",
+        "serve.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.eais.go.kr/*"
+      ],
+      "js": [
+        "eais_hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://www.eais.go.kr/*"
+      ],
+      "js": [
+        "ledger_owner.js",
+        "eais.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ]
+}

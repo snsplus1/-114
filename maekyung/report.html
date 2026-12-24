@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>매물 보고서</title>
+<style id="sheetCss">
+  .sheet { --c: #2f63e6; --tint: #eef3ff; --line: #c9d7fb; --phone: #e03131;
+    width: 800px; box-sizing: border-box; padding: 30px 30px 24px; background: #fff; color: #222;
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; font-size: 13px; line-height: 1.5; }
+  .sheet * { box-sizing: border-box; }
+  .sheet .head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 10px; border-bottom: 3px solid var(--c); }
+  .sheet .head .name { font-size: 17px; font-weight: 800; color: var(--c); }
+  .sheet .head .name .sub2 { color: #333; font-weight: 600; }
+  .sheet .head .meta { font-size: 11.5px; color: #777; }
+  .sheet .badge { display: inline-block; margin-top: 14px; padding: 3px 9px; border-radius: 5px; background: var(--c); color: #fff; font-weight: 700; font-size: 12px; }
+  .sheet h1 { margin: 8px 0 4px; font-size: 22px; line-height: 1.3; font-weight: 800; color: #111; }
+  .sheet .addr { color: #555; font-size: 13px; margin-bottom: 12px; }
+  .sheet .top { display: flex; gap: 16px; }
+  .sheet .map { flex: 0 0 54%; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; height: 270px; background: #f3f3f3; }
+  .sheet .map img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sheet .info { flex: 1; min-width: 0; }
+  .sheet .price { border: 1px solid var(--line); background: var(--tint); border-radius: 8px; padding: 12px 14px; font-size: 20px; font-weight: 800; color: var(--c); line-height: 1.3; }
+  .sheet .price .unit { font-size: 13px; font-weight: 600; color: #444; margin-top: 2px; }
+  .sheet.sale .map { height: auto; min-height: 270px; position: relative; }
+  .sheet.sale .map img { position: absolute; inset: 0; }
+  .sheet.sale td { padding: 5px 6px; font-size: 12.5px; }
+  .sheet table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .sheet td { padding: 7px 6px; border-bottom: 1px solid #e6e6e6; font-size: 13px; }
+  .sheet td:first-child { color: #666; width: 34%; }
+  .sheet td:last-child { font-weight: 600; }
+  .sheet .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 12px; }
+  .sheet .ph { position: relative; aspect-ratio: 4 / 2.6; border-radius: 6px; overflow: hidden; background: #eee; }
+  .sheet .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sheet .photos.n1 { grid-template-columns: 1fr; } .sheet .photos.n1 .ph { aspect-ratio: 16 / 7; }
+  .sheet .photos.n2, .sheet .photos.n4 { grid-template-columns: repeat(2, 1fr); } .sheet .photos.n2 .ph, .sheet .photos.n4 .ph { aspect-ratio: 4 / 2.5; }
+  .sheet .photos.n1 .wm { font-size: 30px; } .sheet .photos.n2 .wm, .sheet .photos.n4 .wm { font-size: 24px; }
+  .sheet .wm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff;
+    font-size: 19px; font-weight: 800; letter-spacing: 1px; opacity: .85; text-shadow: 0 1px 4px rgba(0,0,0,.55); pointer-events: none; text-align: center; padding: 0 8px; }
+  .sheet .tags { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .sheet .tag { padding: 3px 10px; border-radius: 14px; background: var(--tint); color: var(--c); font-size: 12px; }
+  .sheet .descRow { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; display: flex; gap: 16px; align-items: flex-start; }
+  .sheet .desc { flex: 1; min-width: 0; white-space: pre-wrap; font-size: 13px; color: #333; min-height: 20px; }
+  .sheet .ophoto { flex: 0 0 250px; }
+  .sheet .ophoto img { width: 100%; max-height: 330px; object-fit: cover; border-radius: 8px; display: block; border: 1px solid #e3e3e3; }
+  .sheet .foot { margin-top: 14px; padding-top: 10px; border-top: 2px solid #222; display: flex; justify-content: space-between; align-items: center; }
+  .sheet .foot b { font-size: 15px; }
+  .sheet .foot .sub { font-size: 12px; color: #444; }
+  .sheet .foot .tel { font-size: 21px; font-weight: 800; color: var(--phone); white-space: nowrap; }
+  .sheet .note { margin-top: 6px; font-size: 10.5px; color: #999; }
+  .sheet.nomap .map { display: none; }
+  .sheet .hide { display: none !important; }
+</style>
+<style>
+  body { margin: 0; background: #e9ecef; font: 13px "Malgun Gothic", sans-serif; }
+  #bar { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid #ccc; padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #bar .sw { width: 24px; height: 24px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #aaa; cursor: pointer; }
+  #bar .sw.on { box-shadow: 0 0 0 2px #333; }
+  #bar button { padding: 6px 12px; border: 1px solid #bbb; background: #f8f8f8; border-radius: 5px; cursor: pointer; font: inherit; }
+  #bar button.main { background: #222; color: #fff; border-color: #222; }
+  #bar input { padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font: inherit; width: 130px; }
+  #msg { color: #666; font-size: 12px; }
+  #office, #picker { background: #fff; border-bottom: 1px solid #ddd; padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #picker img { width: 84px; height: 56px; object-fit: cover; border-radius: 4px; cursor: pointer; opacity: .35; border: 2px solid transparent; }
+  #picker img.on { opacity: 1; border-color: #222; }
+  #descPick { background: #fff; border-bottom: 1px solid #ddd; padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #descPick .di { padding: 3px 9px; border: 1px solid #bbb; border-radius: 12px; cursor: pointer; font-size: 12px; background: #f8f8f8; user-select: none; }
+  #descPick .di.off { opacity: .45; text-decoration: line-through; background: #fff; }
+  #descPick.alloff .di { display: none; }
+  @media print { #descPick { display: none !important; } }
+  #wrap { padding: 20px; display: flex; justify-content: center; }
+  [contenteditable]:hover { outline: 1px dashed #aaa; }
+  @media print {
+    @page { size: A4; margin: 8mm; }
+    body { background: #fff; }
+    #bar, #office, #picker { display: none !important; }
+    #wrap { padding: 0; }
+    [contenteditable]:hover { outline: none; }
+  }
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>색상</b>
+  <span class="sw" data-c="red" style="background:#d92b2b"></span>
+  <span class="sw" data-c="blue" style="background:#2f63e6"></span>
+  <span class="sw" data-c="black" style="background:#222"></span>
+  <span class="sw" data-c="green" style="background:#1f9d55"></span>
+  <button class="main" id="btnPng">이미지로 저장 (PNG)</button>
+  <button id="btnPrint">PDF 저장 / 인쇄</button>
+  <span id="msg"></span>
+</div>
+<div id="office" style="color:#666;font-size:12px">업소명·대표·등록번호·전화번호·업소 사진은 확장 팝업의 <b>매물 보고서</b> 칸에서 바꿉니다 (바꾸면 여기에 바로 반영).</div>
+<div id="picker"><b>사진</b> <select id="pickCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select>장 <span id="pickInfo" style="color:#888;font-size:12px"></span></div>
+<div id="descPick"><b>설명</b> <label style="cursor:pointer"><input type="checkbox" id="descOn" checked> 넣기</label>
+  <span style="color:#888;font-size:12px">항목을 눌러 넣고 빼세요 →</span> <span id="descItems" style="display:contents"></span></div>
+<div id="wrap">
+  <div class="sheet" id="sheet">
+    <div class="head">
+      <div class="name"><span id="hName"></span> <span class="sub2">매물 보고서</span></div>
+      <div class="meta" id="hMeta"></div>
+    </div>
+    <div class="badge" id="badge"></div>
+    <h1 id="title" contenteditable="true"></h1>
+    <div class="addr" id="addr" contenteditable="true"></div>
+    <div class="top">
+      <div class="map" id="map"></div>
+      <div class="info">
+        <div class="price" id="price" contenteditable="true"></div>
+        <table id="rows"></table>
+      </div>
+    </div>
+    <div class="photos" id="photos"></div>
+    <div class="tags" id="tags"></div>
+    <div class="descRow">
+      <div class="desc" id="desc" contenteditable="true"></div>
+      <div class="ophoto hide" id="ophoto"></div>
+    </div>
+    <div class="foot">
+      <div><b id="fName"></b><div class="sub" id="fSub"></div></div>
+      <div class="tel" id="fTel"></div>
+    </div>
+    <div class="note">※ 본 자료는 참고용이며, 계약 전 현장 및 공부(등기부·건축물대장) 확인이 필요합니다.</div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script src="report.js"></script>
+</body>
+</html>

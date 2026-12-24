@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 380px; margin: 0; font: 13px/1.4 "Malgun Gothic", sans-serif; color: #222; }
+  header { background: #f36f21; color: #fff; padding: 10px 12px; font-weight: bold; }
+  main { padding: 10px 12px; }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .row label { width: 78px; flex: none; color: #555; font-size: 12px; }
+  .row input, .row select, .row textarea { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font: inherit; }
+  .row input.half { flex: 1; }
+  textarea { height: 60px; resize: vertical; }
+  button { width: 100%; padding: 9px; border: 0; border-radius: 6px; font: bold 14px inherit; cursor: pointer; margin-top: 4px; }
+  #btnFetch { background: #03c75a; color: #fff; }
+  #btnSend { background: #f36f21; color: #fff; }
+  #btnServe { background: #2f63e6; color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { margin: 8px 0; font-size: 12px; color: #444; white-space: pre-line; }
+  .err { color: #d00 !important; }
+  .hint { font-size: 11px; color: #888; margin-top: 6px; }
+  #form { display: none; }
+  .small { width: auto; flex: none; padding: 4px 10px; margin: 0; font-size: 12px; background: #eee; color: #333; }
+  .tpl { border: 1px solid #f3c7a8; border-radius: 6px; padding: 8px; margin: 8px 0; background: #fffaf6; }
+  .tpl h4 { margin: 0 0 6px; font-size: 13px; color: #c4530f; }
+  .tpl textarea { width: 100%; box-sizing: border-box; height: 150px; font: 12px/1.4 "Malgun Gothic", sans-serif; }
+  #footerText { height: 90px; }
+  details summary { cursor: pointer; font-size: 12px; color: #555; margin: 4px 0; }
+  .count { font-size: 11px; color: #888; text-align: right; }
+  .count.over { color: #d00; font-weight: bold; }
+  #description { height: 140px; }
+</style>
+</head>
+<body>
+<header>네이버 매물 → 매경(이실장) 자동등록</header>
+<main>
+  <div id="reg" style="display:none">
+    <div class="tpl">
+      <h4>처음 1회 사용자 등록</h4>
+      <div class="row"><label>이메일</label><input id="regEmail" type="email" placeholder="name@example.com"></div>
+      <button id="btnReg" style="background:#f36f21;color:#fff">등록</button>
+      <div id="regMsg" class="err" style="font-size:12px;margin-top:4px"></div>
+      <div class="hint">사용자 확인을 위해 하루 처음 사용할 때 한 번, 등록한 이메일·IP 주소·기기 ID·처음 사용일·사용일수가 관리자에게 전송됩니다.</div>
+      <div style="margin-top:6px">쓰던 백업 파일이 있으면 등록하지 말고 <a href="backup.html" target="_blank">복구하기</a>를 누르세요.</div>
+    </div>
+  </div>
+  <div id="blocked" style="display:none">
+    <div class="tpl">
+      <h4 id="blockedTitle">⛔ 사용이 중지된 기기입니다</h4>
+      <div class="hint" id="blockedText">관리자가 이 기기(또는 등록 이메일)의 사용을 중지했습니다. 관리자에게 문의해주세요.</div>
+      <div class="hint" id="blockedInfo"></div>
+      <div style="margin-top:6px"><a href="backup.html" target="_blank">백업과 복구</a></div>
+    </div>
+  </div>
+  <div id="app">
+  <button id="btnFetch">① 현재 네이버 매물 가져오기</button>
+  <div id="status">네이버 부동산에서 매물 상세를 열어둔 상태로 눌러주세요.</div>
+
+  <div id="form">
+    <div class="row"><label>매물종류</label><select id="offeringsGbn"></select></div>
+    <div class="row"><label>거래유형</label><select id="offerGbn"></select></div>
+    <div class="row"><label>시/도</label><input id="city"><label style="width:auto">구</label><input id="gu"></div>
+    <div class="row"><label>읍/면/동</label><input id="dongArea"><label style="width:auto">법정동코드</label><input id="cortarNo"></div>
+    <div class="row"><label>단지명</label><input id="complexName"></div>
+    <div class="row" data-for="land"><label>대지면적㎡</label><input id="landSpace"></div>
+    <div class="row" data-for="bld"><label>연면적/건축㎡</label><input id="totalArea" placeholder="연면적"><input id="buildArea" placeholder="건축면적"></div>
+    <div class="row" data-for="bld"><label>지상/지하층</label><input id="groundFloors" placeholder="지상 층수"><input id="underFloors" placeholder="지하 (없으면 0)"></div>
+    <div class="row" data-for="sale"><label>융자금</label><input id="loanText" placeholder="없음 / 시세대비 30% 이상 / 5억"></div>
+    <div class="row" data-for="bld"><label>위반건축물</label><select id="illegal"><option value="">표시 안함</option><option value="N">해당없음</option><option value="Y">위반건축물</option></select></div>
+    <div class="row" data-for="land"><label>용도지역</label><input id="useArea" placeholder="예: 준공업지역"></div>
+    <div class="row" data-for="unit"><label>동 / 호</label><input id="dong" placeholder="101"><input id="ho" placeholder="호 (필수)"></div>
+    <div class="row" data-for="unit"><label>공급/전용㎡</label><input id="supplySpace"><input id="exclusiveSpace"></div>
+    <div class="row" data-for="unit"><label>층 / 총층</label><input id="floor"><input id="totalFloor"></div>
+    <div class="row" data-for="unit"><label>방 / 욕실</label><input id="rooms"><input id="baths"></div>
+    <div class="row"><label>방향</label><select id="direction"></select>
+      <select id="directionBase"><option value="A">거실기준</option><option value="B">안방기준</option><option value="C">주된 출입구기준</option></select></div>
+    <div class="row"><label>매매가(만원)</label><input id="dealPrice"></div>
+    <div class="row"><label>보증금/월세</label><input id="deposit" placeholder="보증금·전세금"><input id="rent" placeholder="월세"></div>
+    <div class="row"><label>입주가능일</label><input id="moveIn" placeholder="즉시 / 20270301"></div>
+    <div class="row"><label>관리비</label><input id="managementFee" placeholder="예: 25만원 / 건물내규"></div>
+    <div class="row"><label>총주차/가능</label><input id="totalParking" placeholder="대수"><select id="parkingPossible"><option value="">주차 선택</option><option value="Y">가능</option><option value="N">불가능</option></select></div>
+    <div class="row"><label>사용승인일</label><input id="buildDate" placeholder="20130731"><select id="buildDateType"><option value="A">사용승인일</option><option value="B">사용검사일</option><option value="C">준공인가일</option></select></div>
+    <div class="row"><label>위도</label><input id="lat" placeholder="37.54…"><label style="width:auto">경도</label><input id="lng" placeholder="127.05…"></div>
+    <div class="row"><label>지번</label><input id="jibun" placeholder="317-23 (비우면 좌표로 찾음)"><label style="width:auto">용도</label><input id="buildingUse" placeholder="업무시설"></div>
+    <div class="row"><label>매물특징</label><input id="feature" maxlength="40" placeholder="40자 이내"></div>
+    <div class="tpl">
+      <h4>매물설명 템플릿</h4>
+      <div class="row"><label>사용할 템플릿</label><select id="tplActive"></select><button class="small" id="btnApply">적용</button></div>
+      <label style="cursor:pointer;font-size:12px;display:block;margin-bottom:4px"><input type="checkbox" id="tplAuto"> 매물을 가져올 때 매물종류에 맞는 템플릿을 자동으로 선택</label>
+      <details>
+        <summary>템플릿 편집 (최대 10개 저장)</summary>
+        <div class="row"><label>편집할 칸</label><select id="tplSlot"></select></div>
+        <div class="row"><label>이름</label><input id="tplName" placeholder="예: 사무실 기본"></div>
+        <textarea id="tplBody" placeholder="{보증금} {월세} 같은 칸이 네이버 값으로 바뀝니다"></textarea>
+        <div class="row" style="margin-top:4px"><button class="small" id="btnTplSave">이 칸에 저장</button><button class="small" id="btnTplClear">이 칸 비우기</button></div>
+        <div style="font-size:12px;color:#555;margin-top:6px">마지막 반복문구 (모든 템플릿 끝에 붙음)</div>
+        <textarea id="footerText"></textarea>
+        <div class="row" style="margin-top:4px"><button class="small" id="btnFooterSave">반복문구 저장</button></div>
+        <div class="hint" id="tplKeys" style="white-space:pre-line"></div>
+      </details>
+    </div>
+    <div class="row"><label>매물설명</label><textarea id="description"></textarea></div>
+    <div class="count" id="descCount"></div>
+    <div class="tpl">
+      <label style="cursor:pointer;font-weight:bold;color:#c4530f"><input type="checkbox" id="lgOn"> 광고 등록·써브 임시저장 후 건축물대장도 열람 (세움터)</label>
+      <div id="lgBox" style="display:none;margin-top:6px">
+        <div class="row"><label>세움터 아이디</label><input id="lgId" autocomplete="off"></div>
+        <div class="row"><label>비밀번호</label><input id="lgPw" type="password" autocomplete="new-password"><button type="button" class="small" id="lgPwShow" title="비밀번호 보기" aria-label="비밀번호 보기" aria-pressed="false">👁</button></div>
+        <label style="cursor:pointer;font-size:12px"><input type="checkbox" id="lgPng"> 열람 화면을 PNG로 저장하고 창 닫기</label>
+        <div class="hint">비밀번호는 파일로 저장하지 않습니다. 크롬을 닫으면 지워지므로 다시 넣어주세요. 비워두면 세움터 화면에서 직접 로그인합니다. 열람 창을 열기 위해 세움터 사이트의 팝업을 허용합니다.</div>
+        <div class="row" style="margin-top:4px"><button class="small" id="lgNow">지금 이 매물 건축물대장 열기</button></div>
+        <div class="hint" id="lgMsg"></div>
+      </div>
+    </div>
+    <div class="tpl">
+      <h4>의뢰인 이름 (이 매물의 의뢰인을 선택)</h4>
+      <div style="margin-bottom:3px"><label style="cursor:pointer;font-size:12px"><input type="radio" name="client" value="" checked> 선택 안 함</label></div>
+      <div class="row" style="margin-bottom:3px"><input type="radio" name="client" value="0" style="flex:none"><input id="client0" maxlength="40" placeholder="의뢰인 이름 1"></div>
+      <div class="row" style="margin-bottom:3px"><input type="radio" name="client" value="1" style="flex:none"><input id="client1" maxlength="40" placeholder="의뢰인 이름 2"></div>
+      <div class="row" style="margin-bottom:3px"><input type="radio" name="client" value="2" style="flex:none"><input id="client2" maxlength="40" placeholder="의뢰인 이름 3"></div>
+      <div class="hint">고른 이름이 전자 홍보확인서의 "의뢰인 이름" 칸에 들어갑니다. 고르지 않으면 그 칸 옆에 이름 버튼이 나옵니다. 확인 체크와 서명은 의뢰인이 직접 하고, 서명이 끝나면 [작성완료]는 자동으로 누릅니다.</div>
+      <label style="cursor:pointer;font-size:12px;display:block;margin-top:6px"><input type="checkbox" id="clientAgree"> 이 매물의 소유자와 의뢰인에게 개인정보 수집·제공 동의를 모두 받았습니다</label>
+      <div class="hint">체크한 매물만 검증 화면의 (필수) 동의 칸을 자동으로 체크합니다. 매물을 새로 가져오면 이름 선택과 이 체크가 풀립니다.</div>
+    </div>
+    <div class="row"><label>검증방식</label><select id="lgVerify"><option value="">선택 안 함 (직접 고르기)</option><option value="mobile">모바일 확인</option><option value="promo">(구) 홍보확인서</option></select></div>
+    <div class="hint" style="margin:0 0 6px">광고 등록 뒤 검증 화면에서 선택합니다. 건축물대장 열람을 켜면 소유자명과 개인/법인도 채웁니다. 의뢰인 서명과 결제는 직접 합니다.</div>
+    <button id="btnSend">② 매경에 자동 입력 시작</button>
+    <button id="btnServe">② 부동산써브에 자동 입력 시작</button>
+    <label style="display:block;margin-top:4px;cursor:pointer;color:#2f63e6"><input type="checkbox" id="svTemp"> 써브: 입력이 끝나면 자동으로 임시저장</label>
+    <div class="hint">※ 자동 입력 후 내용을 확인하고 매경의 [광고하기], 써브의 [매물등록] 버튼은 직접 눌러주세요.</div>
+    <div class="tpl" style="margin-top:10px">
+      <h4>매물 보고서</h4>
+      <div class="row"><label>색상</label>
+        <label style="width:auto"><input type="radio" name="rptColor" value="red"> <span style="color:#d92b2b">빨강</span></label>
+        <label style="width:auto"><input type="radio" name="rptColor" value="blue" checked> <span style="color:#2f63e6">파랑</span></label>
+        <label style="width:auto"><input type="radio" name="rptColor" value="black"> 검정</label>
+        <label style="width:auto"><input type="radio" name="rptColor" value="green"> <span style="color:#1f9d55">초록</span></label>
+      </div>
+      <div class="row"><label>업소명</label><input id="oName" placeholder="예: OO공인중개사사무소"></div>
+      <div class="row"><label>대표중개사</label><input id="oCeo"></div>
+      <div class="row"><label>등록번호</label><input id="oReg"></div>
+      <div class="row"><label>전화번호</label><input id="oTel" placeholder="010-0000-0000"></div>
+      <div class="row"><label>업소 사진</label><input id="oPhoto" type="file" accept="image/*">
+        <img id="oPhotoPrev" style="display:none;width:48px;height:36px;object-fit:cover;border-radius:4px;flex:none">
+        <button class="small" id="oPhotoDel" style="display:none">빼기</button></div>
+      <div class="hint" id="officeMsg" style="margin:0 0 4px">한 번 입력하면 저장되어 매번 자동으로 들어갑니다.</div>
+      <button id="btnReport" style="background:#333;color:#fff">③ 매물 보고서 만들기</button>
+      <div class="hint">사진 6장(업소명 워터마크)·지도·가격·면적이 들어간 보고서를 새 탭에서 열고, PNG나 PDF로 저장합니다.</div>
+    </div>
+  </div>
+  <details style="margin-top:8px">
+    <summary>⚙️ 네이버 API 설정 (번지 찾기·보고서 지도)</summary>
+    <div class="hint">네이버에 번지가 없을 때 위도·경도로 번지를 찾습니다. 네이버 클라우드 플랫폼(ncloud.com) → Maps → Application 등록 (Reverse Geocoding 체크) 후 받은 키를 넣으세요.</div>
+    <div class="hint" id="keyState" style="font-weight:bold"></div>
+    <div class="hint">내 키를 쓰려면 아래에 입력하고 저장하세요. 비워두면 프로그램 기본 키를 씁니다.</div>
+    <div class="row"><label>Client ID</label><input id="ncpId" autocomplete="off" placeholder="x-ncp-apigw-api-key-id"></div>
+    <div class="row"><label>Secret</label><input id="ncpSecret" type="password" autocomplete="off" placeholder="x-ncp-apigw-api-key"></div>
+    <div class="row"><label>카카오(선택)</label><input id="kakaoKey" type="password" autocomplete="off" placeholder="REST API 키 – 네이버 실패 시 사용"></div>
+    <div class="row"><button class="small" id="btnKakaoSave" style="width:auto">키 저장</button><button class="small" id="btnKeyReset" style="width:auto">기본 키 사용</button><button class="small" id="btnGeoTest" style="width:auto">좌표로 번지 찾기 시험</button></div>
+  </details>
+  <div class="hint" id="regInfo"></div>
+  <div style="margin-top:6px"><a href="backup.html" target="_blank">백업과 복구</a> <span class="hint">설정이 바뀌면 하루 한 번 다운로드 폴더의 확장백업에 자동 저장합니다(API 키 포함).</span></div>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="popup.js"></script>
+<script type="module" src="update.js"></script>
+</body>
+</html>
