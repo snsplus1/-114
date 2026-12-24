@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>세븐프로그램 업데이터</title>
+<link rel="stylesheet" href="guide.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header><h1>세븐프로그램</h1><button id="refresh" type="button" class="plain">다시 확인</button></header>
+<section id="pick">
+  <h2>먼저 폴더를 골라 주세요</h2>
+  <p>압축을 풀어 만든 <b>세븐프로그램</b> 폴더를 고릅니다. 프로그램이 모두 이 폴더에 들어갑니다. 크롬이 물으면 <b>허용</b>을 눌러 주세요.</p>
+  <button id="choose" type="button">폴더 고르기</button>
+</section>
+<p id="msg" role="status"></p>
+<section id="how" hidden>
+  <h2 id="howTitle"></h2>
+  <button id="openExt" type="button">확장 관리 화면 열기</button>
+  <div id="guide"></div>
+  <button id="howClose" type="button" class="plain">안내 닫기</button>
+</section>
+<ul id="list"></ul>
+<footer><p id="where"></p><p>폴더를 지우거나 옮기면 프로그램이 멈춥니다.</p><p id="ver"></p></footer>
+<script src="guide.js"></script>
+<script type="module" src="panel.js"></script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>압구정 재건축 유튜브 모아보기</title>
+<link rel="icon" href="icons/48.png">
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<section id="reg" class="gate" hidden>
+  <h2>처음 1회 사용자 등록</h2>
+  <form id="regForm" novalidate>
+    <label for="regEmail">이메일</label>
+    <input id="regEmail" type="email" autocomplete="email" placeholder="name@example.com">
+    <p id="regMsg" class="need" role="alert"></p>
+    <button class="primary" type="submit">등록</button>
+  </form>
+  <p class="help">사용자 확인을 위해 이메일, IP 주소, 기기 번호, 사용일, 브라우저 정보가 관리자에게 메일로 전송되고 관리자 시트에 저장됩니다. 이 프로그램으로 만든 대본도 관리자에게 함께 전송됩니다.</p>
+  <p>쓰던 백업 파일이 있으면 등록하지 말고 <a href="backup.html" target="_blank">복구하기</a>를 누르세요.</p>
+</section>
+<section id="blocked" class="gate" hidden>
+  <h2 id="blockedTitle">사용이 중지된 기기입니다</h2>
+  <p id="blockedText"></p>
+  <p class="help" id="blockedInfo"></p>
+  <p><a href="backup.html" target="_blank">백업과 복구</a></p>
+</section>
+
+<div id="app" hidden>
+<aside>
+  <h1>압구정 재건축<br>유튜브 모아보기</h1>
+  <form id="form">
+    <label for="keyword">검색어</label>
+    <input id="keyword" required maxlength="200" aria-describedby="keywordHelp">
+    <p class="help" id="keywordHelp">띄어쓰기는 모두 포함, 쉼표는 둘 중 하나를 뜻합니다.</p>
+
+    <label for="days">기간 (1~365일)</label>
+    <div class="days"><span>최근</span><input id="days" type="number" min="1" max="365" step="1" required><span>일</span></div>
+    <div class="presets" id="presets">
+      <button type="button" data-days="1">1일</button>
+      <button type="button" data-days="7">7일</button>
+      <button type="button" data-days="30">30일</button>
+      <button type="button" data-days="90">90일</button>
+      <button type="button" data-days="365">365일</button>
+    </div>
+    <div class="dates">
+      <div><label for="start">시작일</label><input id="start" type="date" required></div>
+      <div><label for="end">종료일</label><input id="end" type="date" required></div>
+    </div>
+    <p class="need" id="dateMsg" role="alert"></p>
+
+    <div class="row"><span class="label" id="guideLabel">추천 채널</span><span id="channelCount">0/100</span></div>
+    <table class="guide" aria-labelledby="guideLabel">
+      <thead><tr><th><span class="sr">선택</span></th><th>채널핸들(@)</th><th>채널명</th></tr></thead>
+      <tbody id="guide"></tbody>
+    </table>
+    <p class="help" id="guideMsg" role="status"></p>
+    <button type="button" id="findChannels">검색어로 추천 채널 찾기</button>
+    <p class="help">검색어에 맞는 영상을 많이 올린 채널을 10개까지 보여줍니다. 체크하면 바로 영상을 가져옵니다.</p>
+
+    <label for="channels">다른 채널 추가</label>
+    <textarea id="channels" rows="4" spellcheck="false" placeholder="한 줄에 하나씩&#10;채널명, @핸들, 채널 주소" aria-describedby="channelHelp"></textarea>
+    <p class="help" id="channelHelp">추천 채널과 합쳐 최대 100개입니다. 모두 비워 두면 유튜브 전체에서 찾습니다.</p>
+
+    <button id="submit" class="primary">영상 가져오기</button>
+    <button id="stop" type="button" hidden>중지</button>
+
+    <fieldset>
+      <legend>대본 만들기</legend>
+      <label for="myChannel">내 채널명</label>
+      <input id="myChannel" maxlength="200" placeholder="@핸들 또는 채널명" aria-describedby="myChannelHelp">
+      <p class="help" id="myChannelHelp">채널을 분석해 말투와 구성을 맞춥니다. @핸들이 가장 정확합니다.</p>
+      <label class="check"><input id="mailOn" type="checkbox">대본을 내 이메일로 받기</label>
+      <div id="mailBox" hidden>
+        <label for="mailTo">받을 이메일</label>
+        <input id="mailTo" maxlength="300" placeholder="name@example.com" aria-describedby="mailToHelp">
+        <p class="help" id="mailToHelp">쉼표로 3개까지. 대본이 나오면 자동으로 보냅니다.</p>
+      </div>
+      <label for="length">대본 길이</label>
+      <select id="length">
+        <option value="auto">내 채널에 맞게 자동</option>
+        <option value="shorts">쇼츠 60초</option>
+        <option value="mid">5분 안팎</option>
+        <option value="long">10분 안팎</option>
+      </select>
+    </fieldset>
+
+    <label for="refresh">자동 새로고침</label>
+    <select id="refresh" aria-describedby="refreshHelp">
+      <option value="0">끄기</option>
+      <option value="10">10분마다</option>
+      <option value="30">30분마다</option>
+      <option value="60">1시간마다</option>
+    </select>
+    <p class="help" id="refreshHelp">이 화면이 열려 있는 동안만 작동합니다.</p>
+
+    <details id="settings">
+      <summary>API 키와 세부 설정</summary>
+      <label for="apiKey">YouTube API 키</label>
+      <input id="apiKey" type="password" autocomplete="off" spellcheck="false">
+      <p class="help">이 컴퓨터의 크롬에만 저장됩니다. <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">키 발급 페이지 열기</a></p>
+      <label for="limit">전체 검색 최대 영상 수</label>
+      <select id="limit"><option>50</option><option>100</option><option>200</option><option>500</option></select>
+      <label for="rate">평균 시청률 가정 (%)</label>
+      <input id="rate" type="number" min="1" max="100" required>
+      <label for="cap">1인당 시청 상한 가정 (분)</label>
+      <input id="cap" type="number" min="1" max="600" required>
+      <p class="help">체류시간 추정에만 쓰입니다.</p>
+    </details>
+  </form>
+  <p class="help" id="usage"></p>
+  <p class="help" id="userInfo"></p>
+  <p><a href="backup.html" target="_blank">백업과 복구</a> <span class="help">설정이 바뀌면 하루 한 번 다운로드 폴더의 확장백업에 자동 저장합니다(API 키 포함).</span></p>
+</aside>
+
+<main>
+  <section id="job" hidden aria-labelledby="jobTitle">
+    <div class="jobhead">
+      <h2 id="jobTitle"></h2>
+      <button id="jobClose" type="button">닫기</button>
+    </div>
+    <p id="jobStatus" role="status"></p>
+    <p id="jobError" class="error" role="alert" hidden></p>
+    <button id="jobStop" type="button" hidden>대본 만들기 중지</button>
+    <div id="result" hidden>
+      <p id="resultWarn" class="error" hidden></p>
+      <div class="jobactions">
+        <button id="starScript" type="button" class="star"></button>
+        <button id="copyScript" type="button">대본 복사</button>
+        <button id="sendMail" type="button">이메일로 보내기</button>
+      </div>
+      <h3>영상 요약</h3><div id="rSummary" class="prose"></div>
+      <h3>내 채널 분석</h3><div id="rAnalysis" class="prose"></div>
+      <h3>대본</h3><p id="rTitle"></p><div id="rScript" class="prose"></div>
+    </div>
+  </section>
+
+  <div class="views" id="views" role="group" aria-label="목록 종류">
+    <button data-view="search">검색 결과</button>
+    <button data-view="favs">즐겨찾기 영상 <span id="favCount"></span></button>
+    <button data-view="scripts">대본 보관함 <span id="scriptCount"></span></button>
+  </div>
+  <div class="toolbar">
+    <div class="sorts" id="sorts" role="group" aria-label="정렬">
+      <button data-sort="views">조회순</button>
+      <button data-sort="likes">좋아요 많은순</button>
+      <button data-sort="watch">체류시간 많은순 <small>추정</small></button>
+      <button data-sort="date">최신순</button>
+    </div>
+    <p id="summary"></p>
+  </div>
+  <p id="status" role="status"></p>
+  <p id="error" class="error" role="alert" hidden></p>
+  <details id="notes" hidden><summary></summary><ul></ul></details>
+  <p id="watchNote" class="note" hidden></p>
+  <ol id="list"></ol>
+  <ul id="scripts" hidden></ul>
+  <div id="empty"></div>
+  <button id="more" hidden>더 보기</button>
+</main>
+</div>
+<script src="backup-core.js"></script>
+<script type="module" src="lib/update.js"></script>
+<script type="module" src="dashboard.js"></script>
+</body>
+</html>

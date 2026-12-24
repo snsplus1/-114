@@ -1,0 +1,26 @@
+.g-pic, .g-pic * { box-sizing: border-box; }
+.g-pic { position: relative; height: 190px; overflow: hidden; border: 1px solid #c9d1de; border-radius: 8px; background: #fff; color: #333; font-size: 12px; user-select: none; }
+.g-bar { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-bottom: 1px solid #e3e7ee; }
+.g-dev { display: flex; align-items: center; gap: 6px; }
+.g-sw { position: relative; width: 28px; height: 14px; border-radius: 7px; background: #b4bac5; transition: background .2s; }
+.g-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: left .2s; }
+.devon .g-sw { background: #1a66d6; }
+.devon .g-sw::after { left: 16px; }
+.g-load { display: inline-block; margin: 10px 12px; padding: 5px 10px; border: 1px solid #1a66d6; border-radius: 14px; color: #1a56b8; opacity: .25; }
+.devon .g-load { opacity: 1; }
+.g-win { position: absolute; left: 20px; right: 20px; top: 74px; height: 104px; padding: 8px 10px; border: 1px solid #9aa5b8; border-radius: 6px; background: #f7f9fc; box-shadow: 0 4px 14px rgb(0 0 0 / .18); opacity: 0; transition: opacity .25s; }
+.g-win.open { opacity: 1; }
+.g-path { color: #667; margin-bottom: 8px; }
+.g-dir { display: inline-block; padding: 3px 8px; border-radius: 4px; }
+.g-dir.sel { background: #cfe1ff; }
+.g-foot { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 6px; }
+.g-foot span { padding: 3px 10px; border: 1px solid #b4bac5; border-radius: 4px; background: #fff; }
+.g-foot .g-pick { border-color: #1a66d6; }
+.g-mouse { position: absolute; left: 0; top: 0; transform: translate(150px, 150px); transition: transform .9s ease-in-out; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
+.g-mouse.hit::before { content: ''; position: absolute; left: -10px; top: -10px; width: 26px; height: 26px; border: 3px solid #e2452f; border-radius: 50%; }
+.hit { outline: 2px solid #e2452f; outline-offset: 2px; }
+.g-mouse.hit { outline: 0; }
+.g-steps { margin: 10px 0 0; padding-left: 22px; line-height: 1.55; }
+.g-steps li { padding: 2px 6px; border-radius: 4px; }
+.g-steps li.on { background: #fff1c9; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .g-mouse, .g-win, .g-sw, .g-sw::after { transition: none; } }

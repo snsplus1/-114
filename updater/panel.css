@@ -1,0 +1,32 @@
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 0 14px 20px; background: #fff; color: #1b2a4a; font: 14px/1.6 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #dde3ee; }
+h1 { margin: 0; font-size: 17px; }
+h2 { margin: 0 0 6px; font-size: 15px; }
+p { margin: 0 0 10px; }
+button { padding: 8px 16px; border: 0; border-radius: 6px; background: #2f63e6; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: #2453c9; }
+button:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+button:disabled { background: #a9b6d3; cursor: default; }
+.plain { padding: 6px 10px; border: 1px solid #c4cde0; background: #fff; color: #1b2a4a; font-weight: 400; }
+.plain:hover { background: #f1f4fa; }
+.plain:disabled { background: #fff; color: #9aa5b8; }
+#pick, #how { margin-top: 14px; padding: 12px; border: 1px solid #b9cbf5; border-radius: 8px; background: #f2f6ff; }
+#guide { margin: 12px 0; }
+#msg { margin: 12px 0 0; }
+#msg:empty { display: none; }
+#msg.bad { color: #b3261e; font-weight: 600; }
+#list { margin: 4px 0 0; padding: 0; list-style: none; }
+#list li.item { padding: 14px 0; border-bottom: 1px solid #e5e9f2; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.top b { font-size: 15px; }
+.top button { flex: none; }
+.desc { margin: 2px 0 0; color: #53607a; font-size: 13px; }
+.now { margin: 6px 0 0; font-size: 13px; }
+.note { margin: 6px 0 0; padding: 8px 10px; border-radius: 6px; background: #fff6dd; font-size: 13px; }
+.item .plain { margin-top: 8px; }
+footer { margin-top: 16px; color: #53607a; font-size: 12px; }
+footer p { margin: 0 0 4px; }
+footer .plain { padding: 2px 8px; font-size: 12px; }

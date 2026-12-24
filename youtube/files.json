@@ -1,0 +1,22 @@
+{
+ "version": "2.4.1",
+ "files": {
+  "background.js": "807ca404361fd7581de695b113f8d571f8fbfcd55f4294d0f8ca256fabb197ab",
+  "backup-core.js": "de38cfa9d8ba91eced80a58ff864fd771ea1bd368e578d799ab68c2b6ee9f307",
+  "backup.js": "8dfa21a394e995dcd3060efb5cf782aeaa6eaca87db5c002dbe5a5f4c23ddc34",
+  "dashboard.js": "30492f18a9e20515f7e86465d94488da2b790440dbd15b2d324aa328a5b968ba",
+  "youtube.js": "85f62aa62459cdc7f1ca8d638037c338ec8f8dada00bc9d0fe03ca92b7edc636",
+  "dashboard.html": "76315360ab9e87e1912e4f84edbfca3f0afabec4a9222c01b681793fc4885f74",
+  "backup.html": "11260a44c40ddc80fc8a6870622a22ab4324913b9e0191b728652d978bffe356",
+  "dashboard.css": "2231b5d065079ef57cc661050d27250dc50f50c65936fa69d3d01c41207a7125",
+  "manifest.json": "049991a7c852fd11193894020c76fcfbef2c604016b1d0911b9ae3e89a7bac8a",
+  "icons/128.png": "99cf805a9facdc5486376f64733a7731a09e4faa88899f839807d925a2fab7b6",
+  "icons/16.png": "042052ad1a0ec36f53dce99870d3ec060fa633b47311f2bf40734492d98d7066",
+  "icons/48.png": "6f244adba596543c63acd0980621421b6e8f7b84352561f8923b655b120de728",
+  "lib/control.js": "e30e67b2a0dab94677a0c9cecde641214dd56273c6a0bf5f7b96c63757b580ba",
+  "lib/gemini-web.js": "75dc45ac51be9685f0ea4a368c4281db6bbfaeb2218fdef7fd81e50d0f1a0720",
+  "lib/script.js": "066b5d228e5b4e5f099ff032a249d85dbf079a3e54a9ef0b5669e76272581939",
+  "lib/update.js": "e3dd553c8ec3b3fcf35e6e7dc86d1cc5f13c12f73bdc2703718db7fc2b8ecb0d",
+  "lib/usage.js": "5a5843c2560501ca5f2761aa1fd6fd2594eaed6cfa2ce55559ec4cfb1758b1b6"
+ }
+}
