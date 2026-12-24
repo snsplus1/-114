@@ -30,7 +30,7 @@ const DEFAULTS = {
   placeOn: true, placeMiss: 'near', tplMk: true, rev: 0, placeNote: '본 매물의 위치 입니다. 참고용으로 지도표시 위치 부근이라고 생각하시기 바랍니다.',
   thumbMode: 'auto', line1: '', line2: '', line3: '', fontSize: 150,
   tpl: defaultTpl(), desc: null, // desc: 미리 만든 매물설명 { no, name, text, raw, office }
-  publishMode: 'DRAFT', confirmFirst: true, interval: 60, daily: 0, rows: [], booked: [], // booked: 이 확장에서 예약한 시각(밀리초)
+  publishMode: 'DRAFT', confirmFirst: true, interval: 60, daily: 0, schedTime: '', rows: [], booked: [], // booked: 이 확장에서 예약한 시각(밀리초)
 };
 const TEXTS = ['apiKey', 'keyword', 'source', 'memo', 'line1', 'line2', 'line3', 'imagePrompt', 'landUrl', 'linkUrl', 'linkText', 'officeName', 'officeInfo', 'markText', 'ofName', 'ofOwner', 'ofReg', 'ofAddr', 'ofTel', 'placeNote', 'expText', 'expIntro', 'spotAddr', 'spotName', 'spotNote', 'spotInfo', 'blogUrl'];
 const NUMBERS = { aiCount: [1, 5], fontSize: [40, 300], interval: [10, 1440], daily: [0, 100], landMax: [1, 100], markOpacity: [0, 100], markY: [-50, 50], paraLen: [40, 300], lineMin: [5, 50], lineMax: [10, 60] };
@@ -164,6 +164,20 @@ function renderBooked() {
   $('bookBox').hidden = s.publishMode !== 'SCHEDULED' || !l.length;
   $('bookList').textContent = `이 확장에서 예약한 글 ${l.length}개: ${l.slice(-6).map(b => fmt(new Date(b)).slice(5)).join(', ')}. 새 글은 이 시각들과 간격을 두고 예약합니다. 네이버에서 예약을 취소했으면 기록을 지워 주세요.`;
 }
+// 글을 쓰는 중에 예약 시간을 바꾸면 아직 예약하지 않은 글의 시간을 다시 정한다.
+let run = null, timeTimer = null; // run: 예약발행 중인 작업 { jobs, onTime }
+function applyTime() {
+  if (!timeTimer) return;
+  clearTimeout(timeTimer); timeTimer = null;
+  const left = run?.jobs.filter(j => !j.locked) || [], t = parseTime($('schedTime').value);
+  if (!left.length || !t) return;
+  if (t < Date.now() + 10 * 60000) { log(`예약 시간(${fmt(t)})은 지금부터 10분 이후여야 해서 바꾸지 않았습니다.`, 'warn'); return; }
+  const next = placeTimes(left.length, t, s.interval, s.booked);
+  if (next.every((d, i) => +d === +left[i].time)) return;
+  next.forEach((d, i) => { left[i].time = d; });
+  log(`예약 시간을 바꿨습니다: ${next.map(d => fmt(d).slice(5)).join(', ')}`, 'ok');
+  run.onTime?.();
+}
 // 카드 디자인 고르기. 고른 것을 다시 누르면 자동으로 돌아간다.
 let cardsDrawn = false;
 function renderCards() {
@@ -294,7 +308,9 @@ async function init() {
   $('resetImagePrompt').onclick = () => { s.imagePrompt = $('imagePrompt').value = DEFAULT_IMAGE_PROMPT; persist(); };
   $('showKey').onclick = () => { const p = $('apiKey').type === 'password'; $('apiKey').type = p ? 'text' : 'password'; $('showKey').textContent = p ? '숨기기' : '보기'; };
   const soon = isoLocal(freeTime(new Date(Date.now() + 3600000), s.interval, s.booked));
-  $('bulkStart').value = $('schedTime').value = soon;
+  $('bulkStart').value = soon;
+  $('schedTime').value = parseTime(s.schedTime) > Date.now() + 10 * 60000 ? s.schedTime : soon; // 고른 시간은 패널을 다시 열어도 남긴다
+  $('schedTime').onchange = () => { s.schedTime = $('schedTime').value; persist(); if (run) { clearTimeout(timeTimer); timeTimer = setTimeout(applyTime, 800); } };
 
   for (const b of document.querySelectorAll('[data-pick]')) b.onclick = () => {
     const k = b.dataset.pick, [accept, multiple] = PICK[k], p = $('picker');
@@ -602,9 +618,10 @@ async function start() {
   if (cfg.publishMode === 'SCHEDULED') {
     if (jobs[0].moved) log(jobs[0].moved, 'warn');
     if (cfg.sourceMode === 'bulk' && jobs.some((j, i) => +freeTime(j.time, cfg.interval, [...cfg.booked, ...jobs.slice(0, i).map(x => +x.time)]) !== +j.time)) log(`예약시간이 ${cfg.interval}분보다 가까운 글이 있습니다. 목록에 적은 시간대로 예약합니다.`, 'warn');
-    else if (jobs.length > 1) log(`예약 시간: ${jobs.map(j => fmt(j.time).slice(5)).join(', ')}`);
+    else log(`예약 시간: ${jobs.map(j => fmt(j.time).slice(5)).join(', ')}`);
   }
   log(`글 ${jobs.length}개 작업을 시작합니다. 끝날 때까지 이 패널과 글쓰기 탭을 닫지 마세요.`);
+  run = cfg.publishMode === 'SCHEDULED' && cfg.sourceMode !== 'bulk' ? { jobs } : null;
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i], mark = t => { if (job.row) { job.row.status = t; renderRows(); persist(true); } if (job.listing && ['완료', '확인필요'].includes(t)) markDone(job.listing.no, { name: job.listing.name, naver: job.listing.naver, sig: job.listing.sig, status: t, at: new Date().toISOString() }).then(renderLand); };
     const wrote = () => { if (job.href) { s.linkDone = [...s.linkDone, job.href].slice(-100); persist(true); } }; // 중간에 멈춰도 다음에 남은 기사부터 이어 쓴다
@@ -613,17 +630,19 @@ async function start() {
     try {
       mark(await runJob(job, cfg, i === jobs.length - 1) ? '완료' : '확인필요');
       result.ok++;
-      wrote();
+      wrote(); job.locked = true;
     } catch (e) {
       if (e.unsure && job.time) book(job.time); // 예약되었을 수 있으니 그 시각을 비워 둔다
       if (e.unsure) { mark('확인필요'); wrote(); } else mark(e instanceof StopError ? '중지됨' : '실패');
       if (ctl.signal.aborted) { log('중지했습니다. 글쓰기 탭에 남은 내용은 직접 확인해 주세요.', 'warn'); break; }
       log(e.message, 'bad');
       result.bad++;
+      job.locked = true;
       if (/Gemini 오류 (400|401|402|403|429)|로그인/.test(e.message)) { log('같은 문제가 반복될 수 있어 남은 작업을 멈춥니다.', 'warn'); break; }
     }
   }
-  if (cfg.publishMode === 'SCHEDULED' && cfg.sourceMode !== 'bulk') $('schedTime').value = isoLocal(freeTime(parseTime($('schedTime').value) || new Date(), s.interval, s.booked)); // 다음 글의 예약 시간
+  run = null; clearTimeout(timeTimer); timeTimer = null;
+  if (cfg.publishMode === 'SCHEDULED' && cfg.sourceMode !== 'bulk') s.schedTime = $('schedTime').value = isoLocal(freeTime(parseTime($('schedTime').value) || new Date(), s.interval, s.booked)); // 다음 글의 예약 시간
   log(`작업 종료: 성공 ${result.ok}개, 실패 ${result.bad}개`, result.bad ? 'warn' : 'ok');
   finish();
 }
@@ -721,12 +740,21 @@ async function runJob(job, cfg, last) {
     let mode = cfg.publishMode;
     if (mode !== 'DRAFT' && problems.length) { log(`문제가 ${problems.length}건 있어 발행하지 않고 임시저장합니다.`, 'warn'); mode = 'DRAFT'; }
     if (mode !== 'DRAFT') {
+      applyTime();
+      let put = +job.time, busy = Promise.resolve();
       await ed.openPublishPanel(mode, job.time);
-      if (cfg.confirmFirst && !await confirm(`'${art.title}' 글을 ${mode === 'NOW' ? '지금 발행' : `${fmt(job.time)}에 예약`}할까요? 글쓰기 탭에서 내용을 확인해 주세요.`)) {
+      const ask = () => `'${art.title}' 글을 ${mode === 'NOW' ? '지금 발행' : `${fmt(job.time)}에 예약`}할까요? 글쓰기 탭에서 내용을 확인해 주세요.`;
+      // 확인을 기다리는 동안 예약 시간을 바꾸면 네이버 화면의 시간도 바꾼다
+      const sync = () => (busy = busy.catch(() => {}).then(async () => { while (mode === 'SCHEDULED' && put !== +job.time) { const t = job.time; await ed.setTime(t); put = +t; } }));
+      if (run) run.onTime = () => { $('askText').textContent = ask(); sync().catch(e => log(e.message, 'bad')); };
+      if (cfg.confirmFirst && !await confirm(ask())) {
+        if (run) run.onTime = null;
         log('발행을 취소하고 임시저장합니다.', 'warn'); mode = 'DRAFT';
         await ed.click('publish', '발행'); // 설정창 닫기
         await ctl.sleep(500);
       } else {
+        applyTime(); job.locked = true; if (run) run.onTime = null;
+        await sync();
         if (mode === 'SCHEDULED') await ed.checkTime(job.time);
         const url = await ed.publish();
         const post = mode === 'NOW' ? await ed.postAddress(art.title).catch(() => '') : '';

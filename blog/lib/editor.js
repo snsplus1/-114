@@ -733,6 +733,9 @@ export class Editor {
     if (mode !== 'SCHEDULED') { await this.click('timeOptions', '현재'); return; }
     if (!await this.click('timeOptions', '예약')) throw new Error('예약 항목을 찾지 못했습니다.');
     if (!await this.ctl.waitFor(() => this.page('count', SEL.date), 8000)) throw new Error('예약 시간 설정이 나타나지 않았습니다.');
+    await this.setTime(time);
+  }
+  async setTime(time) {
     await this.setDate(time);
     if (!await this.page('select', SEL.hour, time.getHours())) throw new Error('예약 시간(시)을 설정하지 못했습니다.');
     await this.ctl.sleep(200);

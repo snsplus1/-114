@@ -31,16 +31,16 @@
    "dir": "blog",
    "folder": "블로그 자동 포스팅",
    "id": "flgaabbichacdldidmkfkgpehmkgllnl",
-   "version": "1.18.0",
+   "version": "1.18.1",
    "files": {
     "background.js": "bced2338e606b97788ec4e1ef298f558a74122fcf3ac3ced039dd3ead227f644",
     "sidepanel.html": "83d4701fdb22b08a9250321ca8af516783f8ec1dea726fbf1ebab61daaaf63ea",
     "sidepanel.css": "97fa63ceb0cd53882cf6e3468c288f45e234d649591d04eaf72a4f1ac477bfd1",
-    "sidepanel.js": "026a956b113f32108a3a69a3b0841af209e245a686ed26d5fcf1ba918d23aa98",
+    "sidepanel.js": "a33e8a41ee5c3425f635f69c08776da0fec333df36b75a970fa2233071e41736",
     "backup.html": "5b85a526dbe0a981f126e3204c9faf70fdd8a2c0972dbee29f0e0e29a1ebf8c6",
     "backup.js": "8dfa21a394e995dcd3060efb5cf782aeaa6eaca87db5c002dbe5a5f4c23ddc34",
     "backup-core.js": "14368e3774d48c36e1a4ebd9d88b7c9522a0c82b2948f1d7eaa5001a3968cf1c",
-    "manifest.json": "1edf07ab67ce4ea331034705fd91ae744c4cc650ff654ae5782562d5c802ed83",
+    "manifest.json": "2bab3c79de6b59c4190ee9666707c39b58b0f94e1dfda6718a3d5ef21e2bfd0d",
     "icons/128.png": "f6bd50dafbcc97ec73150da38cce14beb88df80f4a63f15d2c6251fc1c30e20e",
     "icons/16.png": "be274c1cfafa86a975a4a552b9f5fcebc1471af0de80026310dd0f3c1396adc2",
     "icons/48.png": "f1f381a58ef35e36f4a7567c438719ca73a5fea217b2b76d1f5b2375d4ca94c2",
@@ -49,7 +49,7 @@
     "lib/card.js": "a8a9872bd267adcff51b5b7744b70060edf24cca477ebc8ceddcb5d3e7914d8d",
     "lib/clean.js": "da93771fd2167d1c150360d042779c467a4b6b383237d84eba9bad8d7205c4ed",
     "lib/compose.js": "971fb463d40f42d75b0262801313c1a28c7a57b1f32810b9cbd79c490d36be07",
-    "lib/editor.js": "fd9548e0f4a33827359cf915babdbc4e3283b3cb6d41c519b56a7222db14b8f2",
+    "lib/editor.js": "e7193d9b9097e26e3c3819e1fc68431c0d97dc1b604389add2b4f3e622f66094",
     "lib/gemini.js": "a2164973a1cee8043ea12104b1eb919d6ed80436c442f1f6729d83d0789b7287",
     "lib/image.js": "89044ba4bf7e573bba58cea18d1bd9cdf9cc20c70f1e995bd126ba59108da53a",
     "lib/land.js": "111e396bbdc378d8c4dce67ee1ea21488ed34da14eb523f94060a1f5b65157bd",
@@ -72,8 +72,8 @@
     "land/list.js": "0d92f6345f857989494e9b7c6221545e3cdafb44bb86a9ee1a052905f017c528",
     "land/maekyung.js": "325c0c6e11794561de82952d761f2b74d3059090c37ef121f9b00335dda284e3",
     "land/regions.json": "b63a0b3307d3110400d5c8083f25e324cdd1c2eb9db977df6ff2f3ac97fbaf6d",
-    "사용법.md": "b6ee9c00a24cf54a816df7c8490633f88c06d7757ef48b07b88861d418592f2f",
-    "files.json": "8d8e42b8901b654172f2b98466925dc7dff82248d22a4ef767c70c0a03ec8f09"
+    "사용법.md": "3370944d2c67897c23b88cc79679174c9fb8c31375243dcb8a145e460ca77ccb",
+    "files.json": "b8694d435c7e977b6baf433507d3286a481949c63a8b8cbc0f05708231a27e68"
    }
   },
   {
