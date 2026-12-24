@@ -68,7 +68,8 @@
         <label class="bare" for="linkUrl">가져올 글의 주소 (한 줄에 하나씩, 10개까지)</label>
         <textarea id="linkUrl" rows="3" placeholder="https://...&#10;https://..."></textarea>
         <div class="row"><button id="linkGet" type="button">본문 가져오기</button></div>
-        <p class="hint">기사 제목과 주소를 함께 붙여 넣어도 주소만 남깁니다. 글 하나만 넣으면 그 글을 요약한 글이 되기 쉬우니 같은 주제의 기사를 2~3개 이상 넣으세요.</p>
+        <label class="check"><input id="linkEach" type="checkbox"> 기사마다 글 1개씩 쓰기 (끄면 기사를 모두 묶어 글 1개)</label>
+        <p class="hint">기사 제목과 주소를 함께 붙여 넣어도 주소만 남깁니다. 켜면 맨 위 기사부터 차례로 글을 하나씩 씁니다. 끄면 같은 주제의 기사 2~3개를 넣어 글 하나로 쓰세요.</p>
         <p class="hint" id="linkMsg" role="status"></p>
         <label>가져온 본문 (고칠 수 있습니다)<textarea id="linkText" rows="9" placeholder="주소를 넣고 [본문 가져오기]를 누르면 본문이 여기에 들어옵니다. 바로 [시작]을 눌러도 됩니다."></textarea></label>
         <p class="hint">가져온 글을 참고해 새 글을 씁니다. 다른 사람의 글이면 저작권을 확인해 주세요. 처음 쓰는 사이트는 크롬이 읽기 권한을 물어봅니다.</p>

@@ -11,7 +11,7 @@ import { makeThumbnail, preparePhoto, useFont } from './lib/image.js';
 import { readSheet, schedule, placeTimes, freeTime, parseTime, fmt, roundUp10 } from './lib/bulk.js';
 import { collectLand, collectMaekyung, parseLandUrl, landLink, singleNo, screenLand, loadDone, markDone, clearDone, addFacts, OFFICE } from './lib/land.js';
 import { collectServe, collectBank } from './lib/sites.js';
-import { linkList, linkUrl, askLink, readLink, shareRoom, LINKS } from './lib/link.js';
+import { linkList, linkUrl, askLink, readLink, linkParts, shareRoom, LINKS } from './lib/link.js';
 import { noTag, defaultTpl, renderTpl, tplKeys } from './lib/template.js';
 import { loadUsage, register, checkStatus, reportDaily, reportPost } from './lib/usage.js';
 import { findUpdate } from './lib/update.js';
@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 const DEFAULTS = {
   apiKey: '', saveKey: true, model: TEXT_MODELS[0], imageModel: IMAGE_MODELS[0], textModels: TEXT_MODELS, imageModels: IMAGE_MODELS,
   engine: 'api', sourceMode: 'keyword', keyword: '', source: '', memo: '', preset: '정보성', tone: '전문가형', customPrompts: {}, reduceRepeat: true, boldKeyword: true,
-  linkUrl: '', linkText: '', linkFrom: '', linkSrc: [], // linkFrom: linkText를 가져온 주소, linkSrc: 가져온 글의 제목과 사이트
+  linkUrl: '', linkText: '', linkFrom: '', linkSrc: [], linkEach: true, linkDone: [], // linkFrom: linkText를 가져온 주소, linkSrc: 가져온 글의 제목과 사이트와 주소, linkEach: 기사마다 글 1개, linkDone: 이미 글로 쓴 주소
   expOn: true, expRaw: false, expText: '', expIntro: '', layoutOn: true, paraLen: 80, lineMin: 20, lineMax: 30, refOn: true, cardOn: true, spotOn: false, spotAddr: '', spotName: '', spotNote: '', spotInfo: '', areaOn: true, blogOn: true, blogUrl: '', cardStyle: -1, // cardStyle: -1이면 글마다 자동
  
   landFrom: 'naver', landUrl: '', landMax: 3, officeName: '', officeInfo: '', landPhotos: true, officeOn: true,
@@ -34,7 +34,7 @@ const DEFAULTS = {
 };
 const TEXTS = ['apiKey', 'keyword', 'source', 'memo', 'line1', 'line2', 'line3', 'imagePrompt', 'landUrl', 'linkUrl', 'linkText', 'officeName', 'officeInfo', 'markText', 'ofName', 'ofOwner', 'ofReg', 'ofAddr', 'ofTel', 'placeNote', 'expText', 'expIntro', 'spotAddr', 'spotName', 'spotNote', 'spotInfo', 'blogUrl'];
 const NUMBERS = { aiCount: [1, 5], fontSize: [40, 300], interval: [10, 1440], daily: [0, 100], landMax: [1, 100], markOpacity: [0, 100], markY: [-50, 50], paraLen: [40, 300], lineMin: [5, 50], lineMax: [10, 60] };
-const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn'];
+const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach'];
 const SEGS = ['engine', 'sourceMode', 'landFrom', 'imgMode', 'thumbMode', 'publishMode', 'markSize'];
 const PICK = { photos: ['image/*', true], fixed: ['image/*', false], bg: ['image/*', false], font: ['.ttf,.otf,.woff,.woff2', false] };
 let s, ctl = null, saveTimer, webTab = null;
@@ -150,11 +150,11 @@ function moveLandUrl() {
 // URL 링크: 주소에 있는 본문을 가져와 칸에 넣는다. c가 있으면 [시작]에서 부른 것이다.
 // 붙여 넣은 글에서 주소만 남긴다. 10개가 넘으면 앞의 10개만 쓴다.
 function tidyLinks() {
-  const { urls, raw, bad, extra } = linkList(s.linkUrl);
+  const { urls, raw, bad, extra, dup } = linkList(s.linkUrl);
   if (!urls.length || bad.length) return;
   const over = raw.length - LINKS, t = raw.slice(0, LINKS).join('\n');
   if (t !== s.linkUrl.trim()) { s.linkUrl = $('linkUrl').value = t; persist(); }
-  if (extra || over > 0) $('linkMsg').textContent = `주소 ${Math.min(raw.length, LINKS)}개만 남겼습니다.${over > 0 ? ` 10개가 넘어 뒤의 ${over}개는 뺐습니다.` : ''}`;
+  if (extra || dup || over > 0) $('linkMsg').textContent = `주소 ${Math.min(raw.length, LINKS)}개만 남겼습니다.${dup ? ` 같은 주소 ${dup}개는 하나로 합쳤습니다.` : ''}${over > 0 ? ` 10개가 넘어 뒤의 ${over}개는 뺐습니다.` : ''}`;
 }
 // 예약한 시각을 기억해, [시작]을 다시 눌러도 간격을 지킨다.
 const isoLocal = d => fmt(d).replace(' ', 'T');
@@ -199,7 +199,7 @@ async function getLink(c = null) {
     const got = [], fails = [], from = s.linkUrl.trim();
     for (const [i, u] of urls.entries()) {
       if (urls.length > 1) say(`본문을 가져오는 중입니다. (${i + 1}/${urls.length})`);
-      try { got.push(await readLink(u, c || ctl)); } catch (e) {
+      try { got.push({ ...await readLink(u, c || ctl), href: u.href }); } catch (e) {
         (c || ctl).check();
         if (e.moved) { s.linkUrl = $('linkUrl').value = s.linkUrl.split('\n').map(l => (linkUrl(l)?.href === u.href ? e.moved : l)).join('\n'); persist(); }
         fails.push(`${u.hostname}: ${e.message}`);
@@ -207,10 +207,11 @@ async function getLink(c = null) {
       }
     }
     if (!got.length) throw new Error(fails.join(' / '));
-    const room = shareRoom(got.map(r => r.text.length));
-    s.linkText = $('linkText').value = got.length === 1 ? got[0].text : got.map((r, i) => `[자료 ${i + 1}] ${r.text.slice(0, room[i])}`).join('\n\n');
-    s.linkFrom = fails.length ? '' : from; s.linkSrc = got.map(r => ({ title: r.title, site: r.site }));
-    say(`${got.length > 1 ? `${got.length}개의 ` : ''}본문을 가져왔습니다. (${s.linkText.length.toLocaleString()}자${got.some((r, i) => r.cut || (got.length > 1 && r.text.length > room[i])) ? ', 길어서 뒷부분은 뺐습니다' : ''})${fails.length ? ` 가져오지 못한 주소: ${fails.join(' / ')}` : ''}`);
+    s.linkText = $('linkText').value = got.length === 1 ? got[0].text : got.map((r, i) => `[자료 ${i + 1}] ${r.text}`).join('\n\n');
+    if (!c) s.linkDone = []; // 직접 다시 가져오면 이미 쓴 기사도 다시 쓴다
+    s.linkFrom = fails.length ? '' : from; s.linkSrc = got.map(r => ({ title: r.title, site: r.site, href: r.href }));
+    say(`${got.length > 1 ? `${got.length}개의 ` : ''}본문을 가져왔습니다. (${s.linkText.length.toLocaleString()}자${got.some(r => r.cut) ? ', 길어서 뒷부분은 뺐습니다' : ''})${fails.length ? ` 가져오지 못한 주소: ${fails.join(' / ')}` : ''}`);
+    if (c) for (const f of fails) log(`본문을 가져오지 못한 주소가 있어 뺍니다. ${f}`, 'warn');
     await persist(true);
   } catch (e) {
     say(e.message);
@@ -386,7 +387,15 @@ function buildJobs(screen) {
   } else if (s.sourceMode === 'source') {
     if (link && text.length < 20) throw new Error('가져올 글의 주소를 넣거나 본문 칸에 글을 20자 이상 적어 주세요.');
     if (text.length < 20) throw new Error('글로 만들 내용은 20자 이상 적어 주세요. 비워 두면 지금 화면에 열린 네이버 부동산 매물로 글을 씁니다.');
-    jobs = [{ source: text, link, keyword: '', memo: '', hold: !link && looksListing(text) ? '매물 글로 보이지만 열려 있는 매물이 없어 매물 사진, 지도, 매물 정보 표가 빠졌습니다. 네이버 부동산에서 매물을 연 화면을 띄운 채로 시작해 주세요.' : '' }];
+    if (link) {
+      const parts = linkParts(text, s.linkSrc), room = shareRoom(parts.map(p => p.text.length));
+      if (s.linkEach && parts.length > 1) {
+        const left = parts.filter(p => !s.linkDone.includes(p.src?.href));
+        if (!left.length) throw new Error('이 기사들은 모두 글로 썼습니다. 다시 쓰려면 [본문 가져오기]를 누른 뒤 시작해 주세요.');
+        if (left.length < parts.length) log(`이미 글로 쓴 기사 ${parts.length - left.length}개는 건너뜁니다. 다시 쓰려면 [본문 가져오기]를 눌러 주세요.`, 'warn');
+        jobs = left.map(p => ({ source: p.text, link, refs: p.src ? [p.src] : [], name: p.src?.title || p.text.replace(/^제목: /, '').split('\n')[0], href: p.src?.href, keyword: '', memo: '' }));
+      } else jobs = [{ source: parts.length > 1 ? parts.map((p, i) => `[자료 ${i + 1}] ${p.text.slice(0, room[i])}`).join('\n\n') : text, link, keyword: '', memo: '' }];
+    } else jobs = [{ source: text, link, keyword: '', memo: '', hold: !link && looksListing(text) ? '매물 글로 보이지만 열려 있는 매물이 없어 매물 사진, 지도, 매물 정보 표가 빠졌습니다. 네이버 부동산에서 매물을 연 화면을 띄운 채로 시작해 주세요.' : '' }];
   } else if (s.sourceMode === 'keyword') {
     const kws = [...new Set(s.keyword.split(',').map(k => k.trim()).filter(Boolean))];
     if (!kws.length) throw new Error('키워드를 입력해 주세요.');
@@ -544,7 +553,7 @@ async function start() {
   starting = true;
   if (isLink(s)) tidyLinks();
   // 주소가 바뀌었거나 아직 본문을 가져오지 않았으면 먼저 가져온다. 권한은 버튼을 누른 직후에만 물어볼 수 있다.
-  const linkNew = isLink(s) && s.linkUrl.trim() && (!s.linkText.trim() || (s.linkFrom && s.linkFrom !== s.linkUrl.trim())), ll = linkNew && linkList(s.linkUrl), lu = linkNew && ll.urls.length && !ll.bad.length && ll.urls;
+  const linkNew = isLink(s) && s.linkUrl.trim() && (!s.linkText.trim() || (s.linkFrom && (s.linkFrom !== s.linkUrl.trim() || (s.linkSrc.length > 1 && !s.linkSrc[0].href)))), ll = linkNew && linkList(s.linkUrl), lu = linkNew && ll.urls.length && !ll.bad.length && ll.urls;
   if (linkNew && (!lu || !await askLink(lu).catch(() => false))) { starting = false; log(lu ? '사이트 읽기를 허용해야 본문을 가져올 수 있습니다.' : '가져올 글의 주소를 확인해 주세요.', 'bad'); return; }
   showUpdate().then(u => { if (u) log(`새 버전 ${u.next}이 있습니다. 작업이 끝난 뒤 패널 위쪽의 [지금 적용]을 눌러 주세요.`, 'warn'); });
   log('사용자 확인 중입니다.');
@@ -598,14 +607,16 @@ async function start() {
   log(`글 ${jobs.length}개 작업을 시작합니다. 끝날 때까지 이 패널과 글쓰기 탭을 닫지 마세요.`);
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i], mark = t => { if (job.row) { job.row.status = t; renderRows(); persist(true); } if (job.listing && ['완료', '확인필요'].includes(t)) markDone(job.listing.no, { name: job.listing.name, naver: job.listing.naver, sig: job.listing.sig, status: t, at: new Date().toISOString() }).then(renderLand); };
+    const wrote = () => { if (job.href) { s.linkDone = [...s.linkDone, job.href].slice(-100); persist(true); } }; // 중간에 멈춰도 다음에 남은 기사부터 이어 쓴다
     mark('진행중');
-    log(`[${i + 1}/${jobs.length}] ${job.keyword || '소스 글'}`);
+    log(`[${i + 1}/${jobs.length}] ${job.keyword || job.name || '소스 글'}`);
     try {
       mark(await runJob(job, cfg, i === jobs.length - 1) ? '완료' : '확인필요');
       result.ok++;
+      wrote();
     } catch (e) {
       if (e.unsure && job.time) book(job.time); // 예약되었을 수 있으니 그 시각을 비워 둔다
-      if (e.unsure) mark('확인필요'); else mark(e instanceof StopError ? '중지됨' : '실패');
+      if (e.unsure) { mark('확인필요'); wrote(); } else mark(e instanceof StopError ? '중지됨' : '실패');
       if (ctl.signal.aborted) { log('중지했습니다. 글쓰기 탭에 남은 내용은 직접 확인해 주세요.', 'warn'); break; }
       log(e.message, 'bad');
       result.bad++;
@@ -677,7 +688,7 @@ async function runJob(job, cfg, last) {
     if (dry.length) log(`'${area.name}' 이야기가 없는 소제목: ${dry.join(' / ')}. 발행 전에 한 문장씩 넣어 주세요.`, 'warn'); else if (area) log(`모든 소제목 설명에 '${area.name}' 이야기가 들어갔습니다.`, 'ok');
     if (copied >= 15) log(`자료와 똑같은 표현이 ${copied}%입니다. 발행 전에 고쳐 써 주세요.`, 'warn'); else if (job.source) log(`자료와 똑같은 표현 ${copied}%`, 'ok');
     if (numbers.length) log(`자료에 없는 숫자가 있습니다. 맞는지 확인해 주세요: ${numbers.slice(0, 8).join(', ')}`, 'warn');
-    art.body = compose(art.body, { ...mine, info, refOn: cfg.refOn, refs: job.link && linkList(cfg.linkUrl).urls.length ? cfg.linkSrc : [], source: src }, log);
+    art.body = compose(art.body, { ...mine, info, refOn: cfg.refOn, refs: job.refs || (job.link && linkList(cfg.linkUrl).urls.length ? cfg.linkSrc : []), source: src }, log);
   }
   if (job.listing) {
     if (opinion) art.body = compose(art.body, mine, log);
@@ -770,7 +781,7 @@ async function prepareMedia(job, cfg, art) {
 // 웹 AI: 프롬프트를 넘겨 주고, 사용자가 복사한 답변을 받는다.
 function askWeb(args, job) {
   const ai = WEB_AI[args.s.engine], prompt = webPrompt(args), err = t => { $('webError').textContent = t; };
-  $('webTitle').textContent = `${ai.name}로 글쓰기: ${job.keyword || '소스 글'}`;
+  $('webTitle').textContent = `${ai.name}로 글쓰기: ${job.keyword || job.name || '소스 글'}`;
   $('webCopy').textContent = ai.fill ? '처음부터 다시 시도' : `프롬프트 복사하고 ${ai.name} 열기`;
   $('webStep2').textContent = ai.fill ? '프롬프트 입력과 전송, 답변 복사는 자동입니다. 끝날 때까지 제미나이 탭을 그대로 두세요.' : '열린 탭에 붙여넣기(Ctrl+V)하고 보냅니다.';
   $('webStep3').textContent = ai.fill ? '자동으로 이어지지 않으면 답변 아래 복사 버튼을 직접 누릅니다.' : '답변이 끝나면 답변 아래 복사 버튼을 누릅니다.';

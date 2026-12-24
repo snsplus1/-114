@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3PyLatmM9YjydHuVZqfasZUpGOrT0aHO74q1UBLkoAjjMtV4+bX7VuxFae8vBq69XjZ62eT8rFN5iNQIl8adCHOdq/UKqUhv9dXKcYXVphJxWnMNLVrPywMNRqFpy1UH+jnKcrGhL9z551a/QrNJv97t8sfrzQJ1JYGEwU0l2tw23Osxb3Hj+u//YppRIRJcvykF2yqituu/BCUTn2K9lHnB4xa9hK7E0k3HpdBp+YL7wCyiMs2DJJbH1uH9qtlPj69eODMARyM9aEryRUAAZbNUP5CdOvycHt9JYN3Uet0gMxD330K/SekxAos+t5po8DKYaY/k7HnUICyY+ZfOKQIDAQAB",
   "name": "네이버 블로그 AI 자동 포스팅",
-  "version": "1.17.1",
+  "version": "1.18.0",
   "description": "키워드나 메모로 AI 글을 쓰고, 썸네일과 이미지를 넣어 네이버 블로그에 임시저장·발행·예약합니다.",
   "minimum_chrome_version": "116",
   "permissions": [

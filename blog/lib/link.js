@@ -23,9 +23,16 @@ const origins = u => (/^naver\.me$|^(m\.)?blog\.naver\.com$/.test(u.hostname) ? 
 export const LINKS = 10, LINK_TOTAL = 25000;
 export function linkList(text) {
   const rows = (text || '').split(/\n|\s+(?=https?:\/\/)/).map(t => t.trim()).filter(Boolean), urls = [], raw = [], rest = [];
-  for (const t of rows) { const u = linkUrl(t); if (!u) rest.push(t); else if (!urls.some(x => x.href === u.href)) { urls.push(u); raw.push(t.match(/https?:\/\/[^\s<>"']+/)?.[0] || t); } }
+  let dup = 0;
+  for (const t of rows) { const u = linkUrl(t); if (!u) rest.push(t); else if (urls.some(x => x.href === u.href)) dup++; else { urls.push(u); raw.push(t.match(/https?:\/\/[^\s<>"']+/)?.[0] || t); } }
   // 띄어쓰기 없이 주소처럼 생겼는데 읽지 못한 줄은 잘못 적은 주소로 본다.
-  return { urls, raw, bad: urls.length ? rest.filter(t => /^[\x21-\x7e]+$/.test(t) && /:\/\/|\.\w+\//.test(t)) : rest, extra: rest.length };
+  return { urls, raw, bad: urls.length ? rest.filter(t => /^[\x21-\x7e]+$/.test(t) && /:\/\/|\.\w+\//.test(t)) : rest, extra: rest.length, dup };
+}
+// 가져온 본문을 '[자료 n] 제목: …' 표시로 기사마다 나눈다. 사용자가 고치거나 지운 것도 그대로 따른다.
+export function linkParts(text, src = []) {
+  const t = text.trim(), at = [...t.matchAll(/^\[자료 (\d+)\] (?=제목: )/gm)];
+  if (!at.length) return [{ text: t, src: src.length === 1 ? src[0] : null }];
+  return at.map((m, i) => ({ text: t.slice(m.index + m[0].length, at[i + 1]?.index).trim(), src: src[m[1] - 1] || null })).filter(p => p.text.length >= 20);
 }
 // 그 사이트를 읽을 권한. 버튼을 누른 직후에만 크롬이 물어볼 수 있다.
 export const askLink = urls => chrome.permissions.request({ origins: [...new Set(urls.flatMap(origins))] });
