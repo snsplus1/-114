@@ -15,7 +15,7 @@ import { linkList, linkUrl, askLink, readLink, linkParts, shareRoom, LINKS } fro
 import { initLeads, renderLeads, markLeads, moveLead, leadTitle } from './lib/leads.js';
 import { noTag, defaultTpl, renderTpl, tplKeys } from './lib/template.js';
 import { loadUsage, register, checkStatus, reportDaily, reportPost, reportLog } from './lib/usage.js';
-import { findUpdate } from './lib/update.js';
+import { findUpdate, findOnline } from './lib/update.js';
 import { Editor, planBody, SEL } from './lib/editor.js';
 
 globalThis.nabReady = true; // 모든 파일을 읽었다 (lib/boot.js)
@@ -495,10 +495,11 @@ function gate(u) {
 }
 // ── 버전 확인 ── 패널을 열 때, [시작]을 누를 때, 열어 둔 동안 10분마다 확인한다.
 async function showUpdate() {
-  const u = await findUpdate().catch(() => null);
+  const u = await findUpdate().catch(() => null) || await findOnline(); // PC에 받은 새 버전이 먼저, 없으면 인터넷에 나온 새 버전
   $('update').hidden = !u;
   if (!u) return null;
-  $('updateText').textContent = u.ready ? `지금 ${u.now} → 새 버전 ${u.next}. 적용하면 이 패널이 닫힙니다. 확장 아이콘을 눌러 다시 열어 주세요. 설정은 그대로 남습니다.` : `새 버전 ${u.next}의 파일을 받는 중입니다. 잠시 뒤 자동으로 다시 확인합니다.`;
+  $('updateGo').hidden = !!u.online;
+  $('updateText').textContent = u.online ? `지금 ${u.now} → 새 버전 ${u.next}. 세븐프로그램 업데이터를 열어 블로그 자동 포스팅의 [업데이트]를 누른 뒤, 이 패널을 다시 열어 [지금 적용]을 눌러 주세요. 설정은 그대로 남습니다.` : u.ready ? `지금 ${u.now} → 새 버전 ${u.next}. 적용하면 이 패널이 닫힙니다. 확장 아이콘을 눌러 다시 열어 주세요. 설정은 그대로 남습니다.` : `새 버전 ${u.next}의 파일을 받는 중입니다. 잠시 뒤 자동으로 다시 확인합니다.`;
   $('updateGo').disabled = !u.ready || !!ctl;
   return u;
 }
@@ -517,6 +518,7 @@ function initUpdate() {
   showUpdate();
   setInterval(async () => { const u = await showUpdate(); if (u && !u.ready) setTimeout(showUpdate, 30000); }, 600000);
   setTimeout(showUpdate, 30000);
+  window.addEventListener('focus', showUpdate); // 업데이터를 쓰고 돌아오면 바로 [지금 적용]을 보여 준다
 }
 async function initUsage() {
   if (!gate(await loadUsage())) { if (!$('blocked').hidden) gate(await checkStatus()); return; }
@@ -610,7 +612,7 @@ async function start() {
   // 주소가 바뀌었거나 아직 본문을 가져오지 않았으면 먼저 가져온다. 권한은 버튼을 누른 직후에만 물어볼 수 있다.
   const linkNew = isLink(s) && s.linkUrl.trim() && (!s.linkText.trim() || (s.linkFrom && (s.linkFrom !== s.linkUrl.trim() || (s.linkSrc.length > 1 && !s.linkSrc[0].href)))), ll = linkNew && linkList(s.linkUrl), lu = linkNew && ll.urls.length && !ll.bad.length && ll.urls;
   if (linkNew && (!lu || !await askLink(lu).catch(() => false))) { starting = false; log(lu ? '사이트 읽기를 허용해야 본문을 가져올 수 있습니다.' : '가져올 글의 주소를 확인해 주세요.', 'bad'); return; }
-  showUpdate().then(u => { if (u) log(`새 버전 ${u.next}이 있습니다. 작업이 끝난 뒤 패널 위쪽의 [지금 적용]을 눌러 주세요.`, 'warn'); });
+  showUpdate().then(u => { if (u) log(`새 버전 ${u.next}이 있습니다. 작업이 끝난 뒤 패널 위쪽의 안내대로 업데이트해 주세요.`, 'warn'); });
   log('사용자 확인 중입니다.');
   try { if (!gate(await checkStatus())) return; } finally { starting = false; }
   let jobs;
