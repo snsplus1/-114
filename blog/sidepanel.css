@@ -90,3 +90,22 @@ legend + * { clear: both; }
 #cardGrid button { min-width: 0; padding: 3px; white-space: normal; word-break: keep-all; font-size: 11px; line-height: 1.25; }
 #cardGrid img { display: block; width: 100%; border-radius: 4px; margin-bottom: 3px; }
 #cardGrid button[aria-pressed=true] { outline: 3px solid #ffd54a; font-weight: 600; }
+/* 자료 출처 */
+.label { margin: 10px 0 4px; font-size: 13px; color: #e3f5ea; }
+.srcs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.srcs button { white-space: normal; overflow-wrap: anywhere; }
+.srcs .primary { grid-column: 1 / -1; }
+:is(fieldset, .sub) .primary { background: #ffd54a; border-color: #ffd54a; color: #1c2420; }
+#srcMsg { white-space: pre-line; }
+#srcMine, #leadRows { list-style: none; margin: 8px 0 0; padding: 0; }
+#srcMine li { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 12px; margin-top: 6px; }
+#srcMine span { overflow-wrap: anywhere; min-width: 0; }
+#leadRows { max-height: 340px; overflow-y: auto; background: #fff; border-radius: 6px; }
+#leadRows li { display: flex; gap: 8px; padding: 8px; border-top: 1px solid #d5ddd8; }
+#leadRows li:first-child { border-top: 0; }
+#leadRows li.done { background: #eef1ef; }
+#leadRows input { margin-top: 3px; accent-color: var(--green); }
+#leadRows div { min-width: 0; }
+#leadRows a { display: block; color: #1c2420; font-size: 13px; overflow-wrap: anywhere; }
+#leadRows .hint { color: #5d6b64; }
+#leadRows b { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: #0b7a45; color: #fff; font-size: 12px; }

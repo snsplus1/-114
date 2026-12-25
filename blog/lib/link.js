@@ -41,11 +41,12 @@ export const askLink = urls => chrome.permissions.request({ origins: [...new Set
 function pageArticle() {
   const size = e => (e?.textContent || '').replace(/\s/g, '').length, all = (r, q) => [...r.querySelectorAll(q)];
   const BAD = 'script,style,noscript,template,iframe,svg,button,select,input,textarea,nav,header,footer,aside,ins,[role=navigation],[role=banner],[role=contentinfo],[aria-hidden=true],[hidden],.se-module-oglink,.se-placeholder,.u_cbox,[class*="comment" i],[id*="comment" i],[class*="share" i],[class*="related" i],[class*="recommend" i],[class*="advert" i]';
-  const KNOWN = ['.se-main-container', '#viewTypeSelector', '#postViewArea', '.post_ct', '#dic_area', '#newsct_article', '#articeBody', '#articleBodyContents', '[itemprop=articleBody]', '#article-view-content-div', '.article_view', '.article-body', '.article_body', '.tt_article_useless_p_margin', '.contents_style', '.entry-content', '.post-content', '.ContentRenderer'];
+  const KNOWN = ['.se-main-container', '#viewTypeSelector', '#postViewArea', '.post_ct', '#dic_area', '.form-group:has(:is(.f_pbancDtlCn, .f_bizOutlCn) :is(p, span, td))', '#newsct_article', '#articeBody', '#articleBodyContents', '[itemprop=articleBody]', '#article-view-content-div', '.article_view', '.article-body', '.article_body', '.tt_article_useless_p_margin', '.contents_style', '.entry-content', '.post-content', '.ContentRenderer'];
   // 화면에 보이지 않는 글은 읽지 않는다.
   const shown = e => { const c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden'; };
   if (!document.body) return null;
   let root = KNOWN.map(q => all(document, q).filter(shown).sort((a, b) => size(b) - size(a))[0]).find(e => size(e) >= 100);
+  const known = !!root;
   if (!root) { const a = all(document, 'article').filter(shown); if (a.length === 1 && size(a[0]) >= 200) [root] = a; }
   if (!root) { // 글이 가장 많이 모인 상자를 고른다. 링크가 대부분인 상자는 메뉴로 본다.
     const score = new Map(), add = (e, n) => e && e !== document.documentElement && score.set(e, (score.get(e) || 0) + n);
@@ -65,7 +66,7 @@ function pageArticle() {
   all(c, 'td,th').forEach(e => e.append(' '));
   const title = document.querySelector('meta[property="og:title"]')?.content || document.querySelector('h1')?.textContent || document.title;
   const site = document.querySelector('meta[property="og:site_name"]')?.content || '';
-  return { site: site.replace(/\s+/g, ' ').trim().slice(0, 40), title: title.replace(/\s+/g, ' ').trim().slice(0, 150), html: c.outerHTML, size: size(c) };
+  return { site: site.replace(/\s+/g, ' ').trim().slice(0, 40), title: title.replace(/\s+/g, ' ').trim().slice(0, 150), html: c.outerHTML, size: size(c), known };
 }
 
 export async function readLink(u, ctl) {
@@ -80,13 +81,15 @@ export async function readLink(u, ctl) {
     if (!await chrome.permissions.contains({ origins: origins(at) })) throw Object.assign(new Error('다른 주소로 옮겨지는 링크입니다. 실제 주소로 바꿔 넣었으니 [본문 가져오기]를 다시 눌러 주세요.'), { moved: at.href });
     let best = null, same = 0;
     // 늦게 나타나는 글도 있어 길이가 더 늘지 않을 때까지 본다.
-    for (let i = 0; i < 16 && same < (best?.size > 200 ? 2 : 10); i++) {
+    // 주소에 #/가 있는 사이트(소상공인24)는 화면이 열린 뒤에 글을 따로 받아 오므로(5~8초) 더 오래 본다.
+    const late = /^#!?\//.test(at.hash);
+    for (let i = 0; i < (late ? 32 : 16) && ((late && i < 20 && !best?.known) || same < (best?.size > 200 ? 2 : 10)); i++) {
       const got = await Promise.race([chrome.scripting.executeScript({ target: { tabId: tab, allFrames: true }, func: pageArticle }).catch(() => []), new Promise(r => setTimeout(r, 5000, []))]);
-      const top = got.map(r => r.result).filter(Boolean).sort((a, b) => b.size - a.size)[0];
-      if (top && top.size > (best?.size || 0)) { best = { ...top, title: got[0]?.result?.title || top.title, site: got[0]?.result?.site || top.site }; same = 0; } else same++;
+      const top = got.map(r => r.result).filter(Boolean).sort((a, b) => b.known - a.known || b.size - a.size)[0];
+      if (top && (top.known === !!best?.known ? top.size > (best?.size || 0) : top.known)) { best = { ...top, title: got[0]?.result?.title || top.title, site: got[0]?.result?.site || top.site }; same = 0; } else same++;
       await ctl.sleep(500);
     }
-    const text = best ? htmlToText(best.html).replace(/[\u200b\u200c\ufeff]/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
+    const text = best ? htmlToText(best.html).replace(/[\u200b\u200c\ufeff]/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/^https?:\/\/\S{60,}$/gm, '').replace(/\n{3,}/g, '\n\n').trim() : '';
     if (text.replace(/\s/g, '').length < 100) throw new Error('이 주소에서 본문을 찾지 못했습니다. 로그인이 필요하거나, 글이 그림으로 되어 있거나, 목록 화면일 수 있습니다. 본문을 복사해 아래 칸에 직접 붙여 넣어도 됩니다.');
     const full = `제목: ${best.title}\n\n${text}`;
     return { title: best.title, site: /blog\.naver\.com$/.test(at.hostname) ? '네이버 블로그' : best.site.replace(/^(Daum|다음|네이버 뉴스|Naver)\s*\|\s*/i, '') || at.hostname.replace(/^(www|m)\./, ''), text: full.slice(0, LINK_MAX), cut: full.length > LINK_MAX };

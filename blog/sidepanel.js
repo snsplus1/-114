@@ -12,6 +12,7 @@ import { readSheet, schedule, placeTimes, freeTime, parseTime, fmt, roundUp10 } 
 import { collectLand, collectMaekyung, parseLandUrl, landLink, singleNo, screenLand, loadDone, markDone, clearDone, addFacts, OFFICE } from './lib/land.js';
 import { collectServe, collectBank } from './lib/sites.js';
 import { linkList, linkUrl, askLink, readLink, linkParts, shareRoom, LINKS } from './lib/link.js';
+import { initLeads, renderLeads, markLeads, moveLead, leadTitle } from './lib/leads.js';
 import { noTag, defaultTpl, renderTpl, tplKeys } from './lib/template.js';
 import { loadUsage, register, checkStatus, reportDaily, reportPost, reportLog } from './lib/usage.js';
 import { findUpdate } from './lib/update.js';
@@ -24,7 +25,7 @@ const DEFAULTS = {
   engine: 'api', sourceMode: 'keyword', keyword: '', source: '', memo: '', preset: '정보성', tone: '전문가형', customPrompts: {}, reduceRepeat: true, boldKeyword: true,
   linkUrl: '', linkText: '', linkFrom: '', linkSrc: [], linkEach: true, linkDone: [], // linkFrom: linkText를 가져온 주소, linkSrc: 가져온 글의 제목과 사이트와 주소, linkEach: 기사마다 글 1개, linkDone: 이미 글로 쓴 주소
   expOn: true, expRaw: false, expText: '', expIntro: '', layoutOn: true, paraLen: 80, lineMin: 20, lineMax: 30, refOn: true, cardOn: true, spotOn: false, spotAddr: '', spotName: '', spotNote: '', spotInfo: '', areaOn: true, blogOn: true, blogUrl: '', seoOn: true, landCard: false, cardStyle: -1, // cardStyle: -1이면 글마다 자동
- 
+ srcWord: '', srcDays: '180', srcMine: [], srcHide: false, // srcMine: 사용자가 추가한 자료 출처 { name, url }
   landFrom: 'naver', landUrl: '', landMax: 3, officeName: '', officeInfo: '', landPhotos: true, officeOn: true,
   imgMode: 'none', aiCount: 3, imgPeople: true, imagePrompt: DEFAULT_IMAGE_PROMPT, caption: false, mark: false, markOpacity: 65, markY: 0, markText: '', markSize: 'L', ofName: '', ofOwner: '', ofReg: '', ofAddr: '', ofTel: '',
   placeOn: true, placeMiss: 'near', tplMk: true, rev: 0, placeNote: '본 매물의 위치 입니다. 참고용으로 지도표시 위치 부근이라고 생각하시기 바랍니다.',
@@ -32,10 +33,10 @@ const DEFAULTS = {
   tpl: defaultTpl(), desc: null, // desc: 미리 만든 매물설명 { no, name, text, raw, office }
   publishMode: 'DRAFT', confirmFirst: true, interval: 60, daily: 0, schedTime: '', rows: [], booked: [], // booked: 이 확장에서 예약한 시각(밀리초)
 };
-const TEXTS = ['apiKey', 'keyword', 'source', 'memo', 'line1', 'line2', 'line3', 'imagePrompt', 'landUrl', 'linkUrl', 'linkText', 'officeName', 'officeInfo', 'markText', 'ofName', 'ofOwner', 'ofReg', 'ofAddr', 'ofTel', 'placeNote', 'expText', 'expIntro', 'spotAddr', 'spotName', 'spotNote', 'spotInfo', 'blogUrl'];
+const TEXTS = ['apiKey', 'keyword', 'source', 'memo', 'line1', 'line2', 'line3', 'imagePrompt', 'landUrl', 'linkUrl', 'linkText', 'officeName', 'officeInfo', 'markText', 'ofName', 'ofOwner', 'ofReg', 'ofAddr', 'ofTel', 'placeNote', 'expText', 'expIntro', 'spotAddr', 'spotName', 'spotNote', 'spotInfo', 'blogUrl', 'srcWord'];
 const NUMBERS = { aiCount: [1, 5], fontSize: [40, 300], interval: [10, 1440], daily: [0, 100], landMax: [1, 100], markOpacity: [0, 100], markY: [-50, 50], paraLen: [40, 300], lineMin: [5, 50], lineMax: [10, 60] };
-const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach', 'seoOn', 'landCard'];
-const SEGS = ['engine', 'sourceMode', 'landFrom', 'imgMode', 'thumbMode', 'publishMode', 'markSize'];
+const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach', 'seoOn', 'landCard', 'srcHide'];
+const SEGS = ['engine', 'sourceMode', 'landFrom', 'imgMode', 'thumbMode', 'publishMode', 'markSize', 'srcDays'];
 const FONT_DIR = '%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts'; // 윈도우 기본 글꼴이 아니라 사용자가 설치한 글꼴이 있는 곳
 const PICK = { photos: ['image/*', true], fixed: ['image/*', false], bg: ['image/*', false], font: ['.ttf,.otf,.woff,.woff2', false] };
 let s, ctl = null, saveTimer, webTab = null;
@@ -234,9 +235,9 @@ async function getLink(c = null) {
     const got = [], fails = [], from = s.linkUrl.trim();
     for (const [i, u] of urls.entries()) {
       if (urls.length > 1) say(`본문을 가져오는 중입니다. (${i + 1}/${urls.length})`);
-      try { got.push({ ...await readLink(u, c || ctl), href: u.href }); } catch (e) {
+      try { const r = await readLink(u, c || ctl), t = leadTitle(u.href); got.push({ ...r, ...(t ? { title: t, text: r.text.replace(/^제목: .*/, () => `제목: ${t}`) } : {}), href: u.href }); } catch (e) {
         (c || ctl).check();
-        if (e.moved) { s.linkUrl = $('linkUrl').value = s.linkUrl.split('\n').map(l => (linkUrl(l)?.href === u.href ? e.moved : l)).join('\n'); persist(); }
+        if (e.moved) { s.linkUrl = $('linkUrl').value = s.linkUrl.split('\n').map(l => (linkUrl(l)?.href === u.href ? e.moved : l)).join('\n'); persist(); moveLead(u.href, e.moved); }
         fails.push(`${u.hostname}: ${e.message}`);
         if (urls.length === 1) throw e;
       }
@@ -302,8 +303,8 @@ async function init() {
   $('interval2').value = s.interval;
   $('interval2').onchange = () => { $('interval').value = $('interval2').value; $('interval').onchange(); };
   $('landClear').onclick = clearLand;
-  for (const id of CHECKS) { $(id).checked = s[id]; $(id).onchange = () => { s[id] = $(id).checked; render(); if (id === 'tplMk') remake(''); persist(); }; }
-  for (const id of SEGS) $(id).onclick = e => { if (e.target.dataset.v) { s[id] = e.target.dataset.v; if (['sourceMode', 'landFrom'].includes(id)) { kind = null; $('promptMsg').textContent = ''; } render(); persist(); } };
+  for (const id of CHECKS) { $(id).checked = s[id]; $(id).onchange = () => { s[id] = $(id).checked; render(); if (id === 'tplMk') remake(''); if (id === 'srcHide') renderLeads(); persist(); }; }
+  for (const id of SEGS) $(id).onclick = e => { if (e.target.dataset.v) { s[id] = e.target.dataset.v; if (['sourceMode', 'landFrom'].includes(id)) { kind = null; $('promptMsg').textContent = ''; } render(); if (id === 'srcDays') renderLeads(); persist(); } };
   $('prompt').oninput = async () => {
     const t = $('prompt').value, k = promptKey();
     if (t.trim() && t !== basePrompt(k)) s.customPrompts[k] = t; else delete s.customPrompts[k];
@@ -402,6 +403,14 @@ async function init() {
   $('checkEditor').onclick = checkEditor;
   $('logSend').onclick = sendLog;
   $('stop').onclick = () => { ctl?.stop(); log('중지하는 중입니다.', 'warn'); };
+  await initLeads({
+    s: () => s, persist, log, max: LINKS, busy: () => !!ctl,
+    run: async fn => { ctl = new Control(); lock(true); try { await fn(ctl); } finally { ctl = null; lock(false); } },
+    use: urls => { // 고른 자료의 주소를 넣고 앞에 가져온 본문은 비운다. 직접 고른 자료는 이미 쓴 것이라도 다시 쓴다
+      s.linkUrl = $('linkUrl').value = urls.join('\n'); s.linkText = $('linkText').value = ''; s.linkFrom = ''; s.linkSrc = [];
+      s.linkDone = s.linkDone.filter(h => !urls.some(u => linkUrl(u)?.href === h)); $('linkMsg').textContent = ''; persist();
+    },
+  });
   render(); renderRows(); renderFiles(); renderLand();
   if (!s.apiKey && s.engine === 'api') $('secKey').open = true;
 }
@@ -637,7 +646,7 @@ async function start() {
     if (!jobs.length) { finish(); return; }
   }
   if (cfg.sourceMode !== 'bulk') {
-    if (cfg.expOn && !cfg.expText.trim()) { if (!jobs[0].listing) log('의견 메모가 없어 AI가 글 내용만으로 중개사 의견을 씁니다. 직접 겪은 일을 한 줄이라도 적으면 더 좋은 글이 됩니다.'); }
+    if (cfg.expOn && !cfg.expText.trim()) { if (!jobs[0].listing) log('의견 메모가 없어 AI가 글 내용만으로 내 생각을 씁니다. 직접 겪은 일을 한 줄이라도 적으면 더 좋은 글이 됩니다.'); }
     else if (cfg.expOn && jobs.length > 1) log(`같은 의견 메모를 글 ${jobs.length}개에 씁니다. 글마다 다르게 쓰려면 한 건씩 실행해 주세요.`, 'warn');
   }
   if (!jobs[0].listing) {
@@ -654,16 +663,16 @@ async function start() {
   run = cfg.publishMode === 'SCHEDULED' && cfg.sourceMode !== 'bulk' ? { jobs } : null;
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i], mark = t => { if (job.row) { job.row.status = t; renderRows(); persist(true); } if (job.listing && ['완료', '확인필요'].includes(t)) markDone(job.listing.no, { name: job.listing.name, naver: job.listing.naver, sig: job.listing.sig, status: t, at: new Date().toISOString() }).then(renderLand); };
-    const wrote = () => { if (job.href) { s.linkDone = [...s.linkDone, job.href].slice(-100); persist(true); } }; // 중간에 멈춰도 다음에 남은 기사부터 이어 쓴다
+    const wrote = state => { if (job.href) { s.linkDone = [...s.linkDone, job.href].slice(-100); persist(true); } const refs = job.refs?.length ? job.refs : job.link && linkList(cfg.linkUrl).urls.length ? cfg.linkSrc : []; if (refs.length) markLeads(refs.filter(r => r.href), state).catch(() => {}); }; // 중간에 멈춰도 다음에 남은 기사부터 이어 쓴다
     mark('진행중');
     log(`[${i + 1}/${jobs.length}] ${job.keyword || job.name || '소스 글'}`);
     try {
       mark(await runJob(job, cfg, i === jobs.length - 1) ? '완료' : '확인필요');
       result.ok++;
-      wrote(); job.locked = true;
+      wrote(job.out); job.locked = true;
     } catch (e) {
       if (e.unsure && job.time) book(job.time); // 예약되었을 수 있으니 그 시각을 비워 둔다
-      if (e.unsure) { mark('확인필요'); wrote(); } else mark(e instanceof StopError ? '중지됨' : '실패');
+      if (e.unsure) { mark('확인필요'); wrote('확인 필요'); } else mark(e instanceof StopError ? '중지됨' : '실패');
       if (ctl.signal.aborted) { log('중지했습니다. 글쓰기 탭에 남은 내용은 직접 확인해 주세요.', 'warn'); break; }
       log(e.message, 'bad');
       result.bad++;
@@ -792,11 +801,11 @@ async function runJob(job, cfg, last) {
         if (mode === 'SCHEDULED') book(job.time);
         log(mode === 'NOW' ? `발행 완료: ${post || url}` : `예약 등록 완료: ${fmt(job.time)}`, 'ok');
         notify({ title: art.title, url: post, state: mode === 'NOW' ? '발행됨' : `${fmt(job.time)} 예약 (주소는 발행된 뒤에 생깁니다)` });
-        close = !last;
+        close = !last; job.out = mode === 'NOW' ? '발행함' : '예약함';
         return true;
       }
     }
-    const saved = await ed.saveDraft();
+    const saved = await ed.saveDraft(); job.out = saved ? '임시저장함' : '확인 필요';
     if (saved) log('임시저장 완료', 'ok');
     else log('저장 버튼을 눌렀지만 완료 메시지를 확인하지 못했습니다. 글쓰기 화면의 저장 목록을 확인해 주세요.', 'warn');
     close = saved && !last;

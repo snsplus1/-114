@@ -1,4 +1,4 @@
-// 문단과 줄 나누기, 정보 글의 목차·중개사 의견·참고 자료 붙이기, 원문과의 비교
+// 문단과 줄 나누기, 정보 글의 목차·내 생각·참고 자료 붙이기, 원문과의 비교
 const TAGS = /^#[^\s#]+(\s+#[^\s#]+)*$/;
 
 // ── 문단과 줄 ──
@@ -38,8 +38,8 @@ export function wrapLine(text, min = 20, max = 30) {
 }
 
 // ── 글의 부분 ──
-export const OPINION = '중개사 의견', SUMMARY = '한 번 더 정리', REFS = '참고 자료';
-const isSummary = h => /^(한 번 더 정리|핵심 정리|마무리 정리|요약|정리)/.test(h), isOpinion = h => /^중개사(?:의|가 본)?\s*(?:의견|현장)/.test(h), isRefs = h => /^(참고 자료|참고 법령|출처|참고 문헌)/.test(h);
+export const OPINION = '저의 생각은 이렇습니다', SUMMARY = '한 번 더 정리', REFS = '참고 자료';
+const isSummary = h => /^(한 번 더 정리|핵심 정리|마무리 정리|요약|정리)/.test(h), isOpinion = h => /^중개사(?:의|가 본)?\s*(?:의견|현장)|^(?:저의|제|나의|내) 생각/.test(h), isRefs = h => /^(참고 자료|참고 법령|출처|참고 문헌)/.test(h);
 export function sections(body) {
   const secs = [{ head: '', lines: [] }], tags = [];
   for (const l of body.split('\n')) {
@@ -71,10 +71,10 @@ export function compose(body, { info = false, opinion = null, intro = '', office
     if (text && !opinion.memo) {
       const r = dropClaims(text);
       text = r.text;
-      if (r.cut.length) log(`중개사 의견에서 실제 경험처럼 쓴 문장 ${r.cut.length}개를 뺐습니다: "${r.cut[0].slice(0, 50)}"`, 'warn');
+      if (r.cut.length) log(`내 생각에서 실제 경험처럼 쓴 문장 ${r.cut.length}개를 뺐습니다: "${r.cut[0].slice(0, 50)}"`, 'warn');
     }
-    if (!text && opinion.own) { text = opinion.memo; log('AI가 중개사 의견을 쓰지 않아 적은 메모를 그대로 넣습니다.', 'warn'); }
-    if (text) { mine.push({ head: OPINION, text }); log(`중개사 의견: ${text.replace(/\s+/g, ' ').slice(0, 200)}`, 'ok'); } else log('AI가 중개사 의견을 쓰지 않아 넣지 못했습니다.', 'warn');
+    if (!text && opinion.own) { text = opinion.memo; log('AI가 내 생각을 쓰지 않아 적은 메모를 그대로 넣습니다.', 'warn'); }
+    if (text) { mine.push({ head: OPINION, text }); log(`${OPINION}: ${text.replace(/\s+/g, ' ').slice(0, 200)}`, 'ok'); } else log('AI가 내 생각을 쓰지 않아 넣지 못했습니다.', 'warn');
   }
   if (intro.trim()) mine.push({ head: office ? `${office} 소개` : '사무소 소개', text: intro.trim() });
   let list = rest;

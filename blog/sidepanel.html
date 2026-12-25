@@ -69,6 +69,27 @@
       <p class="hint" data-from="serve">부동산서브에 서비스중인 내 매물을 최신순으로 글로 씁니다. 매물설명과 사진은 네이버 부동산에 올라간 같은 매물에서 가져옵니다. 로그인이 필요하면 열린 탭에서 직접 로그인해 주세요.</p>
       <p class="hint" data-from="bank">부동산뱅크에 서비스중인 내 매물을 최신순으로 글로 씁니다. 매물설명과 사진을 뱅크에서 바로 가져옵니다. 로그인이 필요하면 열린 탭에서 직접 로그인해 주세요.</p>
       <div data-from="url">
+        <fieldset id="srcBox"><legend>자료 출처에서 가져오기</legend>
+          <label>검색어 (비워 두면 출처마다 정해 둔 검색어)<input id="srcWord" placeholder="소상공인 철거"></label>
+          <p class="label" id="srcDaysName">자료 기간</p>
+          <div class="seg" id="srcDays" role="group" aria-labelledby="srcDaysName"><button type="button" data-v="10">10일</button><button type="button" data-v="30">30일</button><button type="button" data-v="60">60일</button><button type="button" data-v="90">90일</button><button type="button" data-v="180">180일</button></div>
+          <p class="label">자료 출처 (누르면 가져옵니다)</p>
+          <div class="srcs" id="srcList"></div>
+          <details class="inner"><summary>출처 추가</summary>
+            <label>이름<input id="srcName" placeholder="예: 성동구청 소식"></label>
+            <label>글 목록이나 검색 결과가 보이는 주소<input id="srcUrl" type="text" inputmode="url" placeholder="https://..."></label>
+            <p class="hint">주소에서 검색어가 들어간 자리를 {검색어}로 바꿔 넣으면 위 검색어로 찾습니다.</p>
+            <div class="row"><button id="srcAdd" type="button">추가</button></div>
+            <ul id="srcMine"></ul>
+          </details>
+          <p class="hint" id="srcMsg" role="status"></p>
+          <div id="leadBox" hidden>
+            <p class="hint" id="leadCount"></p>
+            <label class="check"><input id="srcHide" type="checkbox"> 포스팅한 자료 숨기기</label>
+            <ul id="leadRows"></ul>
+            <div class="row"><button id="leadUse" type="button" class="primary">고른 자료로 글쓰기 준비</button><button id="leadAll" type="button">전체 선택</button><button id="leadDel" type="button">고른 자료 지우기</button></div>
+          </div>
+        </fieldset>
         <label class="bare" for="linkUrl">가져올 글의 주소 (한 줄에 하나씩, 10개까지)</label>
         <textarea id="linkUrl" rows="3" placeholder="https://...&#10;https://..."></textarea>
         <div class="row"><button id="linkGet" type="button">본문 가져오기</button></div>
@@ -133,8 +154,8 @@
         <p class="hint">주제, 문장 길이, 설명 순서를 참고합니다. 최근 글의 문장이나 숫자는 쓰지 않습니다. 매물 글에는 적용하지 않습니다.</p>
       </div>
     </fieldset>
-    <fieldset id="expBox"><legend>중개사 의견</legend>
-      <label class="check"><input id="expOn" type="checkbox"> 중개사 의견 넣기 (AI가 문구를 씁니다)</label>
+    <fieldset id="expBox"><legend>저의 생각은 이렇습니다</legend>
+      <label class="check"><input id="expOn" type="checkbox"> '저의 생각은 이렇습니다' 넣기 (AI가 문구를 씁니다)</label>
       <p class="hint" id="expBulk">대량 목록에서는 행마다 적은 메모를 바탕으로 씁니다. 메모가 없으면 글 내용을 바탕으로 조언을 씁니다.</p>
       <div id="expFields">
         <label>현장 경험 · 의견 메모 (선택)<textarea id="expText" rows="5" placeholder="예: 신사역 쪽 문의 늘었음. 계약 서두르는 사람은 드묾"></textarea></label>
