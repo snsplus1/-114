@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내가 설치한 글꼴</title>
+<style>
+  body { max-width: 860px; margin: 5vh auto; padding: 0 20px; font: 15px/1.6 "Malgun Gothic", sans-serif; color: #1c2420; background: #fff; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 4px 0 12px; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; }
+  .main { padding: 9px 18px; border: 0; background: #0b7a43; color: #fff; font-weight: 700; }
+  .sub { padding: 6px 12px; border: 1px solid #b9c7bf; background: #fff; color: inherit; }
+  :focus-visible { outline: 2px solid #1c2420; outline-offset: 2px; }
+  .hint { color: #55605a; font-size: 13px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; position: sticky; top: 0; padding: 10px 0; background: #fff; }
+  .bar input[type=search] { font: inherit; padding: 7px 10px; border: 1px solid #b9c7bf; border-radius: 6px; min-width: 220px; }
+  #msg:not(:empty) { padding: 10px 14px; border-radius: 6px; background: #e3f5ea; }
+  #msg.err { background: #fdecec; color: #a11; }
+  #list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  #list button { width: 100%; height: 100%; text-align: left; padding: 10px 14px; border: 1px solid #cfdad4; background: #fff; color: inherit; }
+  #list button:hover { border-color: #0b7a43; }
+  #list button[aria-pressed=true] { border-color: #d3261c; box-shadow: 0 0 0 1px #d3261c; }
+  #list b { display: block; font-size: 25px; font-weight: 400; line-height: 1.4; white-space: nowrap; overflow: hidden; }
+  #list span { display: block; font-size: 12px; color: #55605a; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>내가 설치한 글꼴</h1>
+<p>쓸 글꼴을 누르면 썸네일과 카드뉴스에 바로 적용됩니다.</p>
+<p id="msg" role="status"></p>
+<p id="askBox"><button id="ask" class="main" type="button">글꼴 목록 보기</button> <span class="hint">크롬이 글꼴 사용을 물으면 [허용]을 눌러 주세요.</span></p>
+<div class="bar" id="bar" hidden>
+  <input id="find" type="search" placeholder="글꼴 이름 찾기" aria-label="글꼴 이름 찾기">
+  <label><input id="all" type="checkbox"> 윈도우 기본 글꼴과 영문 글꼴도 보기</label>
+  <span class="hint" id="count"></span>
+</div>
+<ul id="list"></ul>
+<p class="hint">글꼴 폴더를 직접 보려면 주소를 복사해 파일 탐색기 주소창에 붙여 넣으세요. <button id="copy" class="sub" type="button">글꼴 폴더 주소 복사</button></p>
+<script type="module" src="fonts.js"></script>
+</body>
+</html>

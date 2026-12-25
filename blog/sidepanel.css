@@ -94,8 +94,8 @@ legend + * { clear: both; }
 .label { margin: 10px 0 4px; font-size: 13px; color: #e3f5ea; }
 .srcs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .srcs button { white-space: normal; overflow-wrap: anywhere; }
-.srcs button.on { background: #ffd54a; border-color: #ffd54a; color: #1c2420; font-weight: 600; }
-.srcs button:not(.on) { background: transparent; border-color: #7fae95; color: #e3f5ea; }
+.srcs button.on, #srcDays button.on { background: #d3261c; border-color: #d3261c; color: #fff; font-weight: 600; }
+.srcs button:not(.on) { background: #d3d7d5; border-color: #d3d7d5; color: #3c4541; }
 #srcGo { width: 100%; margin-top: 8px; }
 :is(fieldset, .sub) .primary { background: #ffd54a; border-color: #ffd54a; color: #1c2420; }
 #srcMsg { white-space: pre-line; }
@@ -111,3 +111,4 @@ legend + * { clear: both; }
 #leadRows a { display: block; color: #1c2420; font-size: 13px; overflow-wrap: anywhere; }
 #leadRows .hint { color: #5d6b64; }
 #leadRows b { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: #0b7a45; color: #fff; font-size: 12px; }
+:is(#srcBox, #linkBox) > summary { color: #fff; font-size: 14px; }

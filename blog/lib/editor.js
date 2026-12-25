@@ -187,8 +187,8 @@ function splitLong(paras, want) {
 }
 
 // 본문을 순서대로 실행할 작업 목록으로 바꾼다. 소제목 → 사진 → 글 순서로, 사진을 문단마다 고르게 나눈다.
-export function planBody(body, { thumb, photos = [], aiImages = [], cards = {}, fixed, memo = '', place = '', shop = null, placeNote = '', placeEnd = false, shape = null } = {}) {
-  const ops = [], ai = [...aiImages], pic = (file, label = '본문 이미지') => ({ t: 'image', file, label });
+export function planBody(body, { thumb, photos = [], aiImages = {}, cards = {}, fixed, memo = '', place = '', shop = null, placeNote = '', placeEnd = false, shape = null } = {}) {
+  const ops = [], pic = (file, label = '본문 이미지') => ({ t: 'image', file, label });
   const all = body.split('\n'), at = all.findLastIndex(l => l.trim() === '## 매물 정보'), isHead = l => /^##?\s+\S/.test(l) && !isTagLine(l);
   const secs = [{ head: '', paras: [] }], tail = [], tags = [];
   for (const [n, raw] of all.entries()) {
@@ -218,7 +218,7 @@ export function planBody(body, { thumb, photos = [], aiImages = [], cards = {}, 
   let slots = main.flatMap(x => x.paras);
   splitLong(slots, photos.length);
   for (const x of main) x.paras = slots.filter(p => p.sec === x);
-  main.forEach(x => { if (cards[x.head]) x.ai = cards[x.head]; else if (x.head && ai.length) x.ai = ai.shift(); });
+  main.forEach(x => { x.ai = cards[x.head] || aiImages[x.head]; if (cards[x.head]) x.end = aiImages[x.head]; }); // 카드와 AI 이미지가 다 있으면 카드는 소제목 밑, 이미지는 그 소제목 글 끝에 따로 넣는다
   if (slots.some(p => !p.after)) slots = slots.filter(p => !p.after); // 항목 이름과 설명 사이에는 사진을 넣지 않는다
   if (slots.length && photos.length < slots.length) {
     const order = [...slots.filter(p => p.first && !p.sec.ai), ...slots.filter(p => !p.first), ...slots.filter(p => p.first && p.sec.ai)], use = new Set(order.slice(0, photos.length));
@@ -239,6 +239,7 @@ export function planBody(body, { thumb, photos = [], aiImages = [], cards = {}, 
       } else if (shape && !p.label) { ops.push(...pics, ...wrapLine(p.text, shape.min, shape.max).map(text => ({ t: 'p', text, raw: true }))); if (p.blank) ops.push({ t: 'blank' }); }
       else { ops.push(...pics, { t: 'p', text: p.text, raw: p.label }); if (p.blank && !p.label) ops.push({ t: 'blank' }); }
     }
+    if (x.end) ops.push(pic(x.end));
   }
   if (!slots.length) ops.push(...photos.map(f => pic(f)));
   // 매물 정보와 사무소 정보는 '항목: 값' 줄을 모아 표로 만든다.

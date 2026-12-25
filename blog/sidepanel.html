@@ -69,7 +69,7 @@
       <p class="hint" data-from="serve">부동산서브에 서비스중인 내 매물을 최신순으로 글로 씁니다. 매물설명과 사진은 네이버 부동산에 올라간 같은 매물에서 가져옵니다. 로그인이 필요하면 열린 탭에서 직접 로그인해 주세요.</p>
       <p class="hint" data-from="bank">부동산뱅크에 서비스중인 내 매물을 최신순으로 글로 씁니다. 매물설명과 사진을 뱅크에서 바로 가져옵니다. 로그인이 필요하면 열린 탭에서 직접 로그인해 주세요.</p>
       <div data-from="url">
-        <fieldset id="srcBox"><legend>자료 출처에서 가져오기</legend>
+        <details class="sub" id="srcBox"><summary>자료검색해서 글쓰기</summary>
           <label>검색어<input id="srcWord" placeholder="검색어"></label>
           <p class="label" id="srcDaysName">자료 기간</p>
           <div class="seg" id="srcDays" role="group" aria-labelledby="srcDaysName"><button type="button" data-v="10">10일</button><button type="button" data-v="30">30일</button><button type="button" data-v="60">60일</button><button type="button" data-v="90">90일</button><button type="button" data-v="180">180일</button></div>
@@ -90,15 +90,17 @@
             <ul id="leadRows"></ul>
             <div class="row"><button id="leadUse" type="button" class="primary">고른 자료로 글쓰기 준비</button><button id="leadAll" type="button">전체 선택</button><button id="leadDel" type="button">고른 자료 지우기</button></div>
           </div>
-        </fieldset>
-        <label class="bare" for="linkUrl">가져올 글의 주소 (한 줄에 하나씩, 10개까지)</label>
-        <textarea id="linkUrl" rows="3" placeholder="https://...&#10;https://..."></textarea>
-        <div class="row"><button id="linkGet" type="button">본문 가져오기</button></div>
-        <label class="check"><input id="linkEach" type="checkbox"> 기사마다 글 1개씩 쓰기 (끄면 기사를 모두 묶어 글 1개)</label>
-        <p class="hint">기사 제목과 주소를 함께 붙여 넣어도 주소만 남깁니다. 켜면 맨 위 기사부터 차례로 글을 하나씩 씁니다. 끄면 같은 주제의 기사 2~3개를 넣어 글 하나로 쓰세요.</p>
-        <p class="hint" id="linkMsg" role="status"></p>
-        <label>가져온 본문 (고칠 수 있습니다)<textarea id="linkText" rows="9" placeholder="주소를 넣고 [본문 가져오기]를 누르면 본문이 여기에 들어옵니다. 바로 [시작]을 눌러도 됩니다."></textarea></label>
-        <p class="hint">가져온 글을 참고해 새 글을 씁니다. 다른 사람의 글이면 저작권을 확인해 주세요. 처음 쓰는 사이트는 크롬이 읽기 권한을 물어봅니다.</p>
+        </details>
+        <details class="sub" id="linkBox"><summary>가져올 글의 주소 (한 줄에 하나씩, 10개까지)</summary>
+          <p class="hint">링크 순서대로 포스팅을 합니다. 예약발행 시 사용하시기 바랍니다.</p>
+          <textarea id="linkUrl" aria-label="가져올 글의 주소" rows="3" placeholder="https://...&#10;https://..."></textarea>
+          <div class="row"><button id="linkGet" type="button">본문 가져오기</button></div>
+          <label class="check"><input id="linkEach" type="checkbox"> 기사마다 글 1개씩 쓰기 (끄면 기사를 모두 묶어 글 1개)</label>
+          <p class="hint">기사 제목과 주소를 함께 붙여 넣어도 주소만 남깁니다. 켜면 맨 위 기사부터 차례로 글을 하나씩 씁니다. 끄면 같은 주제의 기사 2~3개를 넣어 글 하나로 쓰세요.</p>
+          <p class="hint" id="linkMsg" role="status"></p>
+          <label>가져온 본문 (고칠 수 있습니다)<textarea id="linkText" rows="9" placeholder="주소를 넣고 [본문 가져오기]를 누르면 본문이 여기에 들어옵니다. 바로 [시작]을 눌러도 됩니다."></textarea></label>
+          <p class="hint">가져온 글을 참고해 새 글을 씁니다. 다른 사람의 글이면 저작권을 확인해 주세요. 처음 쓰는 사이트는 크롬이 읽기 권한을 물어봅니다.</p>
+        </details>
       </div>
       <div data-from="naver">
         <div class="row"><label class="bare" for="landUrl">네이버 부동산 주소 바로가기</label><button id="landHelp" class="help" type="button" aria-label="주소 넣는 방법" aria-expanded="false" aria-controls="landHelpText">?</button></div>
@@ -213,7 +215,7 @@
     <label class="check" id="cardInfo"><input id="cardOn" type="checkbox"> 정보 글: 소제목마다 카드뉴스 이미지 넣기</label>
     <label class="check" id="cardLand"><input id="landCard" type="checkbox"> 매물 글: 소제목마다 카드뉴스 이미지 넣기</label>
     <div id="cardBox">
-      <p class="hint">소제목과 요점을 정사각형 카드로 그립니다. 요금은 들지 않습니다. 정보 글에서 AI 생성을 고르면 AI 그림을 카드 위쪽에 넣습니다. 매물 글의 카드는 매물 사진과 함께 들어갑니다.</p>
+      <p class="hint">소제목과 요점을 정사각형 카드로 그립니다. 요금은 들지 않습니다. AI 생성을 고르면 AI 이미지는 카드와 따로 그 소제목 글 끝에 넣습니다. 매물 글의 카드는 매물 사진과 함께 들어갑니다.</p>
       <p class="hint" id="cardPick" role="status"></p>
       <div id="cardGrid" role="group" aria-label="카드 디자인"></div>
       <div class="row"><button id="cardPreview" type="button">크게 미리보기</button></div>
@@ -226,7 +228,9 @@
     </div>
     <div data-img="ai">
       <p class="hint">네이버는 AI로 만든 그림을 넣은 글을 저품질 예시로 든 적이 있습니다. 직접 찍은 사진이 더 좋습니다.</p>
-      <label>소제목에 넣을 개수<input id="aiCount" type="number" min="1" max="5"></label>
+      <div id="aiApi"><label>소제목에 넣을 개수<input id="aiCount" type="number" min="1" max="5"></label></div>
+      <div id="aiWeb"><label>만들 이미지 개수 (1~5개)<input id="webImgCount" type="number" min="1" max="5"></label>
+        <p class="hint">API 키 없이 제미나이 웹에서 소제목 내용에 맞는 이미지를 하나씩 만들어 가져옵니다. 이미지마다 30초쯤 더 걸립니다. 하루에 만들 수 있는 개수는 제미나이 요금제에 따라 다릅니다.</p></div>
       <label class="check"><input id="imgPeople" type="checkbox"> 사람이 나와도 됨</label>
       <details class="inner"><summary>이미지 프롬프트 수정</summary><textarea id="imagePrompt" rows="5"></textarea><button id="resetImagePrompt" type="button">기본값으로 되돌리기</button></details>
     </div>
@@ -260,8 +264,7 @@
       <label>3행 (고정문구)<input id="line3" placeholder="예: 전문가가 알려드립니다"></label>
       <div class="row"><button data-pick="bg" type="button">배경 사진</button><span id="bgName" class="hint"></span><button data-clear="bg" type="button">해제</button></div>
       <div class="row"><button data-pick="font" type="button">글꼴 파일</button><span id="fontName" class="hint"></span><button data-clear="font" type="button">해제</button></div>
-      <p><button id="fontDir" class="link" type="button">내가 설치한 글꼴 폴더 열기</button></p>
-      <p class="hint" id="fontHelp" role="status" hidden></p>
+      <p><button id="fontDir" class="link" type="button">내가 설치한 글꼴에서 고르기</button></p>
       <label>글자 크기<input id="fontSize" type="number" min="40" max="300" step="5"></label>
       <div class="row"><button id="thumbPreview" type="button">미리보기</button><a id="thumbSave" class="btn" download="thumbnail.jpg" hidden>저장</a></div>
       <img id="thumbImg" alt="썸네일 미리보기" hidden>
@@ -295,6 +298,8 @@
     </div>
     <div id="timeBox" class="grid2"><label>예약 시간<input id="schedTime" type="datetime-local" step="600"></label><label>글 사이 간격(분)<input id="interval2" type="number" min="10" max="1440" step="10"></label></div>
     <div id="bookBox"><p class="hint" id="bookList" role="status"></p><div class="row"><button id="bookClear" type="button">예약 기록 지우기</button></div></div>
+    <div id="autoBox"><label class="check"><input id="autoPub" type="checkbox"> 자동발행</label>
+      <p class="hint">켜면 확인을 묻지 않고 글마다 예약 시간에 맞춰 네이버 예약까지 자동으로 끝냅니다. 끄면 예약하기 전에 멈추고 물어봅니다.</p></div>
     <label class="check" id="confirmBox"><input id="confirmFirst" type="checkbox"> 발행 직전에 멈추고 내가 확인하기</label>
   </section>
 

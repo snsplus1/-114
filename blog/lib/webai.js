@@ -172,3 +172,33 @@ export async function fillPrompt(tabId, prompt, ctl) {
 export const sendPrompt = async (tabId, ctl) => !!await ctl.waitFor(async () => await run(tabId, pageSend, [GEMINI_INPUT]).catch(() => 'wait') === 'sent', 20000, 700);
 export const copyAnswer = tabId => run(tabId, pageCopy).catch(() => {});
 export const takeCopied = tabId => run(tabId, pageTake).catch(() => null);
+
+// ── 제미나이 웹에서 그림 만들기 ──
+// 새로 나온 답변의 그림을 화면에 보이는 크기 그대로 복사한다. 아직이면 null, 그림 없이 답변이 끝났으면 { text }
+function pageImage(before) {
+  const seen = e => e.getClientRects().length > 0, all = [...document.querySelectorAll('model-response')], last = all.at(-1);
+  if (all.length <= before || !last) return null;
+  if ([...document.querySelectorAll('mat-icon[fonticon="stop"], mat-icon[data-mat-icon-name="stop"]')].some(seen)) { window.__nabIdle = 0; return null; }
+  const im = [...last.querySelectorAll('generated-image img, single-image img, .generated-images img')].filter(i => i.complete && i.naturalWidth >= 256).at(-1);
+  if (im) {
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    c.getContext('2d').drawImage(im, 0, 0);
+    try { return { data: c.toDataURL('image/jpeg', 0.94).split(',')[1] }; } catch (e) { return { text: `그림을 복사하지 못했습니다. ${e.message}` }; }
+  }
+  const text = last.innerText.replace(/\s+/g, ' ').trim();
+  window.__nabIdle = window.__nabText === text ? (window.__nabIdle || 0) + 1 : 0; window.__nabText = text;
+  return window.__nabIdle >= 20 ? { text: `제미나이가 그림을 만들지 않았습니다. 답변: "${text.slice(0, 80)}"` } : null; // 20초 동안 그대로면 끝난 것으로 본다
+}
+// 열려 있는 제미나이 탭에 그림 한 장을 부탁하고 받아 온다. 결과는 JPEG의 base64
+export async function webImage(tabId, prompt, ctl) {
+  if (!await fillPrompt(tabId, `다음 내용에 맞는 이미지를 새로 1장 생성해 주세요. 설명 글은 쓰지 마세요.\n${prompt}`, ctl)) throw new Error('제미나이에 그림 요청을 넣지 못했습니다. 로그인되어 있는지 확인해 주세요.');
+  const before = await run(tabId, () => { window.__nabIdle = 0; window.__nabText = ''; return document.querySelectorAll('model-response').length; });
+  if (!await sendPrompt(tabId, ctl)) throw new Error('제미나이의 전송 버튼을 누르지 못했습니다.');
+  const got = await ctl.waitFor(async () => {
+    await chrome.tabs.get(tabId).catch(() => { throw new Error('제미나이 탭이 닫혔습니다.'); });
+    return run(tabId, pageImage, [before]).catch(() => null);
+  }, 180000, 1000);
+  if (!got?.data) throw new Error(got?.text || '3분 동안 그림이 나오지 않았습니다.');
+  return got.data;
+}

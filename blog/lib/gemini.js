@@ -267,8 +267,9 @@ export async function thumbText(s, title, keyword, ctl) {
   return splitTitle(title);
 }
 
+export const imagePromptFor = (s, vars) => fill(s.imagePrompt || DEFAULT_IMAGE_PROMPT, vars) + (s.imgPeople ? '' : '\nNo people in the image.');
 export async function makeImage(s, vars, ctl) {
-  const prompt = fill(s.imagePrompt || DEFAULT_IMAGE_PROMPT, vars) + (s.imgPeople ? '' : '\nNo people in the image.');
+  const prompt = imagePromptFor(s, vars);
   const j = await call(s.apiKey, `models/${s.imageModel}:generateContent`,
     { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }, ctl);
   const d = (j.candidates?.[0]?.content?.parts || []).map(p => p.inlineData || p.inline_data).find(Boolean);

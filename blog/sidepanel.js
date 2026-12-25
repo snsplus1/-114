@@ -1,9 +1,9 @@
 import { PERSONAS, PRESETS, DEFAULT_IMAGE_PROMPT } from './lib/prompts.js';
-import { fmtTel, Control, StopError } from './lib/util.js';
+import { fmtTel, Control, StopError, base64ToBlob } from './lib/util.js';
 import { loadSettings, saveSettings, putFiles, getFiles, delFiles } from './lib/store.js';
 import { collect } from './lib/scraper.js';
-import { TEXT_MODELS, IMAGE_MODELS, listModels, writeArticle, thumbText, splitTitle, fitLine, makeImage, boldWords, basePrompt, missingKeys, titleKeys, traits } from './lib/gemini.js';
-import { WEB_AI, webPrompt, parseWebAnswer, readClipboard, fillPrompt, sendPrompt, copyAnswer, takeCopied } from './lib/webai.js';
+import { TEXT_MODELS, IMAGE_MODELS, listModels, writeArticle, thumbText, splitTitle, fitLine, makeImage, imagePromptFor, boldWords, basePrompt, missingKeys, titleKeys, traits } from './lib/gemini.js';
+import { WEB_AI, webPrompt, parseWebAnswer, readClipboard, fillPrompt, sendPrompt, copyAnswer, takeCopied, webImage } from './lib/webai.js';
 import { makeCard, sampleCard, cardSections, cardStyle, STYLES } from './lib/card.js';
 import { compose, compareSource, cleanPlace, areaOf, lacksArea } from './lib/compose.js';
 import { blogId, readMyBlog } from './lib/myblog.js';
@@ -27,17 +27,16 @@ const DEFAULTS = {
   expOn: true, expRaw: false, expText: '', expIntro: '', layoutOn: true, paraLen: 80, lineMin: 20, lineMax: 30, refOn: true, cardOn: true, spotOn: false, spotAddr: '', spotName: '', spotNote: '', spotInfo: '', areaOn: true, blogOn: true, blogUrl: '', seoOn: true, landCard: false, cardStyle: -1, // cardStyle: -1이면 글마다 자동
  srcWord: '', srcDays: '180', srcMine: [], srcOff: [], srcHide: false, // srcOff: 꺼 둔 출처, srcMine: 사용자가 추가한 자료 출처 { name, url }
   landFrom: 'naver', landUrl: '', landMax: 3, officeName: '', officeInfo: '', landPhotos: true, officeOn: true,
-  imgMode: 'none', aiCount: 3, imgPeople: true, imagePrompt: DEFAULT_IMAGE_PROMPT, caption: false, mark: false, markOpacity: 65, markY: 0, markText: '', markSize: 'L', ofName: '', ofOwner: '', ofReg: '', ofAddr: '', ofTel: '',
+  imgMode: 'none', aiCount: 3, webImgCount: 2, imgPeople: true, imagePrompt: DEFAULT_IMAGE_PROMPT, caption: false, mark: false, markOpacity: 65, markY: 0, markText: '', markSize: 'L', ofName: '', ofOwner: '', ofReg: '', ofAddr: '', ofTel: '',
   placeOn: true, placeMiss: 'near', tplMk: true, rev: 0, placeNote: '본 매물의 위치 입니다. 참고용으로 지도표시 위치 부근이라고 생각하시기 바랍니다.',
   thumbMode: 'auto', line1: '', line2: '', line3: '', fontSize: 150,
   tpl: defaultTpl(), desc: null, // desc: 미리 만든 매물설명 { no, name, text, raw, office }
-  publishMode: 'DRAFT', confirmFirst: true, interval: 60, daily: 0, schedTime: '', rows: [], booked: [], // booked: 이 확장에서 예약한 시각(밀리초)
+  publishMode: 'DRAFT', confirmFirst: true, autoPub: null, interval: 60, daily: 0, schedTime: '', rows: [], booked: [], // booked: 이 확장에서 예약한 시각(밀리초)
 };
 const TEXTS = ['apiKey', 'keyword', 'source', 'memo', 'line1', 'line2', 'line3', 'imagePrompt', 'landUrl', 'linkUrl', 'linkText', 'officeName', 'officeInfo', 'markText', 'ofName', 'ofOwner', 'ofReg', 'ofAddr', 'ofTel', 'placeNote', 'expText', 'expIntro', 'spotAddr', 'spotName', 'spotNote', 'spotInfo', 'blogUrl', 'srcWord'];
-const NUMBERS = { aiCount: [1, 5], fontSize: [40, 300], interval: [10, 1440], daily: [0, 100], landMax: [1, 100], markOpacity: [0, 100], markY: [-50, 50], paraLen: [40, 300], lineMin: [5, 50], lineMax: [10, 60] };
-const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach', 'seoOn', 'landCard', 'srcHide'];
+const NUMBERS = { aiCount: [1, 5], webImgCount: [1, 5], fontSize: [40, 300], interval: [10, 1440], daily: [0, 100], landMax: [1, 100], markOpacity: [0, 100], markY: [-50, 50], paraLen: [40, 300], lineMin: [5, 50], lineMax: [10, 60] };
+const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'autoPub', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach', 'seoOn', 'landCard', 'srcHide'];
 const SEGS = ['engine', 'sourceMode', 'landFrom', 'imgMode', 'thumbMode', 'publishMode', 'markSize', 'srcDays'];
-const FONT_DIR = '%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts'; // 윈도우 기본 글꼴이 아니라 사용자가 설치한 글꼴이 있는 곳
 const PICK = { photos: ['image/*', true], fixed: ['image/*', false], bg: ['image/*', false], font: ['.ttf,.otf,.woff,.woff2', false] };
 let s, ctl = null, saveTimer, webTab = null;
 
@@ -87,6 +86,7 @@ const isLink = c => c.sourceMode === 'source' && c.landFrom === 'url';
 let kind = null; // 소스 입력에서 직접 고른 지침 종류. 비어 있으면 출처에 맞춘다
 const promptKey = () => (s.sourceMode !== 'source' ? s.preset : kind || (s.landFrom === 'url' ? '_source' : '_listing'));
 const PROMPT_KEYS = { _listing: '{keyword} {facts} {note} {extra} {persona}', _source: '{source} {persona}' };
+const webImg = c => c.engine === 'gemini'; // AI 그림을 API 대신 제미나이 웹에서 만든다
 const photoStyle = c => ({ caption: c.caption ? c.line3.trim() : '', mark: c.mark ? c.markText.trim() : '', markSize: c.markSize, markOpacity: c.markOpacity, markY: c.markY });
 
 function render() {
@@ -105,14 +105,15 @@ function render() {
   $('missLabel').hidden = $('placeMiss').hidden = !s.placeOn && !s.spotOn;
   $('photoLimit').textContent = s.landFrom === 'naver' ? ' (등록된 사진 전부)' : ' (전체)';
   $('sourceLabel').textContent = land ? '매물 글에 덧붙일 내용 (선택)' : '글로 만들 내용 (매물이 열린 화면이면 덧붙일 내용으로 씁니다)';
-  $('confirmBox').hidden = s.publishMode === 'DRAFT';
+  $('confirmBox').hidden = s.publishMode !== 'NOW'; $('autoBox').hidden = s.publishMode !== 'SCHEDULED';
   $('memoNeed').hidden = !PRESETS[s.preset].needsMemo;
   const web = WEB_AI[s.engine];
   $('engineHint').textContent = web
     ? `${web.name}에 로그인되어 있으면 API 키 없이 쓸 수 있습니다. ${web.fill ? '입력, 전송, 답변 복사까지 자동입니다.' : '글마다 붙여넣기, 전송, 답변 복사만 직접 하면 나머지는 자동입니다.'}`
     : 'API 키로 처음부터 끝까지 자동 실행합니다. 사용량에 따라 요금이 나올 수 있습니다.';
   $('seoBox').hidden = !web?.seo;
-  $('secKey').hidden = !!web && (s.imgMode !== 'ai' || isMk(s));
+  $('aiApi').hidden = webImg(s); $('aiWeb').hidden = !webImg(s);
+  $('secKey').hidden = !!web && (s.imgMode !== 'ai' || isMk(s) || webImg(s));
   $('repeatBox').hidden = !!web;
   $('keyState').textContent = s.apiKey ? '(키 입력됨)' : '(API 키가 필요합니다)';
   $('tone').value = $('tone2').value = s.tone;
@@ -278,6 +279,7 @@ async function init() {
   initUsage();
   logLines = [...(await chrome.storage.local.get('runLog')).runLog || [], ...logLines];
   s = { ...DEFAULTS, ...await loadSettings() };
+  s.autoPub ??= !s.confirmFirst; // 자동발행이 없던 때의 '내가 확인하기' 설정을 잇는다
   initUpdate();
   if (s.rev < 1) s.placeMiss = 'near'; // 장소는 번지를 따지지 않고 바로 추가한다
   if (s.rev < 2) { s.desc = null; s.rev = 2; } // 예전 방식으로 만들어 둔 설명은 버리고 템플릿으로 다시 만든다
@@ -346,12 +348,12 @@ async function init() {
     };
     p.click();
   };
-  // 확장은 폴더를 직접 열 수 없어, 사용자가 설치한 글꼴 폴더의 주소를 복사해 두고 파일 고르는 창을 연다.
-  $('fontDir').onclick = async () => {
-    const copied = await navigator.clipboard.writeText(FONT_DIR).then(() => true, () => false);
-    $('fontHelp').hidden = false;
-    $('fontHelp').textContent = `${copied ? "열린 창 아래 '파일 이름' 칸에 붙여넣기(Ctrl+V)하고" : `열린 창 아래 '파일 이름' 칸에 ${FONT_DIR} 를 넣고`} Enter를 누르면 내가 설치한 글꼴만 보입니다. 쓸 글꼴을 골라 주세요.`;
-    document.querySelector('[data-pick=font]').click();
+  // 설치한 글꼴은 따로 여는 탭의 목록에서 고른다. 고르면 그 탭이 저장하고 알려 준다.
+  $('fontDir').onclick = () => chrome.tabs.create({ url: 'fonts.html' });
+  new BroadcastChannel('font').onmessage = async () => {
+    const [f] = await getFiles('font');
+    try { await useFont(f); log(`글꼴을 바꿨습니다: ${f.name.replace(/\.ttf$/, '')}`, 'ok'); } catch { log('글꼴 파일을 읽지 못했습니다.', 'bad'); }
+    renderFiles();
   };
   for (const b of document.querySelectorAll('[data-clear]')) b.onclick = async () => { await delFiles(b.dataset.clear); if (b.dataset.clear === 'font') await useFont(null); renderFiles(); };
   const [font] = await getFiles('font');
@@ -408,10 +410,11 @@ async function init() {
     run: async fn => { ctl = new Control(); lock(true); try { await fn(ctl); } finally { ctl = null; lock(false); } },
     use: urls => { // 고른 자료의 주소를 넣고 앞에 가져온 본문은 비운다. 직접 고른 자료는 이미 쓴 것이라도 다시 쓴다
       s.linkUrl = $('linkUrl').value = urls.join('\n'); s.linkText = $('linkText').value = ''; s.linkFrom = ''; s.linkSrc = [];
-      s.linkDone = s.linkDone.filter(h => !urls.some(u => linkUrl(u)?.href === h)); $('linkMsg').textContent = ''; persist();
+      s.linkDone = s.linkDone.filter(h => !urls.some(u => linkUrl(u)?.href === h)); $('linkMsg').textContent = ''; $('linkBox').open = true; persist();
     },
   });
   render(); renderRows(); renderFiles(); renderLand();
+  $('linkBox').open = !!(s.linkUrl.trim() || s.linkText.trim()); // 넣어 둔 주소나 본문이 있으면 펼쳐 둔다
   if (!s.apiKey && s.engine === 'api') $('secKey').open = true;
 }
 const guard = fn => async () => { try { await fn(); } catch (e) { log(e.message, 'bad'); } };
@@ -430,7 +433,7 @@ const looksListing = t => (t.match(/^[^\p{L}\p{N}\n]*(보증금|월세|매매가
 
 function buildJobs(screen) {
   if (!WEB_AI[s.engine]) needKey();
-  else if (s.imgMode === 'ai' && !isMk(s) && !s.apiKey) { $('secKey').open = true; throw new Error('AI 이미지 생성에는 Gemini API 키가 필요합니다. 키를 넣거나 이미지를 없음 또는 직접 선택으로 바꿔 주세요.'); }
+  else if (s.imgMode === 'ai' && !isMk(s) && !webImg(s) && !s.apiKey) { $('secKey').open = true; throw new Error('AI 이미지 생성에는 Gemini API 키가 필요합니다. 키를 넣거나 이미지를 없음 또는 직접 선택으로 바꿔 주세요.'); }
   if (s.spotOn && !s.spotAddr.trim() && !s.spotName.trim()) throw new Error('특정 장소의 주소나 업소명을 입력하거나 체크를 꺼 주세요.');
   const sched = s.publishMode === 'SCHEDULED', preset = PRESETS[s.preset];
   let jobs;
@@ -608,7 +611,7 @@ let starting = false;
 async function start() {
   if (ctl || starting) return;
   starting = true;
-  if (isLink(s)) tidyLinks();
+  if (isLink(s)) { tidyLinks(); if (!s.linkText.trim() || linkList(s.linkUrl).bad.length) $('linkBox').open = true; }
   // 주소가 바뀌었거나 아직 본문을 가져오지 않았으면 먼저 가져온다. 권한은 버튼을 누른 직후에만 물어볼 수 있다.
   const linkNew = isLink(s) && s.linkUrl.trim() && (!s.linkText.trim() || (s.linkFrom && (s.linkFrom !== s.linkUrl.trim() || (s.linkSrc.length > 1 && !s.linkSrc[0].href)))), ll = linkNew && linkList(s.linkUrl), lu = linkNew && ll.urls.length && !ll.bad.length && ll.urls;
   if (linkNew && (!lu || !await askLink(lu).catch(() => false))) { starting = false; log(lu ? '사이트 읽기를 허용해야 본문을 가져올 수 있습니다.' : '가져올 글의 주소를 확인해 주세요.', 'bad'); return; }
@@ -788,7 +791,7 @@ async function runJob(job, cfg, last) {
       // 확인을 기다리는 동안 예약 시간을 바꾸면 네이버 화면의 시간도 바꾼다
       const sync = () => (busy = busy.catch(() => {}).then(async () => { while (mode === 'SCHEDULED' && put !== +job.time) { const t = job.time; await ed.readyPanel(mode, t); await ed.setTime(t); put = +t; } }));
       if (run) run.onTime = () => { $('askText').textContent = ask(); sync().catch(e => log(e.message, 'bad')); };
-      if (cfg.confirmFirst && !await confirm(ask())) {
+      if ((mode === 'SCHEDULED' ? !cfg.autoPub : cfg.confirmFirst) && !await confirm(ask())) {
         if (run) run.onTime = null;
         log('발행을 취소하고 임시저장합니다.', 'warn'); mode = 'DRAFT';
         if (await ed.page('count', SEL.panelButtons)) await ed.click('publish', '발행'); // 설정창 닫기
@@ -818,14 +821,14 @@ async function runJob(job, cfg, last) {
 }
 
 async function prepareMedia(job, cfg, art) {
-  const media = { photos: [...(job.listing?.photos || [])], aiImages: [], cards: {} };
+  const media = { photos: [...(job.listing?.photos || [])], aiImages: {}, cards: {} };
   if (cfg.thumbMode !== 'none') {
     const two = cfg.thumbMode === 'manual' ? [fitLine(cfg.line1), fitLine(cfg.line2)] : art.thumb || (WEB_AI[cfg.engine] ? splitTitle(art.title) : await thumbText(cfg, art.title, job.keyword, ctl));
     if ([...two, cfg.line3].some(l => l.trim())) { media.thumb = await thumbnail([...two, cfg.line3]); setImg('thumbImg', media.thumb); log(`썸네일: ${two.join(' / ')}`, 'ok'); }
   }
-  const cardsFor = async (body, bgs = []) => {
+  const cardsFor = async body => {
     const list = cardSections(body), style = cardStyle(art.title, cfg.cardStyle);
-    for (const [i, x] of list.entries()) media.cards[x.head] = await makeCard({ no: i + 1, head: x.head, text: x.text, name: cfg.ofName.trim(), style, bg: bgs[i] });
+    for (const [i, x] of list.entries()) media.cards[x.head] = await makeCard({ no: i + 1, head: x.head, text: x.text, name: cfg.ofName.trim(), style });
     if (list.length) log(`소제목 카드뉴스 ${list.length}장을 만들었습니다. (${STYLES[style].name})`, 'ok'); else log('소제목이 없어 카드뉴스를 만들지 못했습니다.', 'warn');
   };
   // 매물 글: AI가 쓴 소제목에만 카드를 넣는다. 매물 정보와 사무소 정보는 표로 들어간다.
@@ -836,16 +839,23 @@ async function prepareMedia(job, cfg, art) {
     if (!files.length && !job.listing?.photos?.length) media.hold = "이미지를 '직접 선택'으로 두었지만 고른 사진이 없습니다.";
     for (const f of files) media.photos.push(await preparePhoto(f, photoStyle(cfg)));
   } else if (cfg.imgMode === 'ai') {
-    const parts = cardSections(art.body).slice(0, cfg.aiCount).map(x => `${x.head}\n${x.text}`);
+    const parts = cardSections(art.body).slice(0, webImg(cfg) ? cfg.webImgCount : cfg.aiCount).map(x => `${x.head}\n${x.text}`);
+    if (webImg(cfg) && parts.length) { // 그림은 글과 다른 새 대화에서 차례로 만든다
+      const opts = { url: WEB_AI.gemini.url, active: true };
+      webTab = ((webTab !== null && await chrome.tabs.update(webTab, opts).catch(() => null)) || await chrome.tabs.create(opts)).id;
+      log(`제미나이 웹에서 이미지 ${parts.length}개를 만듭니다. 끝날 때까지 제미나이 탭을 그대로 두세요.`);
+    }
     for (const [i, p] of parts.entries()) {
       const [head, ...rest] = p.split('\n');
       log(`이미지 생성 ${i + 1}/${parts.length}: ${head.slice(0, 24)}`);
       try {
-        media.aiImages.push(await preparePhoto(await makeImage(cfg, { keyword: job.keyword || art.title, section_title: head, paragraph_content: rest.join(' ').trim().slice(0, 200) }, ctl)));
+        const vars = { keyword: job.keyword || art.title, section_title: head, paragraph_content: rest.join(' ').trim().slice(0, 200) };
+        media.aiImages[head] = await preparePhoto(webImg(cfg) ? base64ToBlob(await webImage(webTab, imagePromptFor(cfg, vars), ctl), 'image/jpeg') : await makeImage(cfg, vars, ctl));
+        if (webImg(cfg)) log(`제미나이 웹에서 이미지를 가져왔습니다. (${i + 1}/${parts.length})`, 'ok');
       } catch (e) { ctl.check(); log(`이미지 생성을 건너뜁니다. ${e.message}`, 'warn'); break; }
     }
   }
-  if (cfg.cardOn && !job.listing) await cardsFor(art.body, media.aiImages.splice(0));
+  if (cfg.cardOn && !job.listing) await cardsFor(art.body);
   const [fixed] = await getFiles('fixed');
   if (fixed) media.fixed = await preparePhoto(fixed);
   return media;
