@@ -13,7 +13,7 @@ import { collectLand, collectMaekyung, parseLandUrl, landLink, singleNo, screenL
 import { collectServe, collectBank } from './lib/sites.js';
 import { linkList, linkUrl, askLink, readLink, linkParts, shareRoom, LINKS } from './lib/link.js';
 import { noTag, defaultTpl, renderTpl, tplKeys } from './lib/template.js';
-import { loadUsage, register, checkStatus, reportDaily, reportPost } from './lib/usage.js';
+import { loadUsage, register, checkStatus, reportDaily, reportPost, reportLog } from './lib/usage.js';
 import { findUpdate } from './lib/update.js';
 import { Editor, planBody, SEL } from './lib/editor.js';
 
@@ -23,7 +23,7 @@ const DEFAULTS = {
   apiKey: '', saveKey: true, model: TEXT_MODELS[0], imageModel: IMAGE_MODELS[0], textModels: TEXT_MODELS, imageModels: IMAGE_MODELS,
   engine: 'api', sourceMode: 'keyword', keyword: '', source: '', memo: '', preset: '정보성', tone: '전문가형', customPrompts: {}, reduceRepeat: true, boldKeyword: true,
   linkUrl: '', linkText: '', linkFrom: '', linkSrc: [], linkEach: true, linkDone: [], // linkFrom: linkText를 가져온 주소, linkSrc: 가져온 글의 제목과 사이트와 주소, linkEach: 기사마다 글 1개, linkDone: 이미 글로 쓴 주소
-  expOn: true, expRaw: false, expText: '', expIntro: '', layoutOn: true, paraLen: 80, lineMin: 20, lineMax: 30, refOn: true, cardOn: true, spotOn: false, spotAddr: '', spotName: '', spotNote: '', spotInfo: '', areaOn: true, blogOn: true, blogUrl: '', cardStyle: -1, // cardStyle: -1이면 글마다 자동
+  expOn: true, expRaw: false, expText: '', expIntro: '', layoutOn: true, paraLen: 80, lineMin: 20, lineMax: 30, refOn: true, cardOn: true, spotOn: false, spotAddr: '', spotName: '', spotNote: '', spotInfo: '', areaOn: true, blogOn: true, blogUrl: '', seoOn: true, landCard: false, cardStyle: -1, // cardStyle: -1이면 글마다 자동
  
   landFrom: 'naver', landUrl: '', landMax: 3, officeName: '', officeInfo: '', landPhotos: true, officeOn: true,
   imgMode: 'none', aiCount: 3, imgPeople: true, imagePrompt: DEFAULT_IMAGE_PROMPT, caption: false, mark: false, markOpacity: 65, markY: 0, markText: '', markSize: 'L', ofName: '', ofOwner: '', ofReg: '', ofAddr: '', ofTel: '',
@@ -34,8 +34,9 @@ const DEFAULTS = {
 };
 const TEXTS = ['apiKey', 'keyword', 'source', 'memo', 'line1', 'line2', 'line3', 'imagePrompt', 'landUrl', 'linkUrl', 'linkText', 'officeName', 'officeInfo', 'markText', 'ofName', 'ofOwner', 'ofReg', 'ofAddr', 'ofTel', 'placeNote', 'expText', 'expIntro', 'spotAddr', 'spotName', 'spotNote', 'spotInfo', 'blogUrl'];
 const NUMBERS = { aiCount: [1, 5], fontSize: [40, 300], interval: [10, 1440], daily: [0, 100], landMax: [1, 100], markOpacity: [0, 100], markY: [-50, 50], paraLen: [40, 300], lineMin: [5, 50], lineMax: [10, 60] };
-const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach'];
+const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach', 'seoOn', 'landCard'];
 const SEGS = ['engine', 'sourceMode', 'landFrom', 'imgMode', 'thumbMode', 'publishMode', 'markSize'];
+const FONT_DIR = '%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts'; // 윈도우 기본 글꼴이 아니라 사용자가 설치한 글꼴이 있는 곳
 const PICK = { photos: ['image/*', true], fixed: ['image/*', false], bg: ['image/*', false], font: ['.ttf,.otf,.woff,.woff2', false] };
 let s, ctl = null, saveTimer, webTab = null;
 
@@ -47,6 +48,22 @@ function log(text, cls = '') {
   $('log').append(li);
   while ($('log').children.length > 500) $('log').firstChild.remove();
   $('log').scrollTop = $('log').scrollHeight;
+  logLines.push(`${new Date().toLocaleDateString('sv').slice(5)} ${t.textContent} ${cls === 'bad' ? '[오류] ' : cls === 'warn' ? '[주의] ' : ''}${text}`);
+  if (logLines.length > 1000) logLines.splice(0, logLines.length - 1000);
+  logTimer ||= setTimeout(keepLog, 500);
+}
+// 패널을 닫았다 열거나 다시 시작해도 앞의 로그를 보낼 수 있게 남겨 둔다.
+let logLines = [], logTimer = null;
+function keepLog() { clearTimeout(logTimer); logTimer = null; return chrome.storage.local.set({ runLog: logLines }).catch(() => {}); }
+async function sendLog() {
+  const b = $('logSend'), say = t => { $('logMsg').textContent = t; };
+  b.disabled = true; say('보내는 중입니다.');
+  try {
+    if (!logLines.length) throw new Error('보낼 실행 로그가 없습니다.');
+    await reportLog(logLines.join('\n'));
+    say('실행 로그를 관리자에게 보냈습니다.');
+  } catch (e) { say(`보내지 못했습니다. ${e.message}`); }
+  b.disabled = false;
 }
 
 // ── 설정 ──
@@ -63,6 +80,8 @@ const show = (attr, value) => document.querySelectorAll(`[data-${attr}]`).forEac
 
 const SITES = { maekyung: collectMaekyung, serve: collectServe, bank: collectBank }; // 로그인해서 내 매물을 읽는 곳
 const isMk = c => c.sourceMode === 'source' && c.landFrom in SITES; // 이 글들은 그 매물의 사진만 쓴다
+const canLand = c => c.sourceMode === 'source' && c.landFrom !== 'url'; // 매물 글을 쓸 수 있는 곳
+const cardsShown = c => (!isMk(c) && c.cardOn) || (canLand(c) && c.landCard);
 const isLink = c => c.sourceMode === 'source' && c.landFrom === 'url';
 let kind = null; // 소스 입력에서 직접 고른 지침 종류. 비어 있으면 출처에 맞춘다
 const promptKey = () => (s.sourceMode !== 'source' ? s.preset : kind || (s.landFrom === 'url' ? '_source' : '_listing'));
@@ -76,7 +95,8 @@ function render() {
   $('timeBox').hidden = s.publishMode !== 'SCHEDULED' || s.sourceMode === 'bulk';
   $('imgOwn').hidden = isMk(s); $('mkOnly').hidden = !isMk(s); $('markBox').hidden = !s.mark; $('placeBox').hidden = !s.placeOn;
   $('photoStyle').hidden = !(s.imgMode === 'manual' || s.sourceMode === 'source');
-  for (const [box, id] of [['expFields', 'expOn'], ['layoutBox', 'layoutOn'], ['cardBox', 'cardOn'], ['spotBox', 'spotOn'], ['areaBox', 'areaOn'], ['blogFields', 'blogOn']]) $(box).hidden = !s[id];
+  for (const [box, id] of [['expFields', 'expOn'], ['layoutBox', 'layoutOn'], ['spotBox', 'spotOn'], ['areaBox', 'areaOn'], ['blogFields', 'blogOn']]) $(box).hidden = !s[id];
+  $('cardBox').hidden = !cardsShown(s); $('cardInfo').hidden = isMk(s); $('cardLand').hidden = !canLand(s);
   $('blogBox').hidden = s.sourceMode === 'source' && s.landFrom !== 'url' && land;
   renderBooked(); renderCards();
   $('expBulk').hidden = s.sourceMode !== 'bulk' || !s.expOn; if (s.sourceMode === 'bulk') $('expFields').hidden = true;
@@ -90,6 +110,7 @@ function render() {
   $('engineHint').textContent = web
     ? `${web.name}에 로그인되어 있으면 API 키 없이 쓸 수 있습니다. ${web.fill ? '입력, 전송, 답변 복사까지 자동입니다.' : '글마다 붙여넣기, 전송, 답변 복사만 직접 하면 나머지는 자동입니다.'}`
     : 'API 키로 처음부터 끝까지 자동 실행합니다. 사용량에 따라 요금이 나올 수 있습니다.';
+  $('seoBox').hidden = !web?.seo;
   $('secKey').hidden = !!web && (s.imgMode !== 'ai' || isMk(s));
   $('repeatBox').hidden = !!web;
   $('keyState').textContent = s.apiKey ? '(키 입력됨)' : '(API 키가 필요합니다)';
@@ -183,7 +204,7 @@ let cardsDrawn = false;
 function renderCards() {
   $('cardPick').textContent = STYLES[s.cardStyle] ? `'${STYLES[s.cardStyle].name}' 디자인을 씁니다. 한 번 더 누르면 자동으로 돌아갑니다.` : '고르지 않아 글마다 10가지 중 하나를 자동으로 씁니다.';
   for (const [i, b] of [...$('cardGrid').children].entries()) b.setAttribute('aria-pressed', i === s.cardStyle);
-  if (cardsDrawn || !s.cardOn) return;
+  if (cardsDrawn || !cardsShown(s)) return;
   cardsDrawn = true;
   $('cardGrid').append(...STYLES.map((st, i) => {
     const b = document.createElement('button'), im = document.createElement('img');
@@ -254,6 +275,7 @@ async function init() {
     initUsage();
   };
   initUsage();
+  logLines = [...(await chrome.storage.local.get('runLog')).runLog || [], ...logLines];
   s = { ...DEFAULTS, ...await loadSettings() };
   initUpdate();
   if (s.rev < 1) s.placeMiss = 'near'; // 장소는 번지를 따지지 않고 바로 추가한다
@@ -291,7 +313,7 @@ async function init() {
   $('promptKind').onchange = e => { kind = e.target.value; $('promptMsg').textContent = ''; render(); };
   $('resetPrompt').onclick = () => { delete s.customPrompts[promptKey()]; render(); persist(true); $('promptMsg').textContent = '기본 지침으로 되돌리고 저장했습니다.'; };
   // 고친 직후 패널을 닫아도 남은 내용을 저장한다.
-  const flush = () => { if (saveTimer) persist(true); };
+  const flush = () => { if (saveTimer) persist(true); if (logTimer) keepLog(); };
   addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   $('linkGet').onclick = () => getLink();
@@ -322,6 +344,13 @@ async function init() {
       await putFiles(k, files); renderFiles();
     };
     p.click();
+  };
+  // 확장은 폴더를 직접 열 수 없어, 사용자가 설치한 글꼴 폴더의 주소를 복사해 두고 파일 고르는 창을 연다.
+  $('fontDir').onclick = async () => {
+    const copied = await navigator.clipboard.writeText(FONT_DIR).then(() => true, () => false);
+    $('fontHelp').hidden = false;
+    $('fontHelp').textContent = `${copied ? "열린 창 아래 '파일 이름' 칸에 붙여넣기(Ctrl+V)하고" : `열린 창 아래 '파일 이름' 칸에 ${FONT_DIR} 를 넣고`} Enter를 누르면 내가 설치한 글꼴만 보입니다. 쓸 글꼴을 골라 주세요.`;
+    document.querySelector('[data-pick=font]').click();
   };
   for (const b of document.querySelectorAll('[data-clear]')) b.onclick = async () => { await delFiles(b.dataset.clear); if (b.dataset.clear === 'font') await useFont(null); renderFiles(); };
   const [font] = await getFiles('font');
@@ -371,6 +400,7 @@ async function init() {
   });
   $('start').onclick = start;
   $('checkEditor').onclick = checkEditor;
+  $('logSend').onclick = sendLog;
   $('stop').onclick = () => { ctl?.stop(); log('중지하는 중입니다.', 'warn'); };
   render(); renderRows(); renderFiles(); renderLand();
   if (!s.apiKey && s.engine === 'api') $('secKey').open = true;
@@ -745,16 +775,17 @@ async function runJob(job, cfg, last) {
       await ed.openPublishPanel(mode, job.time);
       const ask = () => `'${art.title}' 글을 ${mode === 'NOW' ? '지금 발행' : `${fmt(job.time)}에 예약`}할까요? 글쓰기 탭에서 내용을 확인해 주세요.`;
       // 확인을 기다리는 동안 예약 시간을 바꾸면 네이버 화면의 시간도 바꾼다
-      const sync = () => (busy = busy.catch(() => {}).then(async () => { while (mode === 'SCHEDULED' && put !== +job.time) { const t = job.time; await ed.setTime(t); put = +t; } }));
+      const sync = () => (busy = busy.catch(() => {}).then(async () => { while (mode === 'SCHEDULED' && put !== +job.time) { const t = job.time; await ed.readyPanel(mode, t); await ed.setTime(t); put = +t; } }));
       if (run) run.onTime = () => { $('askText').textContent = ask(); sync().catch(e => log(e.message, 'bad')); };
       if (cfg.confirmFirst && !await confirm(ask())) {
         if (run) run.onTime = null;
         log('발행을 취소하고 임시저장합니다.', 'warn'); mode = 'DRAFT';
-        await ed.click('publish', '발행'); // 설정창 닫기
+        if (await ed.page('count', SEL.panelButtons)) await ed.click('publish', '발행'); // 설정창 닫기
         await ctl.sleep(500);
       } else {
         applyTime(); job.locked = true; if (run) run.onTime = null;
         await sync();
+        await ed.readyPanel(mode, job.time);
         if (mode === 'SCHEDULED') await ed.checkTime(job.time);
         const url = await ed.publish();
         const post = mode === 'NOW' ? await ed.postAddress(art.title).catch(() => '') : '';
@@ -781,6 +812,13 @@ async function prepareMedia(job, cfg, art) {
     const two = cfg.thumbMode === 'manual' ? [fitLine(cfg.line1), fitLine(cfg.line2)] : art.thumb || (WEB_AI[cfg.engine] ? splitTitle(art.title) : await thumbText(cfg, art.title, job.keyword, ctl));
     if ([...two, cfg.line3].some(l => l.trim())) { media.thumb = await thumbnail([...two, cfg.line3]); setImg('thumbImg', media.thumb); log(`썸네일: ${two.join(' / ')}`, 'ok'); }
   }
+  const cardsFor = async (body, bgs = []) => {
+    const list = cardSections(body), style = cardStyle(art.title, cfg.cardStyle);
+    for (const [i, x] of list.entries()) media.cards[x.head] = await makeCard({ no: i + 1, head: x.head, text: x.text, name: cfg.ofName.trim(), style, bg: bgs[i] });
+    if (list.length) log(`소제목 카드뉴스 ${list.length}장을 만들었습니다. (${STYLES[style].name})`, 'ok'); else log('소제목이 없어 카드뉴스를 만들지 못했습니다.', 'warn');
+  };
+  // 매물 글: AI가 쓴 소제목에만 카드를 넣는다. 매물 정보와 사무소 정보는 표로 들어간다.
+  if (job.listing && cfg.landCard) await cardsFor(art.body.split(/^## 매물 정보$/m)[0]);
   if (isMk(cfg)) return media;
   if (cfg.imgMode === 'manual') {
     const files = await getFiles('photos');
@@ -796,11 +834,7 @@ async function prepareMedia(job, cfg, art) {
       } catch (e) { ctl.check(); log(`이미지 생성을 건너뜁니다. ${e.message}`, 'warn'); break; }
     }
   }
-  if (cfg.cardOn && !job.listing) {
-    const list = cardSections(art.body), style = cardStyle(art.title, cfg.cardStyle), bgs = media.aiImages.splice(0);
-    for (const [i, x] of list.entries()) media.cards[x.head] = await makeCard({ no: i + 1, head: x.head, text: x.text, name: cfg.ofName.trim(), style, bg: bgs[i] });
-    if (list.length) log(`소제목 카드뉴스 ${list.length}장을 만들었습니다. (${STYLES[style].name})`, 'ok'); else log('소제목이 없어 카드뉴스를 만들지 못했습니다.', 'warn');
-  }
+  if (cfg.cardOn && !job.listing) await cardsFor(art.body, media.aiImages.splice(0));
   const [fixed] = await getFiles('fixed');
   if (fixed) media.fixed = await preparePhoto(fixed);
   return media;
@@ -809,6 +843,7 @@ async function prepareMedia(job, cfg, art) {
 // 웹 AI: 프롬프트를 넘겨 주고, 사용자가 복사한 답변을 받는다.
 function askWeb(args, job) {
   const ai = WEB_AI[args.s.engine], prompt = webPrompt(args), err = t => { $('webError').textContent = t; };
+  if (ai.seo && args.s.seoOn) log('검색 노출에 맞게 다시 쓴 최종 글만 답하게 요청합니다.');
   $('webTitle').textContent = `${ai.name}로 글쓰기: ${job.keyword || job.name || '소스 글'}`;
   $('webCopy').textContent = ai.fill ? '처음부터 다시 시도' : `프롬프트 복사하고 ${ai.name} 열기`;
   $('webStep2').textContent = ai.fill ? '프롬프트 입력과 전송, 답변 복사는 자동입니다. 끝날 때까지 제미나이 탭을 그대로 두세요.' : '열린 탭에 붙여넣기(Ctrl+V)하고 보냅니다.';

@@ -34,6 +34,10 @@
       <button data-v="api" type="button">Gemini API</button><button data-v="gemini" type="button">제미나이 웹</button><button data-v="claude" type="button">클로드 웹</button><button data-v="chatgpt" type="button">챗GPT 웹</button>
     </div>
     <p class="hint" id="engineHint"></p>
+    <div class="sub" id="seoBox">
+      <label class="check"><input id="seoOn" type="checkbox"> 네이버 검색 노출에 맞게 다시 쓰기</label>
+      <p class="hint">AI가 초안을 쓴 뒤 최신 검색 노출 방식에 맞춰 다시 쓰고, 최종 글만 답합니다. 붙여넣기와 복사 횟수는 그대로입니다. 상위 노출을 보장하지는 않습니다.</p>
+    </div>
   </section>
 
   <details id="secKey">
@@ -182,16 +186,19 @@
 
   <section>
     <h2>이미지</h2>
-    <p class="hint" id="mkOnly">매경, 부동산서브, 부동산뱅크 매물 글에는 그 매물에 등록된 사진만 넣습니다. 직접 선택한 사진, 고정사진, AI 이미지는 쓰지 않습니다.</p>
-    <div id="imgOwn">
-    <label class="check"><input id="cardOn" type="checkbox"> 소제목마다 카드뉴스 이미지 넣기</label>
+    <p class="hint" id="mkOnly">매경, 부동산서브, 부동산뱅크 매물 글에는 그 매물에 등록된 사진을 넣습니다. 직접 선택한 사진, 고정사진, AI 이미지는 쓰지 않습니다.</p>
+    <div class="sub">
+    <label class="check" id="cardInfo"><input id="cardOn" type="checkbox"> 정보 글: 소제목마다 카드뉴스 이미지 넣기</label>
+    <label class="check" id="cardLand"><input id="landCard" type="checkbox"> 매물 글: 소제목마다 카드뉴스 이미지 넣기</label>
     <div id="cardBox">
-      <p class="hint">소제목과 요점을 정사각형 카드로 그립니다. 요금은 들지 않습니다. 아래에서 AI 생성을 고르면 AI 그림을 카드 위쪽에 넣습니다. 매물 글에는 카드를 넣지 않고 매물 사진만 씁니다.</p>
+      <p class="hint">소제목과 요점을 정사각형 카드로 그립니다. 요금은 들지 않습니다. 정보 글에서 AI 생성을 고르면 AI 그림을 카드 위쪽에 넣습니다. 매물 글의 카드는 매물 사진과 함께 들어갑니다.</p>
       <p class="hint" id="cardPick" role="status"></p>
       <div id="cardGrid" role="group" aria-label="카드 디자인"></div>
       <div class="row"><button id="cardPreview" type="button">크게 미리보기</button></div>
       <img id="cardImg" alt="카드뉴스 미리보기" hidden>
     </div>
+    </div>
+    <div id="imgOwn">
     <div class="seg" id="imgMode">
       <button data-v="none" type="button">없음</button><button data-v="ai" type="button">AI 생성</button><button data-v="manual" type="button">직접 선택</button>
     </div>
@@ -208,7 +215,7 @@
     <div class="row"><button data-pick="fixed" type="button">고정사진 선택</button><span id="fixedName" class="hint"></span><button data-clear="fixed" type="button">해제</button></div>
     <p class="hint">고정사진은 모든 글의 태그 바로 앞에 들어갑니다.</p>
     </div>
-    <div id="photoStyle">
+    <div id="photoStyle" class="sub">
       <label class="check"><input id="caption" type="checkbox"> 사진에 테두리와 썸네일 3행 문구 넣기</label>
       <label class="check"><input id="mark" type="checkbox"> 사진에 글자 넣기 (반투명 흰 배경)</label>
       <div id="markBox">
@@ -231,6 +238,8 @@
       <label>3행 (고정문구)<input id="line3" placeholder="예: 전문가가 알려드립니다"></label>
       <div class="row"><button data-pick="bg" type="button">배경 사진</button><span id="bgName" class="hint"></span><button data-clear="bg" type="button">해제</button></div>
       <div class="row"><button data-pick="font" type="button">글꼴 파일</button><span id="fontName" class="hint"></span><button data-clear="font" type="button">해제</button></div>
+      <p><button id="fontDir" class="link" type="button">내가 설치한 글꼴 폴더 열기</button></p>
+      <p class="hint" id="fontHelp" role="status" hidden></p>
       <label>글자 크기<input id="fontSize" type="number" min="40" max="300" step="5"></label>
       <div class="row"><button id="thumbPreview" type="button">미리보기</button><a id="thumbSave" class="btn" download="thumbnail.jpg" hidden>저장</a></div>
       <img id="thumbImg" alt="썸네일 미리보기" hidden>
@@ -270,6 +279,9 @@
   <section>
     <h2>실행 로그</h2>
     <button id="checkEditor" type="button" title="글을 쓰지 않고 글쓰기 화면의 버튼을 찾을 수 있는지만 확인합니다">편집기 점검</button>
+    <button id="logSend" type="button">실행 로그 전송하기</button>
+    <p class="hint">오류가 나면 [실행 로그 전송하기]를 눌러 주세요. 글 제목이 들어 있는 실행 로그가 이메일, 기기 ID와 함께 관리자에게 전송됩니다.</p>
+    <p class="hint" id="logMsg" role="status"></p>
     <ol id="log" aria-live="polite"></ol>
     <details class="inner" id="collected" hidden><summary>수집한 글</summary><ul id="posts"></ul></details>
     <details class="inner" id="article" hidden><summary>생성된 글</summary><h3 id="artTitle"></h3><pre id="artBody"></pre></details>

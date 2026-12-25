@@ -61,6 +61,16 @@ export const reportPost = post => queued(async () => {
   await flush();
 });
 
+// 사용자가 [실행 로그 전송하기]를 누르면 사용자 시트의 '로그' 칸에 적는다. 셀에 들어가는 만큼 뒤쪽(최근)만 보낸다.
+export async function reportLog(text) {
+  const u = await loadUsage(), who = { app: APP, email: u.email, deviceId: u.deviceId };
+  let r;
+  try { r = await send({ type: 'check', ...who }); } catch (e) { throw new Error(`인터넷 연결을 확인해 주세요. (${e.message})`); }
+  if (!r.features?.includes('log')) throw new Error('관리자 스크립트가 아직 로그를 받을 수 없는 버전입니다. 관리자에게 알려 주세요.');
+  r = await send({ type: 'log', ...await info(u), log: text.slice(-45000) });
+  if (!r.logged) throw new Error('시트에 기록하지 못했습니다.');
+}
+
 // 발행 뒤 주소에서 https://blog.naver.com/아이디/글번호 를 만든다.
 export function postUrl(text) {
   let u;

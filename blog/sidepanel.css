@@ -3,7 +3,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; font: 14px/1.5 "Malgun Gothic", sans-serif; color: var(--ink); background: var(--bg); min-width: 300px; }
 main { padding: 12px 12px 150px; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-section, main > details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
+section, main > details { background: #e2f3e8; border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
 h2 { font-size: 15px; margin: 0 0 8px; }
 h3 { font-size: 14px; margin: 8px 0; }
 summary { cursor: pointer; font-weight: 600; }
@@ -40,6 +40,7 @@ label .row input { margin: 0; }
 span.hint { margin: 0; }
 .need { color: var(--bad); font-weight: 600; }
 a { color: var(--green); }
+button.link { border: 0; background: none; padding: 0; color: var(--green); text-decoration: underline; }
 img { display: block; max-width: 100%; margin-top: 8px; border-radius: 6px; }
 .tablewrap { overflow-x: auto; margin-top: 8px; }
 table { border-collapse: collapse; width: 100%; min-width: 480px; font-size: 12px; }
@@ -64,8 +65,17 @@ footer button { flex: 1; padding: 10px; }
 #web li { margin: 4px 0; }
 #web button { padding: 7px 12px; }
 #ask p { margin: 8px 0 0; font-weight: 600; }
-fieldset { border: 1px solid #d5ddd8; border-radius: 8px; padding: 4px 10px 8px; margin: 8px 0; min-width: 0; }
-legend { font-weight: 600; padding: 0 4px; }
+/* 큰 박스는 옅은 초록, 그 안의 두 번째 박스는 진한 초록 */
+section { --line: #b5d3c1; --soft: #46564d; }
+fieldset, .sub { background: #0b5a34; color: #fff; border: 0; border-radius: 8px; padding: 10px 12px 12px; margin: 10px 0; min-width: 0; }
+fieldset > :first-child + *, .sub > :first-child { margin-top: 0; }
+legend { float: left; width: 100%; font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; }
+legend + * { clear: both; }
+:is(fieldset, .sub) :is(label, .hint, summary, a) { color: #e3f5ea; }
+:is(fieldset, .sub) label.check { color: #fff; }
+:is(fieldset, .sub) input[type=checkbox] { accent-color: #ffd54a; }
+:is(fieldset, .sub) :focus-visible { outline-color: #ffd54a; }
+:is(fieldset, .sub) .seg button.on { background: #ffd54a; color: #1c2420; }
 .gate { margin: 12px; }
 .gate form button { width: 100%; }
 .row .bare { margin: 0; }
@@ -76,8 +86,7 @@ legend { font-weight: 600; padding: 0 4px; }
 .row.step input { margin: 0; flex: 1; text-align: center; }
 .row.step button { width: 44px; }
 #cardImg { width: 100%; }
-#cardBox { margin-bottom: 10px; }
 #cardGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
 #cardGrid button { min-width: 0; padding: 3px; white-space: normal; word-break: keep-all; font-size: 11px; line-height: 1.25; }
 #cardGrid img { display: block; width: 100%; border-radius: 4px; margin-bottom: 3px; }
-#cardGrid button[aria-pressed=true] { outline: 3px solid var(--green); font-weight: 600; }
+#cardGrid button[aria-pressed=true] { outline: 3px solid #ffd54a; font-weight: 600; }

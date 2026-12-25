@@ -4,7 +4,7 @@ import { blobToBase64 } from './util.js';
 import { isTagLine, boldSpots } from './gemini.js';
 import { postUrl } from './usage.js';
 
-const WRITE_URL = 'https://blog.naver.com/GoBlogWrite.naver';
+const WRITE_URL = 'https://blog.naver.com/GoBlogWrite.naver', WRITING = /GoBlogWrite|postwrite|PostWriteForm|Redirect=Write/i;
 
 // 네이버 화면이 바뀌면 여기만 고치면 된다. 앞에 있는 선택자부터 시도한다.
 export const SEL = {
@@ -735,6 +735,19 @@ export class Editor {
     if (!await this.ctl.waitFor(() => this.page('count', SEL.date), 8000)) throw new Error('예약 시간 설정이 나타나지 않았습니다.');
     await this.setTime(time);
   }
+  // 확인을 기다리는 동안 네이버 화면을 누르면 발행 설정창이 닫히거나 '현재'로 바뀔 수 있다. 발행 전에 되돌린다.
+  async readyPanel(mode, time) {
+    const u = await chrome.tabs.get(this.tabId).then(t => t.url || '', () => null);
+    if (u === null || !WRITING.test(u)) throw Object.assign(new Error(`글쓰기 ${u === null ? '탭이 닫혔습니다' : '화면이 다른 화면으로 바뀌었습니다'}. 네이버에서 직접 발행했을 수 있으니 블로그에서 확인해 주세요.`), { unsure: true });
+    if (!await this.page('count', SEL.panelButtons)) {
+      this.log('발행 설정창이 닫혀 있어 다시 엽니다.', 'warn');
+      await this.openPublishPanel(mode, time);
+    } else if (mode === 'SCHEDULED' && !await this.page('count', SEL.date)) {
+      this.log("발행 시간이 '예약'이 아니어서 다시 고릅니다.", 'warn');
+      if (!await this.click('timeOptions', '예약') || !await this.ctl.waitFor(() => this.page('count', SEL.date), 8000)) throw new Error('예약 시간 설정이 나타나지 않았습니다.');
+      await this.setTime(time);
+    }
+  }
   async setTime(time) {
     await this.setDate(time);
     if (!await this.page('select', SEL.hour, time.getHours())) throw new Error('예약 시간(시)을 설정하지 못했습니다.');
@@ -746,6 +759,7 @@ export class Editor {
   // 화면의 예약 시간이 목표와 다르면 오류를 내서 발행을 막는다.
   async checkTime(time) {
     const d = await this.page('value', SEL.date), h = await this.page('value', SEL.hour), m = await this.page('value', SEL.minute);
+    if (d == null || h == null || m == null) throw new Error('네이버 화면에서 예약 시간 칸을 찾지 못했습니다. 발행하지 않았습니다.');
     const shown = `${d} ${h}:${m}`;
     if (!this.sameDate(d, time) || parseInt(h, 10) !== time.getHours() || parseInt(m, 10) !== time.getMinutes()) throw new Error(`예약 시간이 목표와 다릅니다 (화면: ${shown}). 발행하지 않았습니다.`);
     return shown;
@@ -778,7 +792,7 @@ export class Editor {
     // 발행되면 글쓰기 화면을 벗어난다. 중복 발행을 막기 위해 버튼을 다시 누르지 않는다.
     const url = await this.ctl.waitFor(async () => {
       const u = (await chrome.tabs.get(this.tabId)).url;
-      return !/GoBlogWrite|postwrite|PostWriteForm|Redirect=Write/i.test(u) && u;
+      return !WRITING.test(u) && u;
     }, 30000, 500).catch(e => { throw Object.assign(e, { unsure: true }); });
     if (!url) throw Object.assign(new Error('발행 버튼을 눌렀지만 완료를 확인하지 못했습니다. 중복 발행을 막기 위해 블로그에서 직접 확인해 주세요.'), { unsure: true });
     return url;

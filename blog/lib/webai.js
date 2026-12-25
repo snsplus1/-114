@@ -1,11 +1,12 @@
 // 웹 AI(제미나이, 클로드, 챗GPT)로 글쓰기. 제미나이는 입력, 전송, 복사까지 자동이고 나머지는 사용자가 직접 누른다.
 import { buildPrompt, parseArticle, pickLine, THUMB_RULE } from './gemini.js';
+import { SEO_RULES, SEO_INFO, SEO_LISTING, fill } from './prompts.js';
 
 export const WEB_AI = {
-  // fill: 프롬프트 입력, 전송, 답변 복사를 자동으로 한다.
+  // fill: 프롬프트 입력, 전송, 답변 복사를 자동으로 한다. seo: 검색 노출에 맞게 다시 쓰기를 고를 수 있다.
   gemini: { name: '제미나이', url: 'https://gemini.google.com/app', fill: true },
-  claude: { name: '클로드', url: 'https://claude.ai/new' },
-  chatgpt: { name: '챗GPT', url: 'https://chatgpt.com/' },
+  claude: { name: '클로드', url: 'https://claude.ai/new', seo: true },
+  chatgpt: { name: '챗GPT', url: 'https://chatgpt.com/', seo: true },
 };
 const GEMINI_INPUT = ['div.ql-editor[contenteditable="true"][role="textbox"]', 'rich-textarea [contenteditable="true"]', '[contenteditable="true"][role="textbox"]'];
 
@@ -14,7 +15,7 @@ export const webPrompt = args => `${buildPrompt(args)}
 7. TITLE 줄 바로 위에 썸네일 문구 두 줄을 추가하세요. ${THUMB_RULE}. 줄마다 후보를 3개씩 | 로 구분하세요.
 THUMB1: 핵심 문구 후보1 | 후보2 | 후보3
 THUMB2: 보완 문구 후보1 | 후보2 | 후보3
-8. THUMB1, THUMB2, TITLE, BODY 이름표는 번역하거나 빼지 말고 각각 빈 줄로 구분하세요.`;
+8. THUMB1, THUMB2, TITLE, BODY 이름표는 번역하거나 빼지 말고 각각 빈 줄로 구분하세요.${WEB_AI[args.s.engine]?.seo && args.s.seoOn ? fill(SEO_RULES, { facts: args.listing ? SEO_LISTING : SEO_INFO }) : ''}`;
 
 // 서식 있는 복사(HTML)에서 소제목과 줄바꿈을 살려 글자로 바꾼다.
 export function htmlToText(html) {
@@ -33,6 +34,14 @@ export function htmlToText(html) {
   return out.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// 웹 검색을 쓴 답변에 붙는 출처 표시와 링크를 뺀다.
+export const dropCites = t => t.replace(/\ue200[^\ue201]*\ue201/g, '').replace(/[\ue000-\uf8ff]/g, '')
+  .replace(/:contentReference\[[^\]]*\](?:\{[^}]*\})?/g, '').replace(/【\d+[^】]*】/g, '')
+  .replace(/^[ \t]*\[\d+\]:[ \t]*https?:.*$/gm, '')
+  .replace(/[ \t]*\((?:\s*[,;]?\s*\[[^\]\n]*\](?:\(https?:[^)\n]*\)|\[\d+\]))+\s*\)/g, '')
+  .replace(/[ \t]*\[\d+\]\(https?:[^)\n]*\)/g, '')
+  .replace(/\[([^\]\n]+)\](?:\(https?:[^)\n]*\)|\[\d+\])/g, '$1');
+
 const hasHeading = t => /^\s*#{1,6}\s+\S/m.test(t);
 
 // copied: { text, html }
@@ -43,7 +52,8 @@ export function parseWebAnswer({ text = '', html = '' }, prompt) {
   if (!t) throw new Error('복사된 답변이 없습니다. AI 답변 아래의 복사 버튼을 먼저 눌러 주세요.');
   if (squeeze(t) === squeeze(prompt) || t.includes('[출력 형식 필수 규칙]')) throw new Error('답변이 아니라 프롬프트가 복사되어 있습니다. AI 답변 아래의 복사 버튼을 눌러 주세요.');
   const shown = t.replace(/\s+/g, ' ').slice(0, 60);
-  t = t.replace(/\\([#*_\-.[\]()>~`])/g, '$1').replace(/^```.*$/gm, '').replace(/\u00a0/g, ' ')
+  t = t.replace(/\\([#*_\-.[\]()>~`])/g, '$1').replace(/^```.*$/gm, '').replace(/\u00a0/g, ' ');
+  t = dropCites(t)
     // 이름표가 한 줄에 붙어 있거나, 굵게·제목 표시·전각 콜론이 섞여도 줄을 나눠 통일한다.
     .replace(/(?:^|[ \t]|[#*_]+)[#*_ \t]*\b(THUMB ?[12]|TITLE|BODY)[*_ \t]*[:：][*_ \t]*/gm, (m, k) => `\n${k.replace(' ', '')}: `)
     .replace(/^[#*_ \t]*(TITLE|BODY)[*_ \t]*$/gm, '$1: ')

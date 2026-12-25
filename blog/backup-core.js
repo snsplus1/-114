@@ -2,7 +2,7 @@
 globalThis.Backup = (() => {
   const APP = '블로그 자동 포스팅', USER = 'usage', PHOTOS = true;
   // 다시 만들 수 있거나, 되돌리면 자동 입력이 저절로 시작될 수 있는 임시 값은 넣지 않는다
-  const SKIP = ['myBlog', 'autoBackup'];
+  const SKIP = ['myBlog', 'autoBackup', 'runLog'];
 
   // 사진·글꼴 파일 (블로그 확장만)
   const openDb = () => new Promise((res, rej) => {
