@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzCXYaJXM5slJyOSGAXnFMpz96pcvFR2q2aNP5WNMcjZGBQk+SzhpR+Uu2X2/NfTnLBmkqKpt5ZZ9ck2LxPzVEWjn9OptD20S96FD2zE3sQW4xHxzvQ+wprP19x/uZUrKpjXSNseOM2Yoml7zFjq343Ryqqi8CHtt+tsmy25WSIuESG2KAwe4QGZQMveRkkwIalZQ9qI8WZP/cxvBV44P7UCIwbhQfJhin20ztUW/XLfZo+ZsTwIe+AIr5PgobVTunl3pphHvPP/wz43DNhQlK5yBNKzTDchnoBlbtsx9r2/An99w/X2JNytHnn8hxLnqcky51TrqpkDOS9ZuTYdQSQIDAQAB",
   "name": "압구정 재건축 유튜브 모아보기",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "description": "압구정 아파트 재건축 유튜브 영상을 모아 보고, 제미나이로 요약과 내 채널용 대본을 만들어 이메일로 보냅니다.",
   "minimum_chrome_version": "116",
   "permissions": [
