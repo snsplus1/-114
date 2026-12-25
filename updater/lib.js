@@ -61,7 +61,8 @@ export async function writeAll(root, p, data) {
     if (had && await sha(had) === p.files[f]) continue;
     const w = await (await fileAt(dir, f, true)).handle.createWritable();
     await w.write(data.get(f));
-    await w.close();
+    // 저장할 때 Windows나 백신이 파일을 지우면 크롬은 영어 문구(Aborted due to security policy)만 준다
+    try { await w.close(); } catch (e) { throw e.name === 'AbortError' ? new Error(`이 PC의 백신이나 Windows 보안 설정이 파일을 막았습니다: ${p.name} - ${f}. 백신을 끄지 말고 이 화면을 찍어 관리자에게 보내 주세요.`) : e; }
   }
   for (const f of old) if (safe(f) && !data.has(f)) try { const x = await fileAt(dir, f, false); await x.dir.removeEntry(x.name); } catch { /* 이미 없음 */ }
   // 백신이 지웠거나 덜 써진 파일이 있는지 다시 읽어 확인한다
