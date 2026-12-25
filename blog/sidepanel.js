@@ -25,7 +25,7 @@ const DEFAULTS = {
   engine: 'api', sourceMode: 'keyword', keyword: '', source: '', memo: '', preset: '정보성', tone: '전문가형', customPrompts: {}, reduceRepeat: true, boldKeyword: true,
   linkUrl: '', linkText: '', linkFrom: '', linkSrc: [], linkEach: true, linkDone: [], // linkFrom: linkText를 가져온 주소, linkSrc: 가져온 글의 제목과 사이트와 주소, linkEach: 기사마다 글 1개, linkDone: 이미 글로 쓴 주소
   expOn: true, expRaw: false, expText: '', expIntro: '', layoutOn: true, paraLen: 80, lineMin: 20, lineMax: 30, refOn: true, cardOn: true, spotOn: false, spotAddr: '', spotName: '', spotNote: '', spotInfo: '', areaOn: true, blogOn: true, blogUrl: '', seoOn: true, landCard: false, cardStyle: -1, // cardStyle: -1이면 글마다 자동
- srcWord: '', srcDays: '180', srcMine: [], srcHide: false, // srcMine: 사용자가 추가한 자료 출처 { name, url }
+ srcWord: '', srcDays: '180', srcMine: [], srcOff: [], srcHide: false, // srcOff: 꺼 둔 출처, srcMine: 사용자가 추가한 자료 출처 { name, url }
   landFrom: 'naver', landUrl: '', landMax: 3, officeName: '', officeInfo: '', landPhotos: true, officeOn: true,
   imgMode: 'none', aiCount: 3, imgPeople: true, imagePrompt: DEFAULT_IMAGE_PROMPT, caption: false, mark: false, markOpacity: 65, markY: 0, markText: '', markSize: 'L', ofName: '', ofOwner: '', ofReg: '', ofAddr: '', ofTel: '',
   placeOn: true, placeMiss: 'near', tplMk: true, rev: 0, placeNote: '본 매물의 위치 입니다. 참고용으로 지도표시 위치 부근이라고 생각하시기 바랍니다.',

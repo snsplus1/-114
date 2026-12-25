@@ -6,16 +6,22 @@ const $ = id => document.getElementById(id), MAX = 1000;
 let leads = [], picked = new Set(), api;
 const say = t => { $('srcMsg').textContent = t; };
 const save = () => chrome.storage.local.set({ leads });
-const sources = () => [...SOURCES, ...api.s().srcMine.map(mySource)];
+const sources = () => [...SOURCES, ...api.s().srcMine.map(x => mySource(x))];
 const shownLeads = () => leads.filter(x => !x.off && inTime(x, +api.s().srcDays) && !(api.s().srcHide && x.done)).sort((a, b) => (b.day || b.at).localeCompare(a.day || a.at));
 
 function button(text, fn, cls = '') { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.className = cls; b.onclick = fn; return b; }
 export function renderLeads() {
-  $('srcList').replaceChildren(...sources().map(x => button(x.name, () => fetchFrom([x]))), button('모두 가져오기', () => fetchFrom(sources()), 'primary'));
+  // 출처 버튼은 누를 때마다 켜지고 꺼진다. 끈 출처만 기억하므로 새로 추가한 출처는 켜져 있다
+  $('srcList').replaceChildren(...sources().map(x => {
+    const b = button(x.name, () => { const off = api.s().srcOff; api.s().srcOff = off.includes(x.id) ? off.filter(k => k !== x.id) : [...off, x.id]; paint(); api.persist(); });
+    const paint = () => { const on = !api.s().srcOff.includes(x.id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+    paint();
+    return b;
+  }));
   $('srcMine').replaceChildren(...api.s().srcMine.map((x, i) => {
     const li = document.createElement('li'), t = document.createElement('span');
     t.textContent = `${x.name} · ${x.url}`;
-    li.append(t, button('삭제', () => { api.s().srcMine.splice(i, 1); api.persist(); renderLeads(); }));
+    li.append(t, button('삭제', () => { api.s().srcOff = api.s().srcOff.filter(k => k !== x.url); api.s().srcMine.splice(i, 1); api.persist(); renderLeads(); }));
     return li;
   }));
   const list = shownLeads();
@@ -40,6 +46,8 @@ function count() {
 }
 async function fetchFrom(list) {
   if (api.busy()) return;
+  if (!list.length) { say('자료를 가져올 출처를 하나 이상 켜 주세요.'); return; }
+  if (!api.s().srcWord.trim() && list.some(x => x.needWord)) { say('검색어를 넣어 주세요.'); $('srcWord').focus(); return; }
   // 권한은 버튼을 누른 직후에만 물어볼 수 있다
   const ok = await chrome.permissions.request({ origins: [...new Set(list.map(originOf))] }).catch(() => false);
   if (!ok) { say('사이트 읽기를 허용해야 자료를 가져올 수 있습니다.'); return; }
@@ -81,13 +89,15 @@ export function moveLead(from, to) { const x = leads.find(l => urlKey(l.url) ===
 export async function initLeads(a) {
   api = a;
   leads = (await chrome.storage.local.get('leads')).leads || [];
+  $('srcGo').onclick = () => fetchFrom(sources().filter(x => !api.s().srcOff.includes(x.id)));
+  $('srcWord').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('srcGo').click(); };
   $('srcAdd').onclick = () => {
     const url = $('srcUrl').value.trim();
     let u; try { u = new URL(url.replaceAll('{검색어}', 'a')); } catch { /* 아래에서 안내 */ }
     if (!u || !/^https?:$/.test(u.protocol)) { say('https://로 시작하는 주소를 넣어 주세요.'); return; }
     if (sources().some(x => x.url('a', 0, 0, 1) === url.replaceAll('{검색어}', 'a'))) { say('이미 있는 주소입니다.'); return; }
     api.s().srcMine.push({ name: $('srcName').value.trim() || u.hostname.replace(/^www\./, ''), url });
-    $('srcUrl').value = $('srcName').value = ''; api.persist(); renderLeads(); say('출처를 추가했습니다. 위의 버튼을 누르면 자료를 가져옵니다.');
+    $('srcUrl').value = $('srcName').value = ''; api.persist(); renderLeads(); say('출처를 추가했습니다. [켜진 출처에서 가져오기]를 누르면 자료를 가져옵니다.');
   };
   $('leadAll').onclick = () => { const l = shownLeads().filter(x => !x.done), on = l.some(x => !picked.has(x.url)); picked = new Set(on ? l.map(x => x.url) : []); renderLeads(); };
   $('leadUse').onclick = () => {

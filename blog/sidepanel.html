@@ -70,11 +70,12 @@
       <p class="hint" data-from="bank">부동산뱅크에 서비스중인 내 매물을 최신순으로 글로 씁니다. 매물설명과 사진을 뱅크에서 바로 가져옵니다. 로그인이 필요하면 열린 탭에서 직접 로그인해 주세요.</p>
       <div data-from="url">
         <fieldset id="srcBox"><legend>자료 출처에서 가져오기</legend>
-          <label>검색어 (비워 두면 출처마다 정해 둔 검색어)<input id="srcWord" placeholder="소상공인 철거"></label>
+          <label>검색어<input id="srcWord" placeholder="검색어"></label>
           <p class="label" id="srcDaysName">자료 기간</p>
           <div class="seg" id="srcDays" role="group" aria-labelledby="srcDaysName"><button type="button" data-v="10">10일</button><button type="button" data-v="30">30일</button><button type="button" data-v="60">60일</button><button type="button" data-v="90">90일</button><button type="button" data-v="180">180일</button></div>
-          <p class="label">자료 출처 (누르면 가져옵니다)</p>
+          <p class="label">자료 출처 (누르면 켜지고 꺼집니다)</p>
           <div class="srcs" id="srcList"></div>
+          <button id="srcGo" type="button" class="primary">켜진 출처에서 가져오기</button>
           <details class="inner"><summary>출처 추가</summary>
             <label>이름<input id="srcName" placeholder="예: 성동구청 소식"></label>
             <label>글 목록이나 검색 결과가 보이는 주소<input id="srcUrl" type="text" inputmode="url" placeholder="https://..."></label>

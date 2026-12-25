@@ -3,15 +3,15 @@ const K = '{검색어}', enc = t => encodeURIComponent(t).replace(/%20/g, '+'), 
 const ymd = (t, sep) => { const d = new Date(t); return [d.getFullYear(), z(d.getMonth() + 1), z(d.getDate())].join(sep); };
 export const DAYS = [10, 30, 60, 90, 180];
 const nso = (from, to) => encodeURIComponent(`so:r,p:from${ymd(from, '')}to${ymd(to, '')}`), us = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`; };
-// word: 검색어 칸을 비웠을 때 쓰는 검색어, pages: 한 번에 읽는 쪽수, only: 글 제목 링크, own: 그 검색 사이트의 메뉴라서 뺄 주소
+// needWord: 검색어가 있어야 하는 곳, pages: 한 번에 읽는 쪽수, only: 글 제목 링크, own: 그 검색 사이트의 메뉴라서 뺄 주소
 export const SOURCES = [
-  { id: 'seoul', name: '서울시 뉴스', word: '소상공인 철거지원', pages: 3, only: 'a.title', url: (w, from, to, p) => `https://newsearch.seoul.go.kr/ksearch/search.do?category=news&kwd=${enc(w)}&categorize=true&page=0&pageNum=${p}&sort=d&notkwd=false&autospc=y&tr_code=snews_more&srch_opt=y` },
-  { id: 'sbiz', name: '소상공인24', word: '철거', pages: 1, only: '.s-con-type li a[href]', url: w => `https://www.sbiz24.kr/#/search/?keyword=${encodeURIComponent(w)}` },
-  { id: 'naver', name: '네이버 뉴스', word: '소상공인 철거', pages: 2, own: /^(?!n\.news|m\.news).*\.naver\.com$/, url: (w, from, to, p) => `https://search.naver.com/search.naver?where=news&ie=utf8&sm=nws_hty&query=${enc(w)}&pd=3&ds=${ymd(from, '.')}&de=${ymd(to, '.')}&nso=${nso(from, to)}&start=${p * 10 - 9}` },
-  { id: 'google', name: '구글 뉴스', word: '소상공인 철거', pages: 2, own: /(^|\.)google\.(com|co\.kr)$/, url: (w, from, to, p) => `https://www.google.com/search?q=${enc(w)}&tbm=nws&hl=ko&tbs=${encodeURIComponent(`cdr:1,cd_min:${us(from)},cd_max:${us(to)}`)}&start=${p * 10 - 10}` },
+  { id: 'seoul', name: '서울시 뉴스', needWord: true, pages: 3, only: 'a.title', url: (w, from, to, p) => `https://newsearch.seoul.go.kr/ksearch/search.do?category=news&kwd=${enc(w)}&categorize=true&page=0&pageNum=${p}&sort=d&notkwd=false&autospc=y&tr_code=snews_more&srch_opt=y` },
+  { id: 'sbiz', name: '소상공인24', needWord: true, pages: 1, only: '.s-con-type li a[href]', url: w => `https://www.sbiz24.kr/#/search/?keyword=${encodeURIComponent(w)}` },
+  { id: 'naver', name: '네이버 뉴스', needWord: true, pages: 2, own: /^(?!n\.news|m\.news).*\.naver\.com$/, url: (w, from, to, p) => `https://search.naver.com/search.naver?where=news&ie=utf8&sm=nws_hty&query=${enc(w)}&pd=3&ds=${ymd(from, '.')}&de=${ymd(to, '.')}&nso=${nso(from, to)}&start=${p * 10 - 9}` },
+  { id: 'google', name: '구글 뉴스', needWord: true, pages: 2, own: /(^|\.)google\.(com|co\.kr)$/, url: (w, from, to, p) => `https://www.google.com/search?q=${enc(w)}&tbm=nws&hl=ko&tbs=${encodeURIComponent(`cdr:1,cd_min:${us(from)},cd_max:${us(to)}`)}&start=${p * 10 - 10}` },
 ];
 // 사용자가 추가한 주소. 주소에 {검색어}가 있으면 그 자리에 검색어를 넣는다.
-export const mySource = (x, i) => ({ id: `my${i}`, name: x.name, word: '', pages: 1, needWord: x.url.includes(K), url: w => x.url.replaceAll(K, encodeURIComponent(w)) });
+export const mySource = x => ({ id: x.url, name: x.name, pages: 1, needWord: x.url.includes(K), url: w => x.url.replaceAll(K, encodeURIComponent(w)) });
 export const originOf = src => `${new URL(src.url('a', 0, 0, 1)).origin}/*`;
 
 const DATES = /(20\d\d)\s?[.\-/년]\s?(\d{1,2})\s?[.\-/월]\s?(\d{1,2})|(\d+)\s?(분|시간|일|주|개월|달) 전|어제/g;
@@ -47,8 +47,8 @@ export function mergeLeads(list, found) {
 
 // 출처 하나를 읽는다. 사람인지 확인하는 화면이 나오면 넘기지 않고 탭을 남겨 사용자가 직접 확인하게 한다.
 export async function readSource(src, word, days, ctl) {
-  const w = word.trim() || src.word, to = Date.now(), from = to - days * 86400000, out = [];
-  if (src.needWord && !w) throw new Error('주소에 {검색어}가 있습니다. 검색어를 넣어 주세요.');
+  const w = word.trim(), to = Date.now(), from = to - days * 86400000, out = [];
+  if (src.needWord && !w) throw new Error('검색어를 넣어 주세요.');
   const tab = (await chrome.tabs.create({ url: 'about:blank', active: false })).id;
   let keep = false;
   try {

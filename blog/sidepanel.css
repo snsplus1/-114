@@ -94,7 +94,9 @@ legend + * { clear: both; }
 .label { margin: 10px 0 4px; font-size: 13px; color: #e3f5ea; }
 .srcs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .srcs button { white-space: normal; overflow-wrap: anywhere; }
-.srcs .primary { grid-column: 1 / -1; }
+.srcs button.on { background: #ffd54a; border-color: #ffd54a; color: #1c2420; font-weight: 600; }
+.srcs button:not(.on) { background: transparent; border-color: #7fae95; color: #e3f5ea; }
+#srcGo { width: 100%; margin-top: 8px; }
 :is(fieldset, .sub) .primary { background: #ffd54a; border-color: #ffd54a; color: #1c2420; }
 #srcMsg { white-space: pre-line; }
 #srcMine, #leadRows { list-style: none; margin: 8px 0 0; padding: 0; }
