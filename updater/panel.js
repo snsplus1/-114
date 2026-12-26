@@ -112,7 +112,7 @@ async function refresh() {
   list = await loadMine(); last = Date.now();
   await badge(list);
   say('');
-  if (user.email && !list.some(p => p.id !== chrome.runtime.id)) say('사용할 수 있는 프로그램이 없습니다. 이메일이 맞는지 확인하고, 맞으면 관리자에게 문의해 주세요.', true);
+  if (user.email && !list.some(p => p.id !== chrome.runtime.id)) say(`${user.email} 이메일로 승인을 기다리고 있습니다. 관리자가 승인한 뒤 오른쪽 위 [다시 확인]을 누르면 프로그램이 나옵니다. 이메일이 틀렸으면 아래 [바꾸기]를 눌러 주세요.`);
 }
 const login = email => async () => { user = { email }; list = []; await chrome.storage.local.set({ user }); await refresh(); };
 async function other() { user = {}; list = []; closeHow(); await chrome.storage.local.set({ user }); await refresh(); }
