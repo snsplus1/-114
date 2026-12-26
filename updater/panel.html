@@ -9,7 +9,12 @@
 </head>
 <body>
 <header><h1>세븐프로그램</h1><button id="refresh" type="button" class="plain">다시 확인</button></header>
-<section id="pick">
+<section id="login" hidden>
+  <h2>이메일을 넣어 주세요</h2>
+  <p>관리자에게 알려 준 이메일을 넣으면 사용할 수 있는 프로그램이 나옵니다. 이메일은 사용자 확인을 위해 관리자 서버로 보냅니다.</p>
+  <form id="loginForm"><label for="email">이메일</label><input id="email" type="email" required autocomplete="email" placeholder="name@example.com"><button type="submit">확인</button></form>
+</section>
+<section id="pick" hidden>
   <h2>먼저 폴더를 골라 주세요</h2>
   <p>압축을 풀어 만든 <b>세븐프로그램</b> 폴더를 고릅니다. 프로그램이 모두 이 폴더에 들어갑니다. 크롬이 물으면 <b>허용</b>을 눌러 주세요.</p>
   <button id="choose" type="button">폴더 고르기</button>
@@ -41,7 +46,7 @@
   <button id="howClose" type="button" class="plain">안내 닫기</button>
 </section>
 <ul id="list"></ul>
-<footer><p id="where"></p><p>폴더를 지우거나 옮기면 프로그램이 멈춥니다.</p><p id="ver"></p></footer>
+<footer><p id="who"></p><p id="where"></p><p>폴더를 지우거나 옮기면 프로그램이 멈춥니다.</p><p id="ver"></p></footer>
 <script src="guide.js"></script>
 <script type="module" src="panel.js"></script>
 </body>

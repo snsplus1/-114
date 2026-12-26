@@ -6,7 +6,7 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 // ---------- 사용자 등록 / 하루 1회 사용 보고 ----------
 // 보고 받을 Google Apps Script 웹앱 주소. 비어 있으면 보내지 않음.
 const REPORT_URL = 'https://script.google.com/macros/s/AKfycbzDmSd1yKxTRVS62Fd9MltOVaYYlT6OqixgDeie9KZgLkpYCUqkau1zr5TZQfoWYJk5rw/exec';
-const APP = '중개업 프로그램'; // 사용자 시트의 프로그램명
+const APP = '중개업 프로그램'; // 사용자 시트의 프로그램명. 화면 이름은 세븐매물관리프로그램이지만, 이 값을 바꾸면 이미 받은 승인이 끊긴다
 const REPORT_TOKEN = 'n2m-usage-v1'; // Apps Script 쪽 TOKEN과 같아야 함
 
 const today = () => {

@@ -19,10 +19,29 @@ async function get(path) {
 }
 
 export async function loadList() {
-  const list = (await (await get('programs.json')).json()).programs;
+  const list = (await (await get('list.json')).json()).programs;
   const ok = Array.isArray(list) && list.every(p => safe(p.dir) && safe(p.folder) && !p.folder.includes('/') && /^[a-p]{32}$/.test(p.id) && /^\d+(\.\d+)*$/.test(p.version) && p.files?.['manifest.json'] && Object.keys(p.files).every(safe));
   if (!ok) throw new Error('프로그램 목록이 올바르지 않습니다. 관리자에게 알려 주세요.');
   return list;
+}
+
+// 이 이메일에 허용한 프로그램만 돌려준다. 허용하지 않은 프로그램은 화면에 이름도 나오지 않는다.
+// 사용자 시트의 프로그램명은 설치 폴더 이름(folder)과 같다. 서버에 연결하지 못하면 마지막으로 받은 목록을 쓴다.
+const USERS = 'https://script.google.com/macros/s/AKfycbzDmSd1yKxTRVS62Fd9MltOVaYYlT6OqixgDeie9KZgLkpYCUqkau1zr5TZQfoWYJk5rw/exec';
+export const userOf = async () => (await chrome.storage.local.get('user')).user || {};
+export async function allowedFor(email) {
+  const r = await fetch(USERS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: 'n2m-usage-v1', type: 'list', email }), signal: AbortSignal.timeout(30000) }).then(x => x.json()).catch(() => null);
+  return Array.isArray(r?.programs) ? r.programs : null;
+}
+export async function loadMine() {
+  const all = await loadList(), u = await userOf();
+  let names = [];
+  if (u.email) {
+    names = await allowedFor(u.email);
+    if (names) { if ((await userOf()).email === u.email) await chrome.storage.local.set({ user: { email: u.email, names } }); }
+    else if (!(names = u.names)) throw new Error('사용자를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 [다시 확인]을 눌러 주세요.');
+  }
+  return all.filter(p => p.id === chrome.runtime.id || names.includes(p.folder));
 }
 
 // 모든 파일을 먼저 받아 확인한다. 하나라도 다르면 PC의 파일은 건드리지 않는다.

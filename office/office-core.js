@@ -69,7 +69,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
         if (mine.some((r) => r.state === '대기' && r.rows >= rows)) return { ok: true, need: true, asked: true };
         store.requests.unshift({ id: env.id(), code, name: me.name, what, rows, at: now, state: '대기' });
         store.requests.length = Math.min(store.requests.length, 50);
-        return { ok: true, need: true, mail: { subject: `[엑셀 승인 요청] ${me.name} · ${what} ${rows}건`, html: '<p>중개업 프로그램의 직원·설정 화면에서 승인하거나 거절해 주세요.</p>' } };
+        return { ok: true, need: true, mail: { subject: `[엑셀 승인 요청] ${me.name} · ${what} ${rows}건`, html: '<p>세븐매물관리프로그램의 직원·설정 화면에서 승인하거나 거절해 주세요.</p>' } };
       }
       ok.state = '사용함';
     }
@@ -119,7 +119,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
 };
 
 // 관리자의 구글 계정에 붙여 넣을 코드. 메일은 항상 그 계정 본인에게만 간다.
-globalThis.serverScript = token => `// 중개업 프로그램 관리자 서버
+globalThis.serverScript = token => `// 세븐매물관리프로그램 관리자 서버
 const TOKEN = '${token}';
 const officeHandle = ${officeHandle.toString()};
 

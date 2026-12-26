@@ -1,8 +1,8 @@
 import { SOURCE } from './config.js';
-import { loadList, download, writeAll, jsonAt, loadRoot, saveRoot, state, patch, newer, badge } from './lib.js';
+import { loadMine, userOf, download, writeAll, jsonAt, loadRoot, saveRoot, state, patch, newer, badge } from './lib.js';
 
 const $ = id => document.getElementById(id), me = chrome.runtime.getManifest();
-let list = [], root = null, busy = false, last = 0, retry = null;
+let list = [], user = {}, root = null, busy = false, last = 0, retry = null;
 const say = (text, bad) => { $('msg').textContent = text || ''; $('msg').className = bad ? 'bad' : ''; };
 const eul = s => s + ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? '을' : '를');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -43,7 +43,7 @@ function help(e, fn) {
   $('msg').scrollIntoView({ block: 'start' });
 }
 $('blockRetry').onclick = () => work(retry)();
-const lock = () => document.querySelectorAll('#list button, #choose, #refresh, #change').forEach(b => { b.disabled = busy; });
+const lock = () => document.querySelectorAll('#list button, #choose, #refresh, #change, #loginForm button, #other').forEach(b => { b.disabled = busy; });
 
 async function install(p, running) {
   if (!await allowed()) return;
@@ -98,16 +98,25 @@ async function draw() {
     rows.push(li);
   }
   $('list').replaceChildren(...rows);
-  $('pick').hidden = !!root;
+  $('login').hidden = !!user.email;
+  $('pick').hidden = !user.email || !!root || !list.some(p => p.id !== chrome.runtime.id);
+  $('who').replaceChildren(...user.email ? [`이메일: ${user.email} `, Object.assign(el('button', 'plain', '바꾸기'), { id: 'other', type: 'button', onclick: work(other) })] : []);
   $('where').replaceChildren(...root ? [`저장 폴더: ${root.name} `, Object.assign(el('button', 'plain', '바꾸기'), { id: 'change', type: 'button', onclick: work(choose) })] : []);
   lock();
 }
 
 async function refresh() {
   if (!SOURCE) throw new Error('아직 배포하지 않은 개발용 폴더입니다.');
-  list = await loadList(); last = Date.now();
+  say('프로그램 목록을 확인하는 중입니다.');
+  user = await userOf();
+  list = await loadMine(); last = Date.now();
   await badge(list);
+  say('');
+  if (user.email && !list.some(p => p.id !== chrome.runtime.id)) say('사용할 수 있는 프로그램이 없습니다. 이메일이 맞는지 확인하고, 맞으면 관리자에게 문의해 주세요.', true);
 }
+const login = email => async () => { user = { email }; list = []; await chrome.storage.local.set({ user }); await refresh(); };
+async function other() { user = {}; list = []; closeHow(); await chrome.storage.local.set({ user }); await refresh(); }
+$('loginForm').onsubmit = e => { e.preventDefault(); work(login($('email').value.trim()))(); };
 $('refresh').onclick = work(refresh);
 $('choose').onclick = work(choose);
 $('ver').textContent = `업데이터 ${me.version}`;
@@ -115,5 +124,4 @@ chrome.storage.onChanged.addListener(() => { if (!busy) draw(); });
 for (const e of ['onInstalled', 'onUninstalled', 'onEnabled', 'onDisabled']) chrome.management[e].addListener(() => { if (!busy) setTimeout(draw, 300); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && Date.now() - last > 600000) $('refresh').click(); });
 root = await loadRoot().catch(() => null) || null;
-say('프로그램 목록을 확인하는 중입니다.');
 await work(refresh)();

@@ -1,6 +1,6 @@
 <?php
 /*
- * 중개업 프로그램 서버 (웹호스팅용, PHP 7.4 이상). 여러 중개업소가 함께 쓴다.
+ * 세븐매물관리프로그램 서버 (웹호스팅용, PHP 7.4 이상). 여러 중개업소가 함께 쓴다.
  * 호스팅어 파일 관리자에서 public_html 안에 office.php 로 올리면 됩니다.
  * 업소마다 자료 파일이 따로 있어 다른 업소의 연결 암호로는 열 수 없습니다. 개발자(이 파일을 만든 PC의 관리자)만 모든 업소를 봅니다.
  *   office-list-….php  등록된 업소 목록      office-data-….php  직원 코드, 엑셀 승인, 사용 기록
@@ -22,7 +22,7 @@ header('Cache-Control: no-store');
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Content-Type: text/plain; charset=utf-8');
-    echo is_writable(__DIR__) ? '중개업 프로그램이 저절로 연결하는 주소입니다. 여기서 하실 일은 없습니다.' : '이 폴더에 파일을 저장할 수 없습니다. 폴더 권한을 755로 바꿔 주세요.';
+    echo is_writable(__DIR__) ? '세븐매물관리프로그램이 저절로 연결하는 주소입니다. 여기서 하실 일은 없습니다.' : '이 폴더에 파일을 저장할 수 없습니다. 폴더 권한을 755로 바꿔 주세요.';
     exit;
 }
 
@@ -405,7 +405,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
                 if ($asked) return ['ok' => true, 'need' => true, 'asked' => true];
                 array_unshift($store['requests'], ['id' => $id(), 'code' => $code, 'name' => $me['name'], 'what' => $what, 'rows' => $rows, 'at' => $now, 'state' => '대기']);
                 $store['requests'] = array_slice($store['requests'], 0, 50);
-                return ['ok' => true, 'need' => true, 'mail' => ['subject' => "[엑셀 승인 요청] {$me['name']} · {$what} {$rows}건", 'html' => '<p>중개업 프로그램의 직원·설정 화면에서 승인하거나 거절해 주세요.</p>']];
+                return ['ok' => true, 'need' => true, 'mail' => ['subject' => "[엑셀 승인 요청] {$me['name']} · {$what} {$rows}건", 'html' => '<p>세븐매물관리프로그램의 직원·설정 화면에서 승인하거나 거절해 주세요.</p>']];
             }
             $store['requests'][$hit]['state'] = '사용함';
         }
