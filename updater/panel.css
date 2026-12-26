@@ -13,6 +13,9 @@ button:disabled { background: #a9b6d3; cursor: default; }
 .plain { padding: 6px 10px; border: 1px solid #c4cde0; background: #fff; color: #1b2a4a; font-weight: 400; }
 .plain:hover { background: #f1f4fa; }
 .plain:disabled { background: #fff; color: #9aa5b8; }
+#block { margin-top: 12px; padding: 12px; border: 1px solid #e7b9b5; border-radius: 8px; background: #fff7f6; }
+#block ol { margin: 0 0 12px; padding-left: 22px; }
+#block .desc { margin-top: 10px; }
 #pick, #how { margin-top: 14px; padding: 12px; border: 1px solid #b9cbf5; border-radius: 8px; background: #f2f6ff; }
 #guide { margin: 12px 0; }
 #msg { margin: 12px 0 0; }

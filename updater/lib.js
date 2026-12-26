@@ -52,6 +52,9 @@ export async function readAt(dir, path) {
 }
 export const jsonAt = async (dir, path) => { try { return JSON.parse(new TextDecoder().decode(await readAt(dir, path))); } catch { return null; } };
 
+// 백신이 막은 오류. 화면은 blocked를 보고 해결 순서를 보여 준다.
+const blocked = files => Object.assign(new Error('이 PC의 백신이 파일을 막아 설치를 멈췄습니다. 아래 순서대로 해 주세요.'), { blocked: files });
+
 // manifest.json을 맨 나중에 써서, 도중에 멈추면 새 버전으로 보이지 않게 한다. 전 버전에만 있던 파일은 목록에 있는 것만 지운다.
 export async function writeAll(root, p, data) {
   const dir = await root.getDirectoryHandle(p.folder, { create: true });
@@ -62,14 +65,14 @@ export async function writeAll(root, p, data) {
     const w = await (await fileAt(dir, f, true)).handle.createWritable();
     await w.write(data.get(f));
     // 저장할 때 Windows나 백신이 파일을 지우면 크롬은 영어 문구(Aborted due to security policy)만 준다
-    try { await w.close(); } catch (e) { throw e.name === 'AbortError' ? new Error(`이 PC의 백신이나 Windows 보안 설정이 파일을 막았습니다: ${p.name} - ${f}. 백신을 끄지 말고 이 화면을 찍어 관리자에게 보내 주세요.`) : e; }
+    try { await w.close(); } catch (e) { throw e.name === 'AbortError' ? blocked([f]) : e; }
   }
   for (const f of old) if (safe(f) && !data.has(f)) try { const x = await fileAt(dir, f, false); await x.dir.removeEntry(x.name); } catch { /* 이미 없음 */ }
   // 백신이 지웠거나 덜 써진 파일이 있는지 다시 읽어 확인한다
   await new Promise(r => setTimeout(r, 1500));
   const bad = [];
   for (const f of data.keys()) { const b = await readAt(dir, f); if (!b || await sha(b) !== p.files[f]) bad.push(f); }
-  if (bad.length) throw new Error(`PC에 저장되지 않은 파일이 있습니다: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` 외 ${bad.length - 3}개` : ''}. 백신이 막았는지 확인하고 관리자에게 알려 주세요.`);
+  if (bad.length) throw blocked(bad);
 }
 
 // 고른 폴더를 기억한다(폴더 정보는 chrome.storage에 넣을 수 없다)

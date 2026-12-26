@@ -2,7 +2,7 @@ import { SOURCE } from './config.js';
 import { loadList, download, writeAll, jsonAt, loadRoot, saveRoot, state, patch, newer, badge } from './lib.js';
 
 const $ = id => document.getElementById(id), me = chrome.runtime.getManifest();
-let list = [], root = null, busy = false, last = 0;
+let list = [], root = null, busy = false, last = 0, retry = null;
 const say = (text, bad) => { $('msg').textContent = text || ''; $('msg').className = bad ? 'bad' : ''; };
 const eul = s => s + ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? '을' : '를');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -30,10 +30,19 @@ async function allowed() {
 
 const work = fn => async () => {
   if (busy) return;
-  busy = true; say(''); lock();
-  try { await fn(); } catch (e) { say(e.message, true); }
+  busy = true; say(''); $('block').hidden = true; lock();
+  try { await fn(); } catch (e) { say(e.message, true); if (e.blocked) help(e, fn); }
   busy = false; await draw();
 };
+// 백신이 막으면 해결 순서와 [다시 설치]를 보여 준다. 파일 위치는 보호 기록과 견줄 수 있게 폴더부터 적는다.
+function help(e, fn) {
+  const all = e.blocked.map(f => [root.name, e.folder, ...f.split('/')].join('\\'));
+  $('blockFile').textContent = all.slice(0, 3).join(', ') + (all.length > 3 ? ` 외 ${all.length - 3}개` : '');
+  retry = fn;
+  $('block').hidden = false;
+  $('msg').scrollIntoView({ block: 'start' });
+}
+$('blockRetry').onclick = () => work(retry)();
 const lock = () => document.querySelectorAll('#list button, #choose, #refresh, #change').forEach(b => { b.disabled = busy; });
 
 async function install(p, running) {
@@ -43,7 +52,7 @@ async function install(p, running) {
   const first = !(await state()).saved[p.folder];
   const data = await download(p, (n, all) => say(`${p.name} 받는 중 ${n}/${all}`));
   say(`${eul(p.name)} 폴더에 넣는 중입니다.`);
-  await writeAll(root, p, data);
+  await writeAll(root, p, data).catch(e => { throw Object.assign(e, { folder: p.folder }); });
   await patch(s => { s.saved[p.folder] = p.version; if (!self && (!running || first)) s.wait[p.id] = true; });
   await badge(list);
   if (self) { say('업데이터를 새 버전으로 바꿨습니다. 아이콘을 눌러 다시 열어 주세요.'); await new Promise(r => setTimeout(r, 1500)); return chrome.runtime.reload(); }
