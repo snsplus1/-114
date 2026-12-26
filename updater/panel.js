@@ -46,19 +46,22 @@ async function allowed() {
 
 const work = fn => async () => {
   if (busy) return;
-  busy = true; say(''); $('block').hidden = true; lock();
-  try { await fn(); } catch (e) { say(e.message, true); if (e.blocked) help(e, fn); }
+  busy = true; say(''); $('block').hidden = $('clash').hidden = true; lock();
+  try { await fn(); } catch (e) { say(korean(e), true); if (e.blocked || e.clash) help(e, fn); }
   busy = false; await draw();
 };
 // 백신이 막으면 해결 순서와 [다시 설치]를 보여 준다. 파일 위치는 보호 기록과 견줄 수 있게 폴더부터 적는다.
 function help(e, fn) {
-  const all = e.blocked.map(f => [root.name, e.folder, ...f.split('/')].join('\\'));
-  $('blockFile').textContent = all.slice(0, 3).join(', ') + (all.length > 3 ? ` 외 ${all.length - 3}개` : '');
+  const box = e.clash ? 'clash' : 'block', all = e[e.clash ? 'clash' : 'blocked'].map(f => [root.name, e.folder, ...f.split('/')].join('\\'));
+  $(box + 'File').textContent = all.slice(0, 3).join(', ') + (all.length > 3 ? ` 외 ${all.length - 3}개` : '');
   retry = fn;
-  $('block').hidden = false;
+  $('clashCode').textContent = e.code ? `(오류: ${e.code})` : '';
+  $(box).hidden = false;
   $('msg').scrollIntoView({ block: 'start' });
 }
-$('blockRetry').onclick = () => work(retry)();
+$('blockRetry').onclick = $('clashRetry').onclick = () => work(retry)();
+// 크롬이 준 영어 오류는 무엇을 하면 되는지 한글로 먼저 적고, 원래 문구를 뒤에 붙인다
+const korean = e => /[가-힣]/.test(e.message) ? e.message : `작업을 끝내지 못했습니다. 다시 눌러 보고, 또 나오면 이 화면을 찍어 관리자에게 보내 주세요. (${e.name}: ${e.message})`;
 const lock = () => document.querySelectorAll('#list button, #choose, #refresh, #change, #loginForm button, #other').forEach(b => { b.disabled = busy; });
 
 async function install(p, running) {

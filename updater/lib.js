@@ -74,6 +74,26 @@ export const jsonAt = async (dir, path) => { try { return JSON.parse(new TextDec
 // 백신이 막은 오류. 화면은 blocked를 보고 해결 순서를 보여 준다.
 const blocked = files => Object.assign(new Error('이 PC의 백신이 파일을 막아 설치를 멈췄습니다. 아래 순서대로 해 주세요.'), { blocked: files });
 
+// 쓰는 도중에 OneDrive 동기화나 백신이 같은 파일을 건드리면 크롬이 오류를 낸다(InvalidStateError 등). 잠깐 부딪힌 것이면 조금 뒤에 파일을 새로 열어 다시 쓴다.
+// 저장할 때 Windows나 백신이 파일을 지운 것(AbortError, Aborted due to security policy)은 다시 쓰지 않고 바로 알린다.
+const CLASH = ['InvalidStateError', 'NoModificationAllowedError', 'NotReadableError', 'NotFoundError'];
+async function writeOne(dir, f, bytes) {
+  for (const wait of [500, 1500, 3000, 0]) {
+    let w;
+    try {
+      w = await (await fileAt(dir, f, true)).handle.createWritable();
+      await w.write(bytes);
+      return await w.close();
+    } catch (e) {
+      await w?.abort().catch(() => {});
+      if (e.name === 'AbortError') throw blocked([f]);
+      if (!CLASH.includes(e.name)) throw e;
+      if (!wait) throw Object.assign(new Error('파일을 저장하지 못했습니다. OneDrive 같은 동기화 프로그램이나 백신이 같은 파일을 건드렸을 수 있습니다. 아래 순서대로 해 주세요.'), { clash: [f], code: e.name });
+      await new Promise(r => setTimeout(r, wait));
+    }
+  }
+}
+
 // manifest.json을 맨 나중에 써서, 도중에 멈추면 새 버전으로 보이지 않게 한다. 전 버전에만 있던 파일은 목록에 있는 것만 지운다.
 export async function writeAll(root, p, data) {
   const dir = await root.getDirectoryHandle(p.folder, { create: true });
@@ -81,10 +101,7 @@ export async function writeAll(root, p, data) {
   for (const f of [...data.keys()].filter(f => f !== 'manifest.json').concat('manifest.json')) {
     const had = await readAt(dir, f);
     if (had && await sha(had) === p.files[f]) continue;
-    const w = await (await fileAt(dir, f, true)).handle.createWritable();
-    await w.write(data.get(f));
-    // 저장할 때 Windows나 백신이 파일을 지우면 크롬은 영어 문구(Aborted due to security policy)만 준다
-    try { await w.close(); } catch (e) { throw e.name === 'AbortError' ? blocked([f]) : e; }
+    await writeOne(dir, f, data.get(f));
   }
   for (const f of old) if (safe(f) && !data.has(f)) try { const x = await fileAt(dir, f, false); await x.dir.removeEntry(x.name); } catch { /* 이미 없음 */ }
   // 백신이 지웠거나 덜 써진 파일이 있는지 다시 읽어 확인한다
