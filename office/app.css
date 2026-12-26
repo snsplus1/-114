@@ -1,0 +1,53 @@
+/* 색은 아이콘의 파랑을 기준으로 한다 */
+:root{color-scheme:light;--ink:#14181f;--soft:#525a66;--line:#d9dde3;--edge:#8b939e;--bg:#fff;--panel:#fff;--deep:#1a4fb8;--deep2:color-mix(in srgb,var(--deep) 80%,#000);--tint:color-mix(in srgb,var(--deep) 8%,#fff);--link:var(--deep);--err:#b3141a}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.6 "Gothic A1","Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+header{background:var(--deep);color:#fff;padding:22px max(20px,4vw)}h1{font-size:26px;margin:0;letter-spacing:-.02em}header p{margin:4px 0 0}
+main{max-width:1240px;margin:auto;padding:24px max(20px,4vw) 60px}
+h2{font-size:22px;margin:32px 0 6px;letter-spacing:-.02em}
+input,select,button{font:inherit;color:inherit}
+label{font-weight:700}label>input:not([type=checkbox]),select{display:block;width:100%;margin-top:4px;padding:9px 11px;border:1px solid var(--edge);border-radius:6px;background:var(--panel);font-weight:400}
+input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--deep);flex:none}
+.fields{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+fieldset{border:0;padding:0;margin:20px 0 0}legend{font-weight:700;padding:0;margin-bottom:6px}
+.checks,.mins{display:flex;flex-wrap:wrap;gap:8px 20px}.checks label,.mins label,.inline{display:flex;align-items:center;gap:7px;font-weight:400;min-height:34px}
+.mins label.n{gap:6px;margin-right:18px}.mins label.n input{width:70px;margin:0;padding:5px 8px}
+.help{color:var(--soft);font-size:15px;margin:4px 0 10px}
+button{padding:9px 16px;border:1px solid var(--edge);border-radius:6px;background:var(--panel);font-weight:700;cursor:pointer}button:hover{background:var(--tint)}
+.main{background:var(--deep);border-color:var(--deep);color:#fff}.main:hover{background:var(--deep2)}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+/* 진행 상황: 스크롤해도 맨 위에 남는다 */
+#bar{position:sticky;top:0;z-index:5;display:flex;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px max(16px,4vw);background:#14181f;color:#fff;font-size:15px;line-height:1.5;border-bottom:1px solid #ffffff40}#bar:has(#state:empty){display:none}#state{margin:0;flex:1;max-height:40vh;overflow:auto}
+#down{background:#ffd84d;border-color:#ffd84d;color:#14181f;white-space:nowrap}#down:hover{background:#ffe588}#bar :focus-visible{outline-color:#fff}html{scroll-padding-top:90px}
+#diagText{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);background:var(--tint);padding:12px;font:13px/1.5 Consolas,monospace}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+header{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.top button,.btn{display:inline-block;padding:7px 13px;border:1px solid #fff;border-radius:6px;background:transparent;color:#fff;font-weight:700;text-decoration:none}.top button:hover,.top .btn:hover{background:#fff;color:var(--deep)}
+.dongs{max-height:232px;overflow-y:auto;border:1px solid var(--line);border-radius:6px;padding:8px 12px}.dongs label{min-width:104px}#dongCount{color:var(--link)}
+td small{display:block;color:var(--soft);font-weight:400}td .tag{color:var(--link)}
+.save{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin-top:18px;padding:14px 16px;background:var(--tint);border-radius:6px}.save select{min-width:190px}.save .inline{min-height:44px}
+.gate{max-width:440px}.gate h2{margin-top:0}.gate label{display:block;margin-top:14px}
+.gate .err{color:var(--err);font-weight:700;min-height:1.6em;margin:10px 0 0}.gate .acts{margin-top:6px}.link{border:0;background:none;padding:4px 0;color:var(--link);text-decoration:underline}
+#rankBox{background:var(--deep);color:#fff;border:0;border-radius:6px;padding:14px 18px}#rankBox summary{color:#fff;font-weight:700}#rankBox table{margin-top:10px}#rankBox th{background:var(--deep2);color:#fff}#rankBox td{border-color:#ffffff59;background:transparent;color:#fff}#rankBox a,#rankBox small,#rankBox td .tag{color:#fff}#rankBox :focus-visible{outline-color:#fff}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{white-space:nowrap;background:var(--tint)}
+#sum th:not(:first-child),#sum td:not(:first-child){text-align:right}#sum tr:last-child td{font-weight:800;border-top:2px solid var(--ink)}
+#gaps td:first-child,#ranks td:first-child,#check td:first-child{min-width:210px}td.k{font-weight:800;white-space:nowrap}
+a{color:var(--link)}details{margin-top:28px;border-top:1px solid var(--line);padding-top:14px}summary{font-weight:800;cursor:pointer}ol{padding-left:22px}li{margin:8px 0}
+
+dialog{background:var(--panel);color:var(--ink);max-width:900px;width:92vw;border:0;border-radius:8px;padding:24px}dialog::backdrop{background:#000a}#mailX{float:right}#mailBody{overflow-x:auto}
+@media(max-width:800px){.fields{grid-template-columns:1fr 1fr}}
+/* 오른쪽 사이드 패널: 표의 한 줄을 카드 하나로 보여준다 */
+@media(max-width:600px){
+body{font-size:15px}header{padding:14px 16px}h1{font-size:20px}main{padding:16px 16px 40px}h2{font-size:19px;margin-top:26px}
+.fields{gap:12px}.checks{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}.mins{display:grid;grid-template-columns:auto 1fr;gap:4px 16px}
+#sum{font-size:13px}#sum th{white-space:normal}#sum th,#sum td{padding:7px 4px}
+:is(#gaps,#ranks,#check) thead{display:none}:is(#gaps,#ranks,#check) :is(tbody,tr,td){display:block}
+:is(#gaps,#ranks,#check) tr{padding:11px 0;border-bottom:1px solid var(--line)}:is(#gaps,#ranks,#check) td{border:0;padding:1px 0}
+:is(#gaps,#ranks,#check) td:first-child{font-weight:800}:is(#gaps,#ranks,#check) td:empty{display:none}
+:is(#gaps,#ranks,#check) td:not(:first-child)::before{content:attr(data-l) ' ';color:var(--soft);font-weight:400;display:inline-block;min-width:88px}
+#mailView{padding:16px}}
+
+#rankBox #ranks :is(td,small,a),#rankBox #ranks td::before{color:#fff!important}#ranks td:nth-child(4){white-space:normal}
+#paceBox{margin-top:18px}.pace{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end;margin-top:10px}.pace.two{grid-template-columns:1fr 1fr}

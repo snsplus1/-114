@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw3RfvV1E2kMDkfphf2s4sQFGlSirxAlR/hSawo8lKHgTZ1NPmZAvZZcnimUwRYSa/Gpw+vsaC5SR41pAtRDZnKAliesoes9sO0l7Sr5bseNn8WctqqkAqqgILWxJ6tpN7FLcOuRU5OJZJelcqO6JhF5vTopJ6JTO5xPAeVFUMx0x/B9Z4kptQ0vmR8a8KEV7RoxePSACxHGp/eM88Zp1X+EtSulyZHQgj52clpZ+XO4tqXzbJy9lLaUpzdgTawU0btZntxRu9aC1OUmtwAMF6BZGt34fM5dNu5N+izn4VNPVeES6lbfH4sPiWdB4ZpLAoRQCzqbx3jOzARWPe/mJOwIDAQAB",
+  "name": "중개업 프로그램",
+  "version": "2.8.0",
+  "description": "네이버 매물 순위체크, 물건·고객·계약 관리와 계약서 출력을 한곳에서 합니다.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "scripting",
+    "sidePanel",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://jh1.nice314.com/*",
+    "https://api.vworld.kr/*",
+    "https://land.naver.com/*",
+    "https://*.land.naver.com/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*",
+    "https://landthumb-phinf.pstatic.net/*",
+    "https://*.serve.co.kr/*",
+    "https://*.neonet.co.kr/*",
+    "https://maps.apigw.ntruss.com/*",
+    "https://naveropenapi.apigw.ntruss.com/*",
+    "https://dapi.kakao.com/*",
+    "https://api.ipify.org/*"
+  ],
+  "optional_permissions": [
+    "downloads"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "app.html"
+  },
+  "action": {
+    "default_title": "중개업 프로그램 열기"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

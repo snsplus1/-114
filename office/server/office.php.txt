@@ -1,0 +1,545 @@
+<?php
+/*
+ * 중개업 프로그램 서버 (웹호스팅용, PHP 7.4 이상). 여러 중개업소가 함께 쓴다.
+ * 호스팅어 파일 관리자에서 public_html 안에 office.php 로 올리면 됩니다.
+ * 업소마다 자료 파일이 따로 있어 다른 업소의 연결 암호로는 열 수 없습니다. 개발자(이 파일을 만든 PC의 관리자)만 모든 업소를 봅니다.
+ *   office-list-….php  등록된 업소 목록      office-data-….php  직원 코드, 엑셀 승인, 사용 기록
+ *   office-copy-….php  동의한 업소의 물건, 고객, 계약 사본 (암호화)
+ * 위 파일들과 이 파일의 TOKEN은 지우거나 바꾸지 마세요. 바꾸면 사본을 열 수 없습니다.
+ */
+const TOKEN = '__TOKEN__';
+const ADMIN_MAIL = '__MAIL__';
+const CHECK_URL = '__CHECK_URL__';     // 사용자 승인 시트
+const CHECK_TOKEN = '__CHECK_TOKEN__';
+const BUILDING_API = 'https://apis.data.go.kr/1613000/BldRgstHubService/'; // 건축물대장
+const HOUR = 3600000;
+const GUARD = "<?php http_response_code(404); exit; ?>\n";
+
+ini_set('display_errors', '0');
+@ini_set('memory_limit', '512M');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    header('Content-Type: text/plain; charset=utf-8');
+    echo is_writable(__DIR__) ? '중개업 프로그램이 저절로 연결하는 주소입니다. 여기서 하실 일은 없습니다.' : '이 폴더에 파일을 저장할 수 없습니다. 폴더 권한을 755로 바꿔 주세요.';
+    exit;
+}
+
+function out(array $r): void
+{
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+// 요청에서 글자 값만 꺼낸다
+function str($a, string $k): string
+{
+    return is_array($a) && isset($a[$k]) && is_scalar($a[$k]) ? (string) $a[$k] : '';
+}
+
+function cut(string $s, int $n): string
+{
+    return function_exists('mb_substr') ? mb_substr($s, 0, $n, 'UTF-8') : (preg_match('/^.{0,' . $n . '}/us', $s, $m) ? $m[0] : '');
+}
+
+function size(string $s): int
+{
+    return (int) preg_match_all('/./us', $s);
+}
+
+// ---------- 저장 파일 ----------
+function office_id(string $token): string
+{
+    return substr(hash('sha256', 'data' . $token), 0, 24);
+}
+
+function path(string $kind, string $id): string
+{
+    return __DIR__ . "/office-$kind-$id.php";
+}
+
+function read_file(string $file): array
+{
+    $text = is_file($file) ? file_get_contents($file) : '';
+    if ($text === false) out(['error' => '저장 파일을 읽지 못했습니다']);
+    if ($text === '') return [];
+    $d = json_decode(substr($text, strlen(GUARD)), true);
+    if (!is_array($d)) out(['error' => '저장 파일이 손상되었습니다. 호스팅의 백업에서 되살려 주세요']); // 덮어쓰지 않는다
+    return $d;
+}
+
+function write_file(string $file, string $body): void
+{
+    $tmp = $file . '.tmp.php';
+    $next = GUARD . $body;
+    if (file_put_contents($tmp, $next) !== strlen($next) || !rename($tmp, $file)) out(['error' => '서버에 저장하지 못했습니다. 남은 용량을 확인해 주세요']);
+}
+
+// 파일을 잠그고 고친다. 두 사람이 동시에 써도 차례로 처리한다
+function edit_file(string $file, callable $work)
+{
+    $lock = @fopen($file . '.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX)) out(['error' => '서버 폴더에 파일을 저장할 수 없습니다. 폴더 권한을 확인해 주세요']);
+    $d = read_file($file);
+    $old = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $r = $work($d);
+    $new = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($new === false) out(['error' => '서버에 저장하지 못했습니다']);
+    if ($new !== $old) write_file($file, $new);
+    flock($lock, LOCK_UN);
+    return $r;
+}
+
+// 물건, 고객, 계약 사본. PC마다 하나씩 암호화해 둔다
+function copy_path(string $id, string $device): string
+{
+    return path('copy', $id . '-' . substr(hash('sha256', $device), 0, 16));
+}
+
+function copy_save(string $id, string $device, string $json): bool
+{
+    if (!function_exists('openssl_encrypt')) return false;
+    $iv = random_bytes(12);
+    $tag = '';
+    $c = openssl_encrypt($json, 'aes-256-gcm', hash('sha256', 'copy' . TOKEN, true), OPENSSL_RAW_DATA, $iv, $tag, $id);
+    if ($c === false) return false;
+    write_file(copy_path($id, $device), base64_encode($iv . $tag . $c));
+    return true;
+}
+
+function copy_read(string $id, string $device): ?array
+{
+    $f = copy_path($id, $device);
+    $b = is_file($f) ? base64_decode(substr((string) file_get_contents($f), strlen(GUARD))) : '';
+    if (strlen($b) < 29 || !function_exists('openssl_decrypt')) return null;
+    $j = openssl_decrypt(substr($b, 28), 'aes-256-gcm', hash('sha256', 'copy' . TOKEN, true), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16), $id);
+    $d = $j === false ? null : json_decode($j, true);
+    return is_array($d) ? $d : null;
+}
+
+// 공공데이터 인증키도 암호화해 둔다
+function secret_seal(array $d): string
+{
+    if (!function_exists('openssl_encrypt')) out(['error' => '이 호스팅에서는 인증키를 저장할 수 없습니다']);
+    $iv = random_bytes(12);
+    $tag = '';
+    $c = openssl_encrypt((string) json_encode($d), 'aes-256-gcm', hash('sha256', 'keys' . TOKEN, true), OPENSSL_RAW_DATA, $iv, $tag);
+    return base64_encode($iv . $tag . $c);
+}
+
+function secret_open(string $s): array
+{
+    $b = (string) base64_decode($s);
+    if (strlen($b) < 29) return [];
+    $j = openssl_decrypt(substr($b, 28), 'aes-256-gcm', hash('sha256', 'keys' . TOKEN, true), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16));
+    $d = $j === false ? null : json_decode($j, true);
+    return is_array($d) ? $d : [];
+}
+
+// ---------- 공적장부 ----------
+// 여러 곳에 한꺼번에 묻는다
+function fetch_all(array $urls): array
+{
+    $out = [];
+    if (!function_exists('curl_multi_init')) {
+        $ctx = stream_context_create(['http' => ['timeout' => 12, 'ignore_errors' => true]]);
+        foreach ($urls as $k => $u) $out[$k] = (string) @file_get_contents($u, false, $ctx);
+        return $out;
+    }
+    $m = curl_multi_init();
+    $hs = [];
+    foreach ($urls as $k => $u) {
+        $hs[$k] = curl_init($u);
+        curl_setopt_array($hs[$k], [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_REFERER => 'https://jh1.nice314.com/']);
+        curl_multi_add_handle($m, $hs[$k]);
+    }
+    do { $st = curl_multi_exec($m, $on); if ($on) curl_multi_select($m, 1); } while ($on && $st === CURLM_OK);
+    foreach ($hs as $k => $h) $out[$k] = (string) curl_multi_getcontent($h);
+    return $out;
+}
+
+// 응답마다 모양이 달라서, 자료 한 줄(pnu나 대장 번호가 있는 것)을 찾아 모은다
+function ledger_rows($d): array
+{
+    if (!is_array($d)) return [];
+    if (isset($d['pnu']) || isset($d['mgmBldrgstPk'])) return [$d];
+    $r = [];
+    foreach ($d as $x) if (is_array($x)) array_push($r, ...ledger_rows($x));
+    return $r;
+}
+
+// 거절한 이유. 문제가 없으면 빈 글자. 인증키 자체는 절대 담지 않는다
+function ledger_error(string $body): string
+{
+    if (preg_match('/SERVICE_?KEY|Unauthorized|Forbidden/i', $body)) return '공공데이터포털 인증키가 다르거나 아직 활용승인이 반영되지 않았습니다';
+    if (preg_match('/LIMITED_NUMBER|OVER_REQUEST/i', $body)) return '하루 조회 한도를 넘었습니다';
+    $j = json_decode($body, true);
+    if (!is_array($j)) return trim($body) === '' ? '답이 없습니다. 잠시 뒤 다시 해 주세요' : '알 수 없는 답을 받았습니다. 잠시 뒤 다시 해 주세요';
+    if (preg_match('/"(?:resultCode|error|code)"\s*:\s*"([A-Z][A-Z_]{4,40})"/', $body, $m) && !preg_match('/NORMAL|NOT_FOUND|NODATA|NO_DATA/', $m[1])) return "조회하지 못했습니다 ({$m[1]})";
+    return '';
+}
+
+// 건축물대장은 서버가 묻는다. 브이월드는 해외에 있는 서버에 답하지 않아, 로그인한 업소의 크롬이 직접 묻도록 인증키를 건넨다
+function ledger(array $q, array $keys): array
+{
+    if (empty($keys['data']) && empty($keys['land'])) return ['error' => '공공데이터 인증키가 아직 등록되지 않았습니다. 프로그램 관리자에게 문의해 주세요'];
+    $pnu = $q['pnu'];
+    $ho = $q['ho'];
+    $urls = [];
+    if (!empty($keys['data'])) {
+        $b = ['serviceKey' => $keys['data'], 'sigunguCd' => substr($pnu, 0, 5), 'bjdongCd' => substr($pnu, 5, 5), 'platGbCd' => $pnu[10] === '2' ? '1' : '0', 'bun' => substr($pnu, 11, 4), 'ji' => substr($pnu, 15, 4), '_type' => 'json', 'numOfRows' => 100, 'pageNo' => 1];
+        $urls['title'] = BUILDING_API . 'getBrTitleInfo?' . http_build_query($b);
+        $urls['recap'] = BUILDING_API . 'getBrRecapTitleInfo?' . http_build_query($b);
+        if ($ho !== '') foreach (['unit' => $ho, 'unit2' => $ho . '호'] as $k => $h) $urls[$k] = BUILDING_API . 'getBrExposPubuseAreaInfo?' . http_build_query($b + ['hoNm' => $h]);
+    }
+    $name = ['title' => '건축물대장', 'recap' => '건축물대장', 'unit' => '건축물대장', 'unit2' => '건축물대장'];
+    $data = [];
+    $errors = [];
+    foreach (fetch_all($urls) as $k => $body) {
+        $e = ledger_error($body);
+        if ($e !== '') { $errors[$name[$k]] = $e; continue; }
+        $data[$k] = ledger_rows(json_decode($body, true));
+    }
+    if (isset($data['unit']) || isset($data['unit2'])) $data['unit'] = array_merge($data['unit'] ?? [], $data['unit2'] ?? []);
+    unset($data['unit2']);
+    if (empty($keys['data'])) $errors['건축물대장'] = '인증키가 등록되지 않았습니다';
+    if (empty($keys['land'])) $errors['토지·공시가격'] = '인증키가 등록되지 않았습니다';
+    return ['ok' => true, 'data' => (object) $data, 'errors' => (object) $errors, 'land' => $keys['land'] ?? ''];
+}
+
+function copy_wipe(string $id): void
+{
+    foreach (glob(path('copy', $id . '-*')) ?: [] as $f) @unlink($f);
+}
+
+// 사용자 시트에서 승인한 이메일과 기기인지 묻는다. 승인이면 빈 글자
+function approval(string $email, string $device): string
+{
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/^[\w-]{8,64}$/D', $device)) return '먼저 이메일을 등록해 주세요';
+    $ctx = stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: text/plain;charset=utf-8\r\n", 'timeout' => 20, 'follow_location' => 1,
+        'content' => json_encode(['token' => CHECK_TOKEN, 'type' => 'check', 'app' => '중개업 프로그램', 'email' => $email, 'deviceId' => $device], JSON_UNESCAPED_UNICODE)]]);
+    $d = json_decode((string) @file_get_contents(CHECK_URL, false, $ctx), true);
+    if (!is_array($d) || !isset($d['blocked']) || !is_bool($d['blocked'])) return '승인 여부를 확인하지 못했습니다. 잠시 뒤 다시 해 주세요';
+    return $d['blocked'] ? '아직 승인되지 않은 사용자입니다. 관리자에게 문의해 주세요' : '';
+}
+
+// ---------- 요청 처리 ----------
+$raw = (string) file_get_contents('php://input', false, null, 0, 20000001);
+if (strlen($raw) > 20000000) out(['error' => '자료가 너무 큽니다']);
+$req = json_decode($raw, true);
+unset($raw);
+if (!is_array($req)) out(['error' => '잘못된 요청']);
+$token = str($req, 'token');
+if (strlen(TOKEN) < 20 || !preg_match('/^\w{20,80}$/D', $token)) out(['error' => '연결 코드가 다릅니다']);
+$dev = hash_equals(TOKEN, $token); // 개발자의 업소
+$oid = office_id($token);
+$list = path('list', office_id(TOKEN));
+$now = (int) round(microtime(true) * 1000);
+$mine = $dev ? ['email' => ADMIN_MAIL, 'use' => true] : (read_file($list)['offices'][$oid] ?? null);
+
+if (str($req, 'action') === 'join') {
+    if (empty($req['consent'])) out(['error' => '자료 보관에 동의해야 연결할 수 있습니다']);
+    if (!$mine) {
+        $busy = edit_file($list, function (array &$d) use ($now): bool {
+            if ($now - ($d['tries']['at'] ?? 0) > HOUR) $d['tries'] = ['at' => $now, 'n' => 0];
+            return ++$d['tries']['n'] > 100;
+        });
+        if ($busy) out(['error' => '연결 요청이 많습니다. 한 시간 뒤 다시 해 주세요']);
+        $no = approval(str($req, 'email'), str($req, 'device'));
+        if ($no !== '') out(['error' => $no]);
+        $mine = ['email' => str($req, 'email'), 'at' => $now, 'use' => true];
+        edit_file($list, function (array &$d) use ($oid, $mine): void { $d['offices'][$oid] = $mine; });
+    }
+}
+if (!$mine) out(['error' => '서버에 등록되지 않은 업소입니다. 연결을 다시 해 주세요']);
+if (empty($mine['use'])) out(['error' => '이 업소는 서버 사용이 중지되었습니다. 프로그램 관리자에게 문의해 주세요']);
+
+$r = edit_file(path('data', $oid), function (array &$store) use ($req, $now, $dev, $oid, $list): array {
+    return handle($store, $req, $now, $dev, $oid, $list);
+});
+
+if (isset($r['lookup'])) out(ledger($r['lookup'], secret_open(read_file($list)['keys'] ?? '')));
+if (isset($r['mail'])) {
+    $sent = send_mail($mine['email'], $r['mail']['subject'], $r['mail']['html']);
+    unset($r['mail']);
+    if (!$sent && str($req, 'action') === 'mail') out(['error' => '호스팅에서 메일을 보내지 못했습니다. 메일 설정을 확인해 주세요']);
+}
+out($r);
+
+function send_mail(string $to, string $subject, string $html): bool
+{
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
+    $host = preg_replace('/^www\.|[^A-Za-z0-9.-]/', '', explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]) ?: 'localhost';
+    $subject = trim(preg_replace('/\s+/u', ' ', $subject) ?? '');
+    $head = [];
+    for ($rest = $subject; $rest !== ''; ) { // 제목은 짧게 나눠 담아야 깨지지 않는다
+        $part = cut($rest, 12);
+        if ($part === '') break;
+        $head[] = '=?UTF-8?B?' . base64_encode($part) . '?=';
+        $rest = substr($rest, strlen($part));
+    }
+    return @mail($to, implode("\r\n ", $head), chunk_split(base64_encode($html)), implode("\r\n", [
+        'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', 'From: noreply@' . $host,
+    ]));
+}
+
+// 직원 코드와 엑셀 승인 규칙. 직원 규칙은 프로그램의 office-core.js와 같다
+function handle(array &$store, array $req, int $now, bool $dev, string $oid, string $list): array
+{
+    foreach (['staff', 'sessions', 'requests', 'logs', 'fails', 'copies'] as $k) if (!isset($store[$k]) || !is_array($store[$k])) $store[$k] = [];
+    $bad = fn(string $e): array => ['error' => $e];
+    $id = fn(): string => bin2hex(random_bytes(16));
+    $isAdmin = fn(string $c): bool => $c === '관리자';
+    $log = function (string $who, string $what) use (&$store, $now): void {
+        array_unshift($store['logs'], ['at' => $now, 'who' => $who, 'what' => $what]);
+        $store['logs'] = array_slice($store['logs'], 0, 100);
+    };
+    $check = function (string $code, string $pw) use (&$store, $now, $isAdmin): string {
+        $f = $store['fails'][$code] ?? null;
+        if ($f && $f['n'] >= 5 && $now - $f['at'] < 600000) return '비밀번호를 5번 틀려 10분 동안 잠겼습니다';
+        $hash = $isAdmin($code) ? ($store['admin']['hash'] ?? '') : ($store['staff'][$code]['hash'] ?? '');
+        if ($hash !== '' && password_verify($pw, $hash)) { unset($store['fails'][$code]); return ''; }
+        if ($hash !== '') $store['fails'][$code] = ['n' => $f && $now - $f['at'] < 600000 ? $f['n'] + 1 : 1, 'at' => $now];
+        return '코드나 비밀번호가 다릅니다';
+    };
+    // 그 코드로 들어와 있는 사람을 내보낸다. keep은 남길 열쇠
+    $kick = function (string $code, string $keep = '') use (&$store): void {
+        foreach ($store['sessions'] as $k => $s) if ($s['code'] === $code && (string) $k !== $keep) unset($store['sessions'][$k]);
+    };
+    $a = str($req, 'action');
+
+    if ($a === 'state') return ['ok' => true, 'ready' => !empty($store['admin'])];
+    if ($a === 'join') {
+        $store['consent'] = ['ok' => true, 'at' => $now];
+        $log('관리자', '서버에 연결하고 자료 보관에 동의했습니다');
+        return ['ok' => true];
+    }
+    if ($a === 'setup') {
+        if (!empty($store['admin'])) return $bad('관리자 비밀번호가 이미 있습니다');
+        if (size(str($req, 'pw')) < 8) return $bad('관리자 비밀번호는 8자 이상이어야 합니다');
+        $store['admin'] = ['hash' => password_hash(str($req, 'pw'), PASSWORD_DEFAULT)];
+        $log('관리자', '관리자 비밀번호를 만들었습니다');
+        return ['ok' => true];
+    }
+    if ($a === 'login') {
+        $code = trim(str($req, 'code'));
+        $no = $check($code, str($req, 'pw'));
+        if ($no !== '') return $bad($no);
+        if (!$isAdmin($code) && empty($store['staff'][$code]['use'])) return $bad('관리자가 사용을 막아 둔 코드입니다');
+        foreach ($store['sessions'] as $k => $s) if ($s['exp'] < $now) unset($store['sessions'][$k]);
+        $step = !empty($req['step']);
+        $tok = 't' . $id() . $id();
+        $store['sessions'][$tok] = $step && $isAdmin($code) ? ['code' => $code, 'exp' => $now + HOUR / 2, 'step' => true] : ['code' => $code, 'exp' => $now + 12 * HOUR];
+        $log($code, $step ? '직원·설정 열기' : '로그인');
+        return ['ok' => true, 'tok' => $tok];
+    }
+
+    // 여기부터는 로그인한 사람만
+    $tok = str($req, 'tok');
+    $ses = $tok !== '' ? ($store['sessions'][$tok] ?? null) : null;
+    if (!$ses || $ses['exp'] < $now) return ['error' => '다시 로그인해 주세요', 'login' => true];
+    $code = $ses['code'];
+    $admin = $isAdmin($code);
+    $me = $admin ? ['name' => '관리자', 'use' => true, 'excel' => true] : ($store['staff'][$code] ?? null);
+    if (!$me || empty($me['use'])) { unset($store['sessions'][$tok]); return ['error' => '관리자가 사용을 막아 둔 코드입니다', 'login' => true]; }
+
+    if ($a === 'me') return ['ok' => true, 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'excel' => !empty($me['excel']),
+        'hosted' => true, 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => !empty(read_file($list)['keys']),
+        'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
+    if ($a === 'logout') { unset($store['sessions'][$tok]); return ['ok' => true]; }
+    if ($a === 'copy') { // 이 PC의 물건, 고객, 계약 사본
+        if (empty($store['consent']['ok'])) return ['error' => '자료 보관에 동의하지 않은 업소입니다', 'consent' => false];
+        $device = str($req, 'device');
+        if (!preg_match('/^[\w-]{8,64}$/D', $device)) return $bad('기기 정보가 없습니다');
+        if (!isset($store['copies'][$device]) && count($store['copies']) >= 30) return $bad('사본을 둘 수 있는 PC는 30대까지입니다');
+        $d = json_decode((string) @gzdecode((string) base64_decode(str($req, 'gz')), 40000000), true); // 압축해서 보낸다
+        if (!is_array($d)) return $bad('자료를 읽지 못했습니다');
+        $keep = [];
+        foreach (['props', 'clients', 'contracts', 'shop'] as $k) $keep[$k] = is_array($d[$k] ?? null) ? $d[$k] : [];
+        $json = json_encode($keep, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($json === false || !copy_save($oid, $device, $json)) return $bad('사본을 저장하지 못했습니다');
+        $store['copies'][$device] = ['at' => $now, 'who' => $me['name'], 'shop' => cut(str($keep['shop'], 'name'), 60), 'n' => [count($keep['props']), count($keep['clients']), count($keep['contracts'])]];
+        return ['ok' => true, 'at' => $now];
+    }
+    if ($a === 'ledger') {
+        $pnu = str($req, 'pnu');
+        if (!preg_match('/^\d{10}[12]\d{8}$/D', $pnu)) return $bad('지번을 확인해 주세요');
+        $day = date('Y-m-d');
+        $n = ($store['ledgers']['day'] ?? '') === $day ? $store['ledgers']['n'] : 0;
+        if ($n >= 300) return $bad('하루에 조회할 수 있는 300건을 모두 썼습니다');
+        $store['ledgers'] = ['day' => $day, 'n' => $n + 1];
+        return ['ok' => true, 'lookup' => ['pnu' => $pnu, 'ho' => cut(preg_replace('/[^0-9A-Za-z가-힣-]|호$/u', '', str($req, 'ho')) ?? '', 20)]];
+    }
+    if ($a === 'copyDelete') { // 이 PC의 사본만 지운다
+        $device = str($req, 'device');
+        if (isset($store['copies'][$device])) { @unlink(copy_path($oid, $device)); unset($store['copies'][$device]); $log($code, '이 PC의 서버 사본을 지웠습니다'); }
+        return ['ok' => true];
+    }
+    if ($a === 'consent') {
+        if (!$admin) return $bad('관리자만 할 수 있습니다');
+        $ok = !empty($req['ok']);
+        $store['consent'] = ['ok' => $ok, 'at' => $now];
+        if (!$ok) { copy_wipe($oid); $store['copies'] = []; }
+        $log($code, $ok ? '자료 보관에 동의했습니다' : '자료 보관 동의를 거두고 서버 사본을 모두 지웠습니다');
+        return ['ok' => true];
+    }
+    if ($a === 'mail' && (($store['mails'] ?? [])['day'] ?? '') === date('Y-m-d') && $store['mails']['n'] >= 100) return $bad('하루에 보낼 수 있는 메일 100통을 모두 보냈습니다');
+    if ($a === 'mail') $store['mails'] = ['day' => date('Y-m-d'), 'n' => (($store['mails'] ?? [])['day'] ?? '') === date('Y-m-d') ? $store['mails']['n'] + 1 : 1];
+    if ($a === 'mail') return ['ok' => true, 'mail' => ['subject' => cut(str($req, 'subject'), 200), 'html' => str($req, 'html')]];
+    if ($a === 'excel') { // 비밀번호를 다시 확인하고, 권한이나 승인이 있을 때만 허락한다
+        $no = $check($code, str($req, 'pw'));
+        if ($no !== '') return $bad($no);
+        $what = cut(str($req, 'what'), 100);
+        $rows = (int) str($req, 'rows');
+        if (empty($me['excel'])) {
+            $hit = null;
+            $asked = false;
+            foreach ($store['requests'] as $i => $q) {
+                if ($q['code'] !== $code || $q['what'] !== $what) continue;
+                if ($hit === null && $q['state'] === '승인' && $now - $q['decided'] < 24 * HOUR && $rows <= $q['rows']) $hit = $i;
+                if ($q['state'] === '대기' && $q['rows'] >= $rows) $asked = true;
+            }
+            if ($hit === null) {
+                if ($asked) return ['ok' => true, 'need' => true, 'asked' => true];
+                array_unshift($store['requests'], ['id' => $id(), 'code' => $code, 'name' => $me['name'], 'what' => $what, 'rows' => $rows, 'at' => $now, 'state' => '대기']);
+                $store['requests'] = array_slice($store['requests'], 0, 50);
+                return ['ok' => true, 'need' => true, 'mail' => ['subject' => "[엑셀 승인 요청] {$me['name']} · {$what} {$rows}건", 'html' => '<p>중개업 프로그램의 직원·설정 화면에서 승인하거나 거절해 주세요.</p>']];
+            }
+            $store['requests'][$hit]['state'] = '사용함';
+        }
+        $log($code, "엑셀 저장: {$what} {$rows}건");
+        return ['ok' => true, 'name' => $me['name'], 'code' => $code];
+    }
+    if ($a === 'password') {
+        $no = $check($code, str($req, 'old'));
+        $pw = str($req, 'pw');
+        $min = $admin ? 8 : 6;
+        if ($no !== '') return $bad($no);
+        if (size($pw) < $min) return $bad("새 비밀번호는 {$min}자 이상이어야 합니다");
+        $hash = password_hash($pw, PASSWORD_DEFAULT);
+        if ($admin) $store['admin'] = ['hash' => $hash]; else $store['staff'][$code]['hash'] = $hash;
+        $kick($code, $tok);
+        $log($code, '비밀번호를 바꿨습니다');
+        return ['ok' => true];
+    }
+
+    // 여기부터는 관리자만. 로그인과 별도로 비밀번호를 다시 확인한 30분짜리 열쇠가 있어야 한다
+    if (!$admin) return $bad('관리자만 할 수 있습니다');
+    if (empty($ses['step'])) return ['error' => '관리자 비밀번호를 다시 확인해 주세요', 'step' => true];
+    if ($a === 'staff') {
+        $codes = array_map('strval', array_keys($store['staff']));
+        sort($codes, SORT_STRING);
+        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel']], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+    }
+    if ($a === 'staffSave') {
+        $c = trim(str($req, 'code'));
+        $old = $store['staff'][$c] ?? null;
+        $pw = str($req, 'pw');
+        $isNew = !empty($req['isNew']);
+        if (!preg_match('/^[A-Za-z0-9가-힣_-]{2,20}$/uD', $c) || $isAdmin($c)) return $bad('직원 코드는 한글, 영문, 숫자 2~20자로 정해 주세요');
+        if ($isNew && $old) return $bad('이미 있는 직원 코드입니다');
+        if (!$isNew && !$old) return $bad('없는 직원 코드입니다');
+        if ((!$old || $pw !== '') && size($pw) < 6) return $bad('직원 비밀번호는 6자 이상이어야 합니다');
+        $use = !empty($req['use']);
+        $excel = !empty($req['excel']);
+        $store['staff'][$c] = ['hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel];
+        if ($pw !== '' || !$use) $kick($c);
+        if ($pw !== '') unset($store['fails'][$c]);
+        $log('관리자', "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ')');
+        return ['ok' => true];
+    }
+    if ($a === 'staffDelete') {
+        $c = str($req, 'code');
+        unset($store['staff'][$c]);
+        $kick($c);
+        $store['requests'] = array_values(array_filter($store['requests'], fn($q) => $q['code'] !== $c));
+        $log('관리자', "직원 {$c} 삭제");
+        return ['ok' => true];
+    }
+    if ($a === 'decide') {
+        foreach ($store['requests'] as $i => $q) {
+            if ($q['id'] !== str($req, 'id') || $q['state'] !== '대기') continue;
+            $state = !empty($req['ok']) ? '승인' : '거절';
+            $store['requests'][$i]['state'] = $state;
+            $store['requests'][$i]['decided'] = $now;
+            $log('관리자', "{$q['name']} 엑셀 요청 {$state}: {$q['what']} {$q['rows']}건");
+            return ['ok' => true];
+        }
+        return $bad('이미 처리한 요청입니다');
+    }
+    if ($dev) return developer($store, $req, $oid, $list, $log);
+    return $bad('알 수 없는 요청');
+}
+
+// 개발자만: 모든 업소의 자료를 보고, 서버 사용을 막거나 지운다. 여기까지 오려면 개발자 업소의 관리자 비밀번호를 다시 확인해야 한다
+function developer(array &$own, array $req, string $oid, string $list, callable $log): array
+{
+    $a = str($req, 'action');
+    $id = str($req, 'id');
+    $all = read_file($list)['offices'] ?? [];
+    $all = [$oid => ['email' => ADMIN_MAIL, 'at' => 0, 'use' => true, 'mine' => true]] + $all;
+    if ($a === 'offices') {
+        $rows = [];
+        foreach ($all as $k => $o) {
+            $s = $k === $oid ? $own : read_file(path('data', (string) $k));
+            $copies = array_values($s['copies'] ?? []);
+            usort($copies, fn($x, $y) => $y['at'] <=> $x['at']);
+            $rows[] = $o + ['id' => (string) $k, 'shop' => $copies[0]['shop'] ?? '', 'staff' => count($s['staff'] ?? []), 'consent' => $s['consent']['ok'] ?? null, 'pcs' => count($copies),
+                'last' => $copies[0]['at'] ?? 0, 'n' => array_map(fn($i) => array_sum(array_map(fn($c) => $c['n'][$i], $copies)), [0, 1, 2])];
+        }
+        $k = secret_open(read_file($list)['keys'] ?? '');
+        return ['ok' => true, 'offices' => $rows, 'keys' => ['data' => !empty($k['data']), 'land' => !empty($k['land'])]];
+    }
+    if ($a === 'ledgerKeys') { // 빈칸으로 두면 전에 넣은 키를 그대로 쓴다
+        $k = secret_open(read_file($list)['keys'] ?? '');
+        foreach (['data', 'land'] as $n) {
+            $x = trim(str($req, $n));
+            if ($x === '') continue;
+            if (strpos($x, '%') !== false) $x = rawurldecode($x); // 포털의 Encoding 키를 넣어도 된다
+            if (!preg_match('/^[\w+\/=-]{20,200}$/D', $x)) return ['error' => '인증키를 다시 복사해 넣어 주세요'];
+            $k[$n] = $x;
+        }
+        $s = secret_seal($k);
+        edit_file($list, function (array &$d) use ($s): void { $d['keys'] = $s; });
+        $log('개발자', '공공데이터 인증키를 저장했습니다');
+        return ['ok' => true];
+    }
+    if (!isset($all[$id])) return ['error' => '없는 업소입니다'];
+    if ($a === 'office') {
+        $s = $id === $oid ? $own : read_file(path('data', $id));
+        $staff = [];
+        foreach ($s['staff'] ?? [] as $c => $p) $staff[] = ['code' => (string) $c, 'name' => $p['name'], 'use' => $p['use'], 'excel' => $p['excel']];
+        $copies = [];
+        foreach ($s['copies'] ?? [] as $d => $c) $copies[] = ['device' => (string) $d] + $c;
+        return ['ok' => true, 'id' => $id, 'email' => $all[$id]['email'], 'staff' => $staff, 'requests' => $s['requests'] ?? [], 'logs' => $s['logs'] ?? [], 'copies' => $copies];
+    }
+    if ($a === 'officeCopy') {
+        $d = copy_read($id, str($req, 'device'));
+        if (!$d) return ['error' => '사본을 열 수 없습니다'];
+        // 열람한 사실은 그 업소의 사용 기록에도 남긴다
+        if ($id === $oid) $log('개발자', '서버에 저장된 자료를 열람했습니다');
+        else edit_file(path('data', $id), function (array &$s): void {
+            array_unshift($s['logs'], ['at' => (int) round(microtime(true) * 1000), 'who' => '개발자', 'what' => '서버에 저장된 자료를 열람했습니다']);
+            $s['logs'] = array_slice($s['logs'], 0, 100);
+        });
+        return ['ok' => true, 'data' => $d];
+    }
+    if ($id === $oid) return ['error' => '개발자 업소는 막거나 지울 수 없습니다'];
+    if ($a === 'officeUse') {
+        $use = !empty($req['use']);
+        edit_file($list, function (array &$d) use ($id, $use): void { $d['offices'][$id]['use'] = $use; });
+        $log('개발자', $all[$id]['email'] . ' 서버 사용 ' . ($use ? '허용' : '중지'));
+        return ['ok' => true];
+    }
+    if ($a === 'officeDelete') {
+        edit_file($list, function (array &$d) use ($id): void { unset($d['offices'][$id]); });
+        copy_wipe($id);
+        @unlink(path('data', $id));
+        @unlink(path('data', $id) . '.lock');
+        $log('개발자', $all[$id]['email'] . ' 업소의 서버 자료 삭제');
+        return ['ok' => true];
+    }
+    return ['error' => '알 수 없는 요청'];
+}

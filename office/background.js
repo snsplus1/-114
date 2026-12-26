@@ -1,0 +1,89 @@
+// 사용자 등록과 승인 확인, 좌표 → 주소. 다른 세븐프로그램과 같은 사용자 시트를 쓴다.
+importScripts('geo.js');
+// 아이콘을 누르면 브라우저 오른쪽에 패널을 연다.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+
+// ---------- 사용자 등록 / 하루 1회 사용 보고 ----------
+// 보고 받을 Google Apps Script 웹앱 주소. 비어 있으면 보내지 않음.
+const REPORT_URL = 'https://script.google.com/macros/s/AKfycbzDmSd1yKxTRVS62Fd9MltOVaYYlT6OqixgDeie9KZgLkpYCUqkau1zr5TZQfoWYJk5rw/exec';
+const APP = '중개업 프로그램'; // 사용자 시트의 프로그램명
+const REPORT_TOKEN = 'n2m-usage-v1'; // Apps Script 쪽 TOKEN과 같아야 함
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+async function register(email) {
+  const { n2mUsage } = await chrome.storage.local.get('n2mUsage');
+  const u = Object.assign({ firstUse: today(), useDays: 0, lastDay: '', lastReported: '', deviceId: crypto.randomUUID() }, n2mUsage || {}, { email });
+  await chrome.storage.local.set({ n2mUsage: u });
+  return reportDaily();
+}
+
+let reporting = null;
+function reportDaily() {
+  if (!reporting) reporting = doReport().finally(() => { reporting = null; });
+  return reporting;
+}
+async function doReport() {
+  const { n2mUsage: u } = await chrome.storage.local.get('n2mUsage');
+  if (!u || !u.email) return { error: '등록된 이메일 없음' };
+  const day = today();
+  if (u.lastDay !== day) { u.useDays = (u.useDays || 0) + 1; u.lastDay = day; await chrome.storage.local.set({ n2mUsage: u }); }
+  if (u.lastReported === day) return { ok: true, skipped: true };
+  if (!REPORT_URL) return { ok: true, skipped: 'REPORT_URL 없음' };
+  let ip = '';
+  try { ip = (await (await fetch('https://api.ipify.org?format=json', { cache: 'no-store' })).json()).ip || ''; } catch (e) { ip = '(확인 실패)'; }
+  const data = {
+    token: REPORT_TOKEN, app: APP, email: u.email, ip, deviceId: u.deviceId, firstUse: u.firstUse, useDays: u.useDays,
+    date: new Date().toISOString(), version: `${APP} ${chrome.runtime.getManifest().version}`, userAgent: navigator.userAgent,
+  };
+  try {
+    const r = await fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(data) });
+    if (!r.ok) return { error: `보고 실패 ${r.status}` };
+    const res = await readJson(r);
+    u.lastReported = day;
+    setState(u, res);
+    await chrome.storage.local.set({ n2mUsage: u });
+    return { ok: true, blocked: !!u.blocked };
+  } catch (e) {
+    return { error: '보고 실패: ' + e.message }; // 다음 사용 때 다시 시도
+  }
+}
+
+// 서버가 알려준 사용 가능 여부와 이유를 적어 둠
+function setState(u, res) {
+  if (!res || typeof res.blocked !== 'boolean') return false;
+  Object.assign(u, { blocked: res.blocked, expired: !!res.expired, pending: !!res.pending, endDate: res.endDate || '', checkedAt: Date.now() });
+  return true;
+}
+async function readJson(r) {
+  try { return JSON.parse(await r.text()); } catch (e) { return null; } // 예전 스크립트는 'ok' 글자만 돌려줌
+}
+
+// 관리자가 이 기기/이메일을 차단했는지 확인. 연결이 안 되면 마지막으로 확인한 상태를 씀.
+async function checkStatus() {
+  const { n2mUsage: u } = await chrome.storage.local.get('n2mUsage');
+  if (!u || !u.email) return { blocked: false, registered: false };
+  if (!REPORT_URL) return { blocked: false, registered: true };
+  try {
+    const r = await fetch(REPORT_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: REPORT_TOKEN, type: 'check', app: APP, email: u.email, deviceId: u.deviceId }),
+    });
+    const res = r.ok ? await readJson(r) : null;
+    if (setState(u, res)) {
+      await chrome.storage.local.set({ n2mUsage: u });
+    }
+  } catch (e) { /* 오프라인 등: 마지막 상태 사용 */ }
+  if (!u.checkedAt) return { blocked: true, registered: true, deviceId: u.deviceId, reason: '인증 서버에 연결하지 못했습니다' }; // 한 번도 확인받지 못한 기기
+  return { blocked: !!u.blocked, registered: true, deviceId: u.deviceId, reason: '' };
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  const work = { N2M_REGISTER: () => register(String(msg.email || '').trim()).then(() => ({ ok: true })), N2M_REPORT: reportDaily, N2M_CHECK: checkStatus, N2M_GEO_API: () => Geo.api(msg.x, msg.y) }[msg?.type];
+  if (!work) return false;
+  work().then(reply, e => reply({ error: String(e) }));
+  return true;
+});

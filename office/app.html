@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>네이버 매물 순위체크</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="look.css">
+<script src="look.js"></script>
+</head>
+<body>
+<div id="bar"><p id="state" role="status"></p><button type="button" id="down" hidden>목록 끝까지 내리기</button></div>
+<header><div><h1>네이버 매물 순위체크</h1><p id="demoNote" hidden>예시 매물로 움직이는 데모입니다. 상호와 가격은 모두 지어낸 것입니다.</p></div>
+<div class="top"><span id="who"></span><a class="btn" id="office" href="office.html" target="_blank">중개업 프로그램</a><button type="button" id="out">로그아웃</button></div></header>
+<main id="main" hidden>
+<form id="form">
+  <div class="fields">
+    <label>내 중개사 ID<input id="id" autocomplete="off" spellcheck="false" placeholder="네이버 부동산 realtor ID"></label>
+    <label>내 상호<input id="shop" autocomplete="off" placeholder="네이버에 나오는 그대로"></label>
+    <label>시·도<select id="sido"></select></label>
+    <label>시·군·구<select id="sigungu"></select></label>
+  </div>
+  <fieldset id="dongBox" hidden><legend>읍·면·동 <span id="dongCount"></span></legend><div class="checks dongs" id="dongs"></div><p class="help">여러 곳을 골랐으면 네이버 부동산 위쪽의 ‘전체지도’를 누른 뒤, 아래쪽에 매물 수가 적힌 ‘매물’ 아이콘을 누르세요. 하나도 고르지 않으면 시·군·구 전체를 봅니다.</p></fieldset>
+  <fieldset><legend>물건종류</legend><div class="checks" id="types"></div></fieldset>
+  <fieldset><legend>거래구분과 등록 추천 기준</legend><div class="mins" id="trades"></div><p class="help">내 매물에는 없고 다른 업체가 이 수 이상 올린 매물을 알려줍니다.</p></fieldset>
+  <label class="inline"><input type="checkbox" id="join" checked> 같은 건물, 같은 금액이면 한 물건으로 묶기</label>
+  <p class="help">호실을 다르게 적어 따로 올라온 매물을 위도·경도와 금액으로 찾아 묶습니다. 아파트, 주상복합, 오피스텔, 빌라는 네이버가 묶은 그대로 씁니다.</p>
+  <details id="paceBox"><summary>읽는 속도와 주소 설정</summary>
+    <div class="pace"><label>쉬기 전에 읽을 개수<input id="every" type="number" min="10" max="1000" value="100"></label><label>쉬는 시간 최소(초)<input id="restMin" type="number" min="0" max="60" value="1"></label><label>쉬는 시간 최대(초)<input id="restMax" type="number" min="0" max="60" value="5"></label></div>
+    <p class="help">정한 개수만큼 읽을 때마다 최소와 최대 사이에서 무작위로 쉽니다.</p>
+    <div class="pace two" id="keyBox"><label>네이버 지도 Client ID<input data-key="n2mNcpId" type="password" autocomplete="off"></label><label>Client Secret<input data-key="n2mNcpSecret" type="password" autocomplete="off"></label></div>
+    <p class="help" id="keyHelp"></p>
+  </details>
+  <div class="acts"><button class="main" id="start">네이버 매물 읽기</button><button type="button" id="stop" hidden>읽기 마치기</button><button type="button" id="clear">읽은 매물 지우기</button></div>
+  <label class="inline"><input type="checkbox" id="auto"> 읽기를 마치면 결과를 메일로 보내기</label>
+  <p id="diag" hidden><button type="button" id="diagCopy">진단 내용 복사</button> 네이버 데이터의 항목 이름만 들어 있고 상호, 주소, 가격은 없습니다.</p>
+  <pre id="diagText" hidden tabindex="0" aria-label="진단 내용"></pre>
+</form>
+<section id="result" hidden>
+  <div class="head"><h2>내 매물 순위</h2><button type="button" id="send">결과를 메일로 보내기</button></div>
+  <p id="others"></p>
+  <div class="scroll"><table id="sum"></table></div>
+  <div class="save"><label>엑셀로 저장할 물건<select id="xWhat"><option value="all">전체 물건</option><option value="gaps">등록하면 좋은 매물</option><option value="mine">내 매물</option></select></label>
+  <label class="inline"><input type="checkbox" id="near" checked> 가까운 번지순으로 저장</label><button type="button" id="xSave">엑셀 저장</button></div>
+  <h2 id="gapTitle"></h2>
+  <p class="help" id="gapHelp"></p>
+  <div class="scroll"><table id="gaps"></table></div>
+  <details id="checkBox"><summary></summary><p class="help">네이버에서 이 묶음을 눌러 업체 목록을 펼치면 내 매물이 있는지 판단합니다.</p><div class="scroll"><table id="check"></table></div></details>
+  <details id="rankBox"><summary>내 매물별 순위 보기</summary><div class="scroll"><table id="ranks"></table></div></details>
+</section>
+</main>
+<dialog id="mailView"><button type="button" id="mailX">닫기</button><h2 id="mailSubject"></h2><div id="mailBody"></div></dialog>
+<script src="regions.js"></script>
+<script src="core.js"></script>
+<script src="office-core.js"></script>
+<script src="xlsx.js"></script>
+<script src="gate.js"></script>
+<script src="geo.js"></script>
+<script src="ledger.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
