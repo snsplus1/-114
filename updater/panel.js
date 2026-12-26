@@ -7,17 +7,33 @@ const say = (text, bad) => { $('msg').textContent = text || ''; $('msg').classNa
 const eul = s => s + ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? '을' : '를');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
+// 폴더가 어디에 있든, 이름이 바뀌었든 업데이터나 프로그램이 들어 있으면 세븐프로그램 폴더로 본다. 바깥 폴더를 골랐으면 안의 세븐프로그램 폴더를 찾는다.
+async function homeOf(h) {
+  const has = async d => { for (const f of ['세븐업데이터', ...list.map(p => p.folder)]) if (await d.getDirectoryHandle(f).then(x => jsonAt(x, 'manifest.json'), () => null)) return true; return false; };
+  if (h.name === '세븐프로그램' && !await h.getDirectoryHandle('세븐프로그램').then(has, () => false) || await has(h)) return h;
+  const inner = [];
+  for await (const d of h.values()) if (d.kind === 'directory' && d.name.startsWith('세븐프로그램') && await has(d)) inner.push(d);
+  if (inner.length === 1) return inner[0];
+  throw new Error(inner.length ? `세븐프로그램 폴더가 ${inner.length}개 있습니다(${inner.map(d => d.name).join(', ')}). 쓰던 폴더 하나를 골라 주세요.` : `[${h.name}] 폴더에는 세븐프로그램이 없습니다. 압축을 풀어 만든 [세븐프로그램] 폴더를 골라 주세요.`);
+}
 async function choose() {
   let h;
-  try { h = await showDirectoryPicker({ id: 'seven', mode: 'readwrite', startIn: 'documents' }); }
+  try { h = await showDirectoryPicker({ id: 'seven', mode: 'readwrite', startIn: 'downloads' }); }
   catch (e) { if (e.name === 'AbortError') return false; throw new Error('폴더를 열지 못했습니다: ' + e.message); }
   if (await jsonAt(h, 'manifest.json')) throw new Error(`프로그램이 들어 있는 폴더입니다. 한 단계 위의 [세븐프로그램] 폴더를 골라 주세요.`);
+  h = await homeOf(h);
   const moved = root && !await root.isSameEntry(h);
   await saveRoot(root = h);
   if (moved) await patch(s => { s.saved = {}; s.wait = {}; }); // 새 폴더에는 아직 아무것도 없다
   const found = []; // 이미 들어 있는 프로그램은 다시 받지 않아도 되게 버전을 읽어 둔다
   for (const p of list) { const m = await h.getDirectoryHandle(p.folder).then(d => jsonAt(d, 'manifest.json'), () => null); if (m?.version) found.push([p.folder, m.version]); }
   await patch(s => found.forEach(([f, v]) => { s.saved[f] = v; }));
+  // 이미 쓰던 프로그램이 이 폴더에 있는지, 다른 폴더에 있는지 알려 준다
+  const name = f => list.find(p => p.folder === f).name, here = found.filter(([f]) => list.find(p => p.folder === f).id !== chrome.runtime.id);
+  const all = await chrome.management.getAll(), away = list.filter(p => p.id !== chrome.runtime.id && all.some(x => x.id === p.id) && !here.some(([f]) => f === p.folder));
+  const notice = [here.length && `이 폴더에서 쓰던 프로그램을 찾았습니다: ${here.map(([f, v]) => `${name(f)} ${v}`).join(', ')}. 다시 설치하지 않고 그대로 이어서 씁니다.`,
+    away.length && `지금 쓰는 프로그램이 다른 폴더에 있습니다: ${away.map(p => p.name).join(', ')}. 쓰던 세븐프로그램 폴더를 알면 아래 [바꾸기]를 눌러 그 폴더를 고르세요.`].filter(Boolean).join(' ');
+  say(notice);
   return true;
 }
 // 크롬을 다시 켜면 폴더 사용을 다시 물을 수 있다. 버튼을 누른 직후에 불러야 한다.
@@ -65,9 +81,26 @@ function how(p) {
   shown = p.id;
   $('howTitle').textContent = `파일을 넣었습니다. 이제 ${eul(p.name)} 크롬에 추가하세요`;
   $('how').hidden = false;
+  $('backup').replaceChildren();
   sevenGuide($('guide'), { folder: p.folder, root: root?.name });
   $('how').scrollIntoView({ block: 'start' });
 }
+// 다운로드 기록에서 이 프로그램의 백업 파일을 찾는다. 파일 내용은 읽지 않는다.
+$('findBackup').onclick = async () => {
+  const p = list.find(x => x.id === shown), box = $('backup'), show = (...x) => box.replaceChildren(...x);
+  if (!p) return;
+  try {
+    if (!await chrome.permissions.request({ permissions: ['downloads'] })) return show(el('p', '', '허용하지 않아 찾지 못했습니다. 다운로드 폴더의 [확장백업] 폴더를 직접 확인해 주세요.'));
+    const own = p.dir === 'office', dir = own ? '중개업백업' : '확장백업', key = own ? '중개업백업_' : p.folder.replace(/\s/g, '') + '_(자동)?백업_';
+    const all = await chrome.downloads.search({ filenameRegex: key, orderBy: ['-startTime'], limit: 50 });
+    const f = all.find(x => x.state === 'complete' && x.exists !== false);
+    if (!f) return show(el('p', '', `이 PC의 다운로드 기록에는 백업 파일이 없습니다. 다른 PC에서 썼다면 그 PC의 다운로드 폴더에 있는 [${dir}] 폴더에서 파일을 가져오세요. 처음 쓰는 분은 그냥 이메일을 등록하면 됩니다.`));
+    const open = el('button', 'plain', '파일 있는 폴더 열기'), ol = el('ol');
+    open.type = 'button'; open.onclick = () => chrome.downloads.show(f.id);
+    for (const t of own ? ['위 그림대로 크롬에 추가하고 프로그램을 엽니다.', '이메일 등록과 시작 설정을 마친 뒤 [물건·계약 관리]의 [직원·설정]을 엽니다.', '[파일에서 복구]를 눌러 이 파일을 고르고, 백업 비밀번호를 넣습니다.'] : ['위 그림대로 크롬에 추가하고 프로그램을 엽니다.', '이메일을 등록하지 말고 [복구하기]를 누릅니다.', '이 파일을 고르고 [복구하기]를 누릅니다.']) ol.append(el('li', '', t));
+    show(el('p', '', `백업 파일을 찾았습니다 (${new Date(f.startTime).toLocaleDateString('ko-KR')} 저장)`), el('p', '', f.filename), ol, open);
+  } catch (e) { show(el('p', '', '백업 파일을 찾지 못했습니다: ' + e.message)); }
+};
 const closeHow = () => { shown = ''; $('how').hidden = true; $('guide').replaceChildren(); };
 $('howClose').onclick = closeHow;
 $('openExt').onclick = () => chrome.tabs.create({ url: 'chrome://extensions' });

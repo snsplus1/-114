@@ -12,7 +12,7 @@ globalThis.sevenGuide = (box, { folder, first, root = '세븐프로그램' }) =>
   dev.append(sw); bar.append(el('b', '', '확장 프로그램'), dev);
   const win = el('div', 'g-win'), dir = el('span', 'g-dir', '📁 ' + folder), pick = el('span', 'g-pick', '폴더 선택'), foot = el('div', 'g-foot');
   foot.append(pick, el('span', '', '취소'));
-  win.append(el('div', 'g-path', `문서 › ${root}`), dir, foot);
+  win.append(el('div', 'g-path', root), dir, foot);
   const mouse = el('div', 'g-mouse');
   mouse.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M4 2l15 11-7 1 4 7-3 1.5-4-7-5 5z" fill="#111" stroke="#fff" stroke-width="1.5"/></svg>';
   pic.append(bar, load, win, mouse);

@@ -20,6 +20,9 @@ button:disabled { background: #a9b6d3; cursor: default; }
 #login input { display: block; width: 100%; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid #8c98b3; border-radius: 6px; font: inherit; }
 #login, #pick, #how { margin-top: 14px; padding: 12px; border: 1px solid #b9cbf5; border-radius: 8px; background: #f2f6ff; }
 #guide { margin: 12px 0; }
+#old { margin: 14px 0; padding-top: 12px; border-top: 1px solid #b9cbf5; }
+#backup { margin-top: 10px; }
+#backup ol { margin: 0 0 10px; padding-left: 22px; }
 #msg { margin: 12px 0 0; }
 #msg:empty { display: none; }
 #msg.bad { color: #b3261e; font-weight: 600; }
