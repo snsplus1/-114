@@ -11,11 +11,11 @@ globalThis.Photos = (() => {
   const keys = async () => (Gate.LIVE ? tx('readonly', s => s.getAllKeys()) : [...mem.keys()]);
 
   // 사진을 줄인다. 다시 그리므로 촬영 위치 같은 정보는 남지 않는다
-  async function shrink(file) {
+  async function shrink(file, big = 1600) {
     const url = URL.createObjectURL(file), img = new Image();
     try { img.src = url; await img.decode(); } catch { URL.revokeObjectURL(url); throw Error(`${file.name || '파일'}은 사진으로 열 수 없습니다`); }
     const at = (max, q) => { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
-    const r = { id: newId(), at: Date.now(), t: at(260, .7), f: at(1600, .8) }; URL.revokeObjectURL(url); return r;
+    const r = { id: newId(), at: Date.now(), t: at(260, .7), f: at(big, .8) }; URL.revokeObjectURL(url); return r;
   }
 
   // ---------- 등록 창 ----------
@@ -57,6 +57,8 @@ globalThis.Photos = (() => {
     if (ids.length && Gate.me?.drive !== undefined) { const r = await Gate.call('photoGet', { ids }); for (const [id, set] of els) { const t = r.photos?.[id]; if (!t) { none.set(id, Date.now()); continue; } const u = 'data:image/jpeg;base64,' + t; set.forEach(el => { el.src = u; }); await put({ id, at: Date.now(), t: u, up: 'server' }).catch(() => {}); } }
     if (want.size) timer = setTimeout(ask, 60);
   }
+  // 큰 사진. 이 PC에 없으면 서버를 거쳐 드라이브에서 받고, 그것도 안 되면 작은 사진이라도 준다
+  async function full(id) { const r = await get(id).catch(() => null); if (r?.f) return r.f; if (Gate.me?.drive !== undefined) { const x = await Gate.call('photoGet', { ids: [id], full: true }); if (x.photos?.[id]) return 'data:image/jpeg;base64,' + x.photos[id]; } if (r?.t) return r.t; const y = Gate.me?.drive !== undefined ? await Gate.call('photoGet', { ids: [id] }) : {}; return y.photos?.[id] ? 'data:image/jpeg;base64,' + y.photos[id] : ''; }
   async function show(id) {
     let d = document.querySelector('#phBig'); if (!d) { d = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'phBig' })); d.onclick = () => d.close(); }
     d.innerHTML = '<p>사진을 불러오는 중입니다.</p><button type="button">닫기</button>'; d.showModal();
@@ -111,5 +113,5 @@ globalThis.Photos = (() => {
     document.addEventListener('click', e => { const b = e.target.closest('[data-big]'); if (b) show(b.dataset.big); });
     clean().catch(() => {}); if (!Gate.LIVE) return; sync(); setInterval(sync, 30000);
   }
-  return { state: () => `<p id="phState" class="help"${state() ? '' : ' hidden'}>${state()}</p>`, MAX, RX, shrink, box, bind, done, srcs, img, sync, forget, pack, unpack, drives, act, start, put, get };
+  return { state: () => `<p id="phState" class="help"${state() ? '' : ' hidden'}>${state()}</p>`, MAX, RX, shrink, box, bind, done, srcs, img, full, sync, forget, pack, unpack, drives, act, start, put, get };
 })();

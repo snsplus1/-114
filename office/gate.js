@@ -8,7 +8,7 @@ globalThis.Gate = (() => {
   const id = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   const URL_RX = /^https:\/\/[\w.-]+(:\d+)?\/\S+$/;
   let me = null, box = null, step = ''; // step: 직원·설정을 여는 동안만 메모리에 두는 관리자 열쇠
-  const ADMIN = ['staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'driveLink', 'driveCut'];
+  const ADMIN = ['staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'driveLink', 'driveCut', 'pledgeDel'];
 
   async function call(action, data = {}) {
     const conn = await get('conn'), req = { ...data, action, tok: ADMIN.includes(action) ? step : data.tok || await ses.get() };
@@ -71,7 +71,7 @@ globalThis.Gate = (() => {
   }
   /* 여러 업소가 함께 쓰는 서버에 이 업소를 연결한다. 업소마다 자기 암호(serverToken)가 있어 서로 볼 수 없고,
      서버가 사용자 시트의 승인을 확인한다. 주소는 넣지 않는다. */
-  const CONSENT = '<ul class="help"><li><b>저장하는 자료:</b> 물건(사진은 작은 사진만. 큰 사진은 관리자가 연결한 구글 드라이브에 저장), 고객(이름, 전화번호, 상담 내용), 계약(당사자와 대리인 정보, 금액, 특약), 저장한 특약, 네이버에서 마지막으로 읽은 매물 목록, 사무소 정보, 직원 코드와 사용 기록. 관리자가 켜면 직원의 출퇴근 시각, 휴대폰으로 찍은 현장출퇴근 사진, 할 일 건수, 매출 금액과 점수, 알림을 받을 관리자 휴대폰의 알림 주소도 저장합니다.</li><li><b>지도와 주소 검색:</b> 지도를 보거나 소재지를 검색하면 그 주소를 네이버와 카카오에 묻습니다.</li><li><b>볼 수 있는 사람:</b> 이 프로그램의 개발자인 주식회사 세븐텔비즈. 다른 중개업소는 볼 수 없습니다. 관리자가 ‘물건 함께 보기’를 켜면 이 사무소의 직원들도 물건(의뢰인 이름과 전화 포함)을 봅니다.</li><li><b>쓰는 목적:</b> 자료 보관과 프로그램 지원</li><li><b>그만두기:</b> 설정에서 언제든 동의를 거둘 수 있고, 그때 서버의 물건, 고객, 계약 사본을 모두 지웁니다.</li></ul><label class="inline"><input type="checkbox" name="agree" required> 위 내용에 동의하며, 고객에게 개인정보 처리위탁 사실을 알리겠습니다.</label>';
+  const CONSENT = '<ul class="help"><li><b>저장하는 자료:</b> 물건(사진은 작은 사진만. 큰 사진은 관리자가 연결한 구글 드라이브에 저장), 고객(이름, 전화번호, 상담 내용), 계약(당사자와 대리인 정보, 금액, 특약), 저장한 특약, 네이버에서 마지막으로 읽은 매물 목록, 사무소 정보, 직원 코드와 사용 기록. 관리자가 켜면 직원의 출퇴근 시각, 휴대폰으로 찍은 현장출퇴근 사진, 할 일 건수, 매출 금액과 점수, 직원이 휴대폰에서 서명한 서약서, 알림을 받을 관리자 휴대폰의 알림 주소도 저장합니다.</li><li><b>지도와 주소 검색:</b> 지도를 보거나 소재지를 검색하면 그 주소를 네이버와 카카오에 묻습니다.</li><li><b>볼 수 있는 사람:</b> 이 프로그램의 개발자인 주식회사 세븐텔비즈. 다른 중개업소는 볼 수 없습니다. 관리자가 ‘물건 함께 보기’를 켜면 이 사무소의 직원들도 물건(의뢰인 이름과 전화 포함)을 봅니다.</li><li><b>쓰는 목적:</b> 자료 보관과 프로그램 지원</li><li><b>그만두기:</b> 설정에서 언제든 동의를 거둘 수 있고, 그때 서버의 물건, 고객, 계약 사본을 모두 지웁니다.</li></ul><label class="inline"><input type="checkbox" name="agree" required> 위 내용에 동의하며, 고객에게 개인정보 처리위탁 사실을 알리겠습니다.</label>';
   const device = async () => ((await get('n2mUsage')) || {}).deviceId || '';
   async function join() {
     let token = await get('serverToken'); if (!token) { token = id() + id(); await set('serverToken', token); }
@@ -121,6 +121,8 @@ globalThis.Gate = (() => {
   }
   async function ensure() {
     await licensed();
+    const was = LIVE && await get('conn'); // 호스팅어의 임시 주소로 연결한 PC는 같은 서버의 정식 주소로 바꾼다
+    if (was && /^https:\/\/giddy-darkgreen-eel-38\.hostingersite\.com\//.test(was.url)) { await set('conn', { ...was, url: SERVER }); await set('serverUrl', SERVER); }
     if (LIVE && !await get('conn') && !await get('localOnly') && !((await get('office')) || {}).admin) { // 처음 시작
       if (await joinForm('프로그램 시작하기', '이 PC에서만 사용', '<p><button type="button" class="link">직원이라면 연결 코드 넣기</button></p>') === null) await set('localOnly', true);
     }

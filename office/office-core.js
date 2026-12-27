@@ -166,14 +166,16 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
   // 여기부터는 관리자만. 로그인과 별도로 비밀번호를 다시 확인한 30분짜리 열쇠가 있어야 한다
   if (!admin) return bad('관리자만 할 수 있습니다');
   if (!ses.step) return { error: '관리자 비밀번호를 다시 확인해 주세요', step: true };
-  if (a === 'staff') return { ok: true, staff: Object.keys(store.staff).sort().map((c) => ({ code: c, name: store.staff[c].name, use: store.staff[c].use, excel: store.staff[c].excel, noDel: !!store.staff[c].noDel })), requests: store.requests, logs: store.logs };
+  if (a === 'staff') return { ok: true, staff: Object.keys(store.staff).sort().map((c) => ({ code: c, name: store.staff[c].name, use: store.staff[c].use, excel: store.staff[c].excel, noDel: !!store.staff[c].noDel, docs: store.staff[c].docs || [], job: store.staff[c].job || '', need: store.staff[c].docs || [] })), requests: store.requests, logs: store.logs };
   if (a === 'staffSave') {
     const c = String(req.code || '').trim(), old = Object.prototype.hasOwnProperty.call(store.staff, c) ? store.staff[c] : null, pw = String(req.pw || '');
     if (!/^[A-Za-z0-9가-힣_-]{2,20}$/.test(c) || isAdmin(c)) return bad('직원 코드는 한글, 영문, 숫자 2~20자로 정해 주세요');
     if (req.isNew && old) return bad('이미 있는 직원 코드입니다');
     if (!req.isNew && !old) return bad('없는 직원 코드입니다');
     if ((!old || pw) && pw.length < 6) return bad('직원 비밀번호는 6자 이상이어야 합니다');
-    store.staff[c] = Object.assign({ at: now }, old, pw ? make(pw) : {}, { name: String(req.name || c).slice(0, 30), use: !!req.use, excel: !!req.excel }, req.noDel === undefined ? {} : { noDel: !!req.noDel });
+    const docs = Array.isArray(req.docs) ? { docs: ['info', 'prog'].filter((k) => req.docs.includes(k)), job: ['free', 'work'].includes(req.job) ? req.job : '' } : {}; // 휴대폰에서 받을 서약서와 계약 형태
+    if (docs.docs?.length && !docs.job) return bad('서약서를 받으려면 계약 형태를 골라 주세요');
+    store.staff[c] = Object.assign({ at: now }, old, docs, pw ? make(pw) : {}, { name: String(req.name || c).slice(0, 30), use: !!req.use, excel: !!req.excel }, req.noDel === undefined ? {} : { noDel: !!req.noDel });
     if (pw || !req.use) for (const k of Object.keys(store.sessions)) if (store.sessions[k].code === c) delete store.sessions[k];
     if (pw) delete store.fails[c];
     log('관리자', `직원 ${c} ${old ? '수정' : '추가'} (사용 ${req.use ? '가능' : '막음'}, 엑셀 ${req.excel ? '바로 저장' : '승인 필요'}, 삭제 ${store.staff[c].noDel ? '못 함' : '가능'})`);

@@ -3,7 +3,7 @@
    2) 다운로드 폴더의 암호 걸린 파일: 비밀번호를 정하면 같은 주기로 저절로. 확장을 지우거나 PC가 바뀌었을 때 쓴다. */
 globalThis.Backup = (() => {
   const DAY = 86400000, KEEP = 10, EVERY = { 0: '하지 않음', 1: '매일', 3: '3일마다', 7: '매주', 14: '2주마다', 30: '매월(30일마다)' };
-  const LISTS = ['props', 'clients', 'contracts', 'clauses', 'calls'], MORE = ['settings', 'biz_map', 'biz_links']; // 접속 암호와 인증키는 넣지 않는다
+  const LISTS = ['props', 'clients', 'contracts', 'clauses', 'calls'], MORE = ['settings', 'biz_map', 'biz_links', 'biz_report']; // 접속 암호와 인증키는 넣지 않는다
   const cfg = async () => ({ every: 1, last: 0, file: false, list: [], ...await Gate.get('bk') }), put = async v => Gate.set('bk', { ...await cfg(), ...v });
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 

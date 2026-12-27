@@ -7,6 +7,7 @@
  *   office-copy-….php  동의한 업소의 물건, 고객, 계약 사본 (암호화)
  *   office-share-….php  직원들이 함께 보는 물건 목록 (암호화)
  *   office-photo-….php  작은 사진과, 큰 사진이 있는 구글 드라이브 자리 (암호화)
+ *   office-pledge-….php  직원이 서명한 서약서 (암호화)
  *   office-work-….php  직원별 근태, 할 일, 매출 기록
  * 지도, 공적장부, 구글 인증키는 개발자가 프로그램의 설정에서 한 번 넣으면 이 서버를 쓰는 모든 업소가 함께 씁니다.
  * 위 파일들과 이 파일의 TOKEN은 지우거나 바꾸지 마세요. 바꾸면 사본을 열 수 없습니다.
@@ -22,6 +23,8 @@ const GOOGLE_API = 'https://www.googleapis.com';
 const MOBILE = '__MOBILE__'; // 휴대폰 화면 (server/mobile.html.txt)
 const ICON = '__ICON__'; // 홈 화면 아이콘 (icons/128.png)
 const NAVER_API = 'https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc';
+const NAVER_FIND = 'https://maps.apigw.ntruss.com/map-geocode/v2/geocode';
+const NAVER_PIC = 'https://maps.apigw.ntruss.com/map-static/v2/raster';
 const PUSH_HOST = '/^https:\/\/([\w-]+\.)*(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)\/[!-~]{1,900}$/D';
 const HOUR = 3600000;
 const GUARD = "<?php http_response_code(404); exit; ?>\n";
@@ -74,7 +77,7 @@ JS;
     header('Referrer-Policy: strict-origin-when-cross-origin'); // 지도 회사는 등록한 도메인인지 확인한다
     $head = '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><style>html,body{margin:0;height:100%;font:16px/1.5 "Malgun Gothic",sans-serif}#box{height:100%}#say{padding:16px;margin:0}</style>';
     if ($k === 'addr') {
-        header("Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' https://*.kakaocdn.net https://*.daumcdn.net; style-src 'unsafe-inline'; img-src https://*.daumcdn.net https://*.kakaocdn.net; frame-src *.kakao.com *.daum.net; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *");
+        header("Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' https://*.kakaocdn.net https://*.daumcdn.net; style-src 'unsafe-inline'; img-src https://*.daumcdn.net https://*.kakaocdn.net; frame-src *.kakao.com *.daum.net; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors * chrome-extension:");
         echo $head . '<title>소재지 검색</title><div id="box"><p id="say">주소 검색을 여는 중입니다.</p></div><script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script><script>'
             . 'if(window.daum&&daum.Postcode){document.getElementById("say").remove();new daum.Postcode({width:"100%",height:"100%",oncomplete:function(d){parent.postMessage({seven:"addr",jibun:d.jibunAddress||d.autoJibunAddress||"",road:d.roadAddress||d.autoRoadAddress||"",name:d.buildingName||""},"*")}}).embed(document.getElementById("box"))}else document.getElementById("say").textContent="주소 검색을 열지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요."</script></html>';
         exit;
@@ -332,6 +335,159 @@ function photo_wipe(string $oid): void
     foreach (glob(photo_path($oid, '*')) ?: [] as $f) @unlink($f);
 }
 
+// 직원 폴더에 파일 하나를 올린다. [응답 코드, 본문]
+function drive_send(string $oid, array $k, string $code, string $name, string $mime, string $bytes): array
+{
+    $c = 0;
+    $b = '';
+    for ($i = 0; $i < 2; $i++) {
+        $cut = 'file' . bin2hex(random_bytes(12));
+        $body = "--$cut\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" . json_encode(['name' => $name, 'parents' => [drive_sub($oid, $k, $code, $i > 0)]], JSON_UNESCAPED_UNICODE) . "\r\n--$cut\r\nContent-Type: $mime\r\n\r\n" . $bytes . "\r\n--$cut--";
+        [$c, $b] = google('POST', GOOGLE_API . '/upload/drive/v3/files?uploadType=multipart&fields=id', ['Authorization: Bearer ' . $k[0], "Content-Type: multipart/related; boundary=$cut"], $body);
+        if ($c !== 404) break; // 직원 폴더를 지웠으면 다시 만들어 한 번 더 보낸다
+    }
+    return [$c, $b];
+}
+
+// ---------- 직원 서약서 ----------
+/* 문구는 서버가 정하고, 서명할 때의 문구를 서명과 함께 암호화해 남긴다 (office-pledge-업소-문서번호.php).
+   업소 파일의 pledges에는 목록만 둔다: { 문서번호: { c 직원 코드, n 이름, s 그 직원을 등록한 때, k 종류, t 서명한 때, d 드라이브 파일, dk 드라이브 연결 } }
+   위약금은 위임·위촉으로 일하는 사람에게만 적는다. 근로자와 위약금을 미리 정하는 계약은 근로기준법 제20조가 막는다 */
+const PLEDGES = ['info' => '개인정보 외부유출 금지 서약서', 'prog' => '프로그램 사용 및 외부유출 금지 서약서'];
+function pledge_text(string $kind, string $job): array
+{
+    $fine = $job === 'free'
+        ? ['제5조 (위약금)', '1. 서약자가 이 서약을 어기면 위약금 3,000,000원(삼백만 원)을 사무소에 지급합니다.', '2. 이 조항은 서약자가 근로자가 아니라 위임이나 위촉 계약으로 일하는 경우에만 적용합니다.']
+        : ['제5조 (손해배상)', '1. 서약자가 이 서약을 어겨 사무소에 손해가 생기면, 사무소는 실제로 생긴 손해의 배상을 법에 따라 청구할 수 있습니다.', '2. 근로기준법 제20조에 따라 위약금이나 손해배상액은 미리 정하지 않습니다.'];
+    $end = ['제6조 (서약서의 보관)', '1. 이 서약서에는 이름, 직원 코드, 서명, 서명한 시각을 적으며, 서약을 확인하는 데에만 씁니다.', '2. 서약서는 사무소가 쓰는 관리자 서버와 관리자의 구글 드라이브에 보관하고, 관리자와 서약자 본인이 언제든지 볼 수 있습니다. 일을 그만둔 뒤에는 관리자가 지울 때까지 보관합니다.'];
+    if ($kind === 'info') return array_merge(['서약자는 사무소에서 일하면서 알게 된 개인정보를 보호하기 위해 아래 내용을 지키기로 서약합니다.',
+        '제1조 (지켜야 할 개인정보)', '1. 의뢰인과 고객, 계약 당사자와 대리인의 이름, 전화번호, 생년월일, 주소, 계좌번호, 신분증과 서명', '2. 상담 내용, 통화 기록, 계약 금액과 특약, 물건의 동과 호수, 출입 방법처럼 특정한 사람을 알아볼 수 있는 정보',
+        '제2조 (하지 않을 일)', '1. 개인정보를 중개업무가 아닌 목적으로 보거나 쓰지 않습니다.', '2. 개인정보를 사무소 밖의 사람에게 말, 사진, 화면 갈무리, 파일, 메신저, 이메일, 출력물 등 어떤 방법으로도 넘기지 않습니다.', '3. 개인정보를 개인 휴대폰, 개인 이메일, 개인 저장 공간에 따로 모아 두지 않습니다.',
+        '제3조 (사고가 났을 때)', '1. 개인정보가 새어 나갔거나 휴대폰이나 자료를 잃어버린 것을 알면 바로 관리자에게 알립니다.', '2. 법령에 따라 제공해야 하는 경우에는 먼저 관리자에게 알립니다.',
+        '제4조 (일을 그만둘 때)', '1. 가지고 있는 개인정보와 출력물을 모두 돌려주거나 지웁니다.', '2. 이 서약은 일을 그만둔 뒤에도 지킵니다.'], $fine, $end);
+    return array_merge(['서약자는 사무소가 제공하는 세븐매물관리프로그램(PC 프로그램과 휴대폰 화면)을 쓰면서 아래 내용을 지키기로 서약합니다.',
+        '제1조 (사용하는 기능)', '1. 물건관리: 물건 등록과 수정, 사진, 네이버 매물 순위체크, 지도, 매물 보고서', '2. 고객관리와 통화관리: 고객 정보, 상담 내용, 통화 기록', '3. 계약관리: 계약서, 확인·설명서, 영수증, 위임장, 동의서', '4. 업무관리: 할 일, 근태, 현장 사진, 계약매출, 엑셀 저장',
+        '제2조 (사용 방법)', '1. 직원 코드와 비밀번호는 본인만 쓰고, 다른 사람에게 알려 주거나 빌려주지 않습니다.', '2. 프로그램은 사무소의 업무에만 쓰고, 관리자가 허락한 범위에서만 엑셀로 저장하거나 출력합니다.', '3. 근태와 업무 기록은 사실대로 적습니다.', '4. 휴대폰을 잃어버리거나 다른 사람이 접속한 것 같으면 바로 관리자에게 알립니다.',
+        '제3조 (외부유출 금지)', '1. 프로그램에 있는 물건, 고객, 계약, 매출 자료를 사무소의 허락 없이 밖으로 내보내거나 다른 업소를 위해 쓰지 않습니다.', '2. 프로그램의 화면, 기능과 사용 방법, 양식, 연결 코드와 접속 주소를 밖에 알리거나 복제, 배포, 판매하지 않습니다.', '3. 손님에게 보내는 매물 보고서, 사진, 계약 서류처럼 중개업무에 필요한 자료는 그 업무의 범위에서만 보냅니다.',
+        '제4조 (일을 그만둘 때)', '1. 프로그램 사용을 끝내고, 내려받은 파일과 출력물을 모두 돌려주거나 지웁니다.', '2. 이 서약은 일을 그만둔 뒤에도 지킵니다.'], $fine, $end);
+}
+// 이 직원이 아직 서명하지 않은 서류
+function pledge_need(array $store, string $code): array
+{
+    $p = $store['staff'][$code] ?? null;
+    if (!$p || empty($store['consent']['ok'])) return [];
+    $done = array_column(array_filter($store['pledges'] ?? [], fn($x) => $x['c'] === $code && $x['s'] === ($p['at'] ?? 0)), 'k');
+    return array_values(array_diff($p['docs'] ?? [], $done));
+}
+function pledge_path(string $oid, string $id): string
+{
+    return path('pledge', "$oid-$id");
+}
+function pledge_read(string $oid, string $id): array
+{
+    $f = pledge_path($oid, $id);
+    return preg_match('/^[a-f0-9]{32}$/D', $id) && is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];
+}
+function pledge_wipe(string $oid): void
+{
+    foreach (glob(pledge_path($oid, '*')) ?: [] as $f) @unlink($f);
+}
+// 그림 몇 장을 A4 PDF 하나로 묶는다
+function pledge_pdf(array $jpgs): string
+{
+    $o = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => ''];
+    $kids = [];
+    foreach ($jpgs as $j) {
+        [$w, $h] = getimagesizefromstring($j);
+        $n = count($o) + 1;
+        $kids[] = "$n 0 R";
+        $draw = 'q 595.28 0 0 841.89 0 0 cm /I Do Q';
+        $o[$n] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /I ' . ($n + 2) . ' 0 R >> >> /Contents ' . ($n + 1) . ' 0 R >>';
+        $o[$n + 1] = '<< /Length ' . strlen($draw) . " >>\nstream\n$draw\nendstream";
+        $o[$n + 2] = "<< /Type /XObject /Subtype /Image /Width $w /Height $h /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($j) . " >>\nstream\n$j\nendstream";
+    }
+    $o[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($kids) . ' >>';
+    $s = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+    $at = [];
+    foreach ($o as $n => $x) { $at[] = sprintf("%010d 00000 n \n", strlen($s)); $s .= "$n 0 obj\n$x\nendobj\n"; }
+    return $s . 'xref' . "\n0 " . (count($o) + 1) . "\n0000000000 65535 f \n" . implode('', $at) . 'trailer << /Size ' . (count($o) + 1) . ' /Root 1 0 R >>' . "\nstartxref\n" . strlen($s) . "\n%%EOF\n";
+}
+// 드라이브의 직원 폴더에 PDF로 올리고 목록에 적는다
+function pledge_file(string $oid, array $p): array
+{
+    $k = drive_token($oid);
+    if (is_string($k)) return ['error' => $k];
+    [$c, $b] = drive_send($oid, $k, $p['code'], $p['name'], 'application/pdf', pledge_pdf($p['pages']));
+    $id = json_decode($b, true)['id'] ?? '';
+    if ($c !== 200 || !is_string($id) || $id === '') return ['error' => strpos($b, 'storageQuotaExceeded') !== false ? '관리자 구글 드라이브의 용량이 찼습니다' : "구글 드라이브에 저장하지 못했습니다 ($c). 관리자가 직원관리를 열면 다시 보냅니다"];
+    edit_file(path('data', $oid), function (array &$d) use ($p, $id, $k): void { if (isset($d['pledges'][$p['id']])) { $d['pledges'][$p['id']]['d'] = $id; $d['pledges'][$p['id']]['dk'] = $k[2]; } });
+    return ['ok' => true];
+}
+function pledge(array &$store, array $req, int $now, string $oid, string $a, string $code, bool $admin, bool $phone, bool $step, callable $log): array
+{
+    $bad = fn(string $e): array => ['error' => $e];
+    $store['pledges'] = $store['pledges'] ?? [];
+    $on = $store['drive']['on'] ?? '';
+    $row = fn(string $i, array $x): array => ['id' => $i, 'code' => $x['c'], 'name' => $x['n'], 'kind' => $x['k'], 'title' => PLEDGES[$x['k']], 'at' => $x['t'], 'drive' => $on !== '' && $x['dk'] === $on, 'gone' => !isset($store['staff'][$x['c']]) || ($store['staff'][$x['c']]['at'] ?? 0) !== $x['s']];
+    $live = fn(array $x): bool => !$row('', $x)['gone'];
+    $shop = $store['shop'] ?? [];
+    $fresh = function (string $kind) use ($store, $code, $shop): array {
+        $p = $store['staff'][$code];
+        $d = ['kind' => $kind, 'title' => PLEDGES[$kind], 'lines' => pledge_text($kind, $p['job'] ?? 'work'), 'shop' => $shop['name'] ?? '', 'owner' => $shop['owner'] ?? '', 'name' => $p['name'], 'code' => $code];
+        return $d + ['v' => substr(hash('sha256', (string) json_encode($d)), 0, 16)];
+    };
+    if ($a === 'pledge') {
+        $l = [];
+        foreach (array_reverse($store['pledges'], true) as $i => $x) if ($admin || ($x['c'] === $code && $live($x))) $l[] = $row((string) $i, $x);
+        return ['ok' => true, 'need' => array_map($fresh, pledge_need($store, $code)), 'done' => $l];
+    }
+    if ($a === 'pledgeSign') {
+        $kind = str($req, 'kind');
+        if (!$phone) return $bad('서명은 휴대폰에서 해 주세요');
+        if (!in_array($kind, pledge_need($store, $code), true)) return $bad('이미 서명했거나 서명할 서류가 아닙니다');
+        $d = $fresh($kind);
+        if (!hash_equals($d['v'], str($req, 'v'))) return ['error' => '서류 내용이 바뀌었습니다. 다시 읽고 서명해 주세요', 'again' => true];
+        $sig = (string) base64_decode(str($req, 'sig'), true);
+        if (empty($req['agree'])) return $bad('내용에 동의해야 서명할 수 있습니다');
+        if (strncmp($sig, "\xFF\xD8\xFF", 3) || strlen($sig) > 120000 || !@getimagesizefromstring($sig)) return $bad('서명을 읽지 못했습니다. 다시 서명해 주세요');
+        $i = bin2hex(random_bytes(16));
+        write_file(pledge_path($oid, $i), secret_seal($d + ['at' => $now, 'sig' => base64_encode($sig)]));
+        $store['pledges'][$i] = ['c' => $code, 'n' => $d['name'], 's' => $store['staff'][$code]['at'] ?? 0, 'k' => $kind, 't' => $now, 'd' => '', 'dk' => ''];
+        $log($code, $d['title'] . '에 서명했습니다');
+        return ['ok' => true, 'id' => $i, 'left' => count(pledge_need($store, $code))];
+    }
+    $i = str($req, 'id');
+    $x = $store['pledges'][$i] ?? null;
+    if (!$x || (!$admin && ($x['c'] !== $code || !$live($x)))) return $bad('서류를 찾지 못했습니다');
+    if ($a === 'pledgeGet') {
+        $d = pledge_read($oid, $i);
+        return $d ? ['ok' => true, 'doc' => ['id' => $i, 'sig' => 'data:image/jpeg;base64,' . $d['sig']] + $d] : $bad('서류를 열 수 없습니다');
+    }
+    if ($a === 'pledgeFile') {
+        if ($on === '') return $bad('관리자가 구글 드라이브를 연결하지 않았습니다');
+        if ($x['dk'] === $on) return ['ok' => true];
+        $l = [];
+        foreach (array_slice(is_array($req['pages'] ?? null) ? $req['pages'] : [], 0, 5) as $q) {
+            $q = is_string($q) ? (string) base64_decode($q, true) : '';
+            $z = @getimagesizefromstring($q);
+            if (!$z || $z[2] !== IMAGETYPE_JPEG || ($z['channels'] ?? 3) !== 3 || strlen($q) > 2500000) return $bad('서류 그림을 읽지 못했습니다');
+            $l[] = $q;
+        }
+        if (!$l) return $bad('서류 그림이 없습니다');
+        return ['pledgeFile' => ['id' => $i, 'code' => $x['c'], 'pages' => $l, 'name' => PLEDGES[$x['k']] . ' ' . preg_replace('/[\\\\\/:*?"<>|\x00-\x1f]+/u', ' ', $x['n']) . ' ' . gmdate('Y-m-d', intdiv($x['t'], 1000) + 32400) . '.pdf']];
+    }
+    if ($a === 'pledgeDel') { // 그만둔 직원의 서류만 지울 수 있다
+        if (!$admin) return $bad('관리자만 할 수 있습니다');
+        if (!$step) return ['error' => '관리자 비밀번호를 다시 확인해 주세요', 'step' => true];
+        if ($live($x)) return $bad('일하고 있는 직원의 서약서는 지울 수 없습니다');
+        @unlink(pledge_path($oid, $i));
+        unset($store['pledges'][$i]);
+        $log('관리자', "{$x['n']} 직원의 " . PLEDGES[$x['k']] . '를 지웠습니다');
+        return ['ok' => true];
+    }
+    return $bad('알 수 없는 요청');
+}
+
 // 로그인과 권한은 handle이 확인했다. 구글에 다녀오는 동안 업소 파일을 잠그지 않는다.
 // 근태 사진은 드라이브에 못 올려도 작은 사진을 서버에 남겨 출퇴근을 막지 않는다
 function photo_put(string $oid, array $p): array
@@ -344,12 +500,7 @@ function photo_put(string $oid, array $p): array
     $error = is_string($k) ? $k : '';
     if ($error === '' && $was && ($was['k'] ?? '') === $k[2]) return ['ok' => true];
     if ($error === '') {
-        for ($i = 0; $i < 2; $i++) {
-            $cut = 'photo' . bin2hex(random_bytes(12));
-            $body = "--$cut\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" . json_encode(['name' => $p['name'], 'parents' => [drive_sub($oid, $k, $p['code'], $i > 0)]], JSON_UNESCAPED_UNICODE) . "\r\n--$cut\r\nContent-Type: image/jpeg\r\n\r\n" . $p['f'] . "\r\n--$cut--";
-            [$c, $b] = google('POST', GOOGLE_API . '/upload/drive/v3/files?uploadType=multipart&fields=id', ['Authorization: Bearer ' . $k[0], "Content-Type: multipart/related; boundary=$cut"], $body);
-            if ($c !== 404) break; // 직원 폴더를 지웠으면 다시 만들어 한 번 더 보낸다
-        }
+        [$c, $b] = drive_send($oid, $k, $p['code'], $p['name'], 'image/jpeg', $p['f']);
         $id = json_decode($b, true)['id'] ?? '';
         if ($c === 200 && is_string($id) && $id !== '') { $row['d'] = $id; $row['k'] = $k[2]; }
         else $error = strpos($b, 'storageQuotaExceeded') !== false ? '관리자 구글 드라이브의 용량이 찼습니다' : ($c === 404 ? '드라이브의 ‘세븐매물사진’ 폴더를 찾지 못했습니다. 관리자가 설정에서 다시 연결해 주세요' : "구글 드라이브에 저장하지 못했습니다 ($c). 잠시 뒤 다시 보냅니다");
@@ -482,6 +633,27 @@ function naver_geo(array $q): array
     return $c === 200 && is_array($d) ? ['ok' => true, 'results' => is_array($d['results'] ?? null) ? $d['results'] : []] : ['error' => "네이버 지도 키 오류 $c"];
 }
 
+// 매물 보고서에 넣을 지도 그림. 좌표가 없으면 주소로 먼저 찾는다
+function naver_pic(array $q): array
+{
+    $k = secret_open(read_file(path('list', office_id(TOKEN)))['keys'] ?? '');
+    if (empty($k['nid']) || empty($k['nsecret'])) return ['error' => '프로그램 관리자가 네이버 지도 키를 넣으면 지도가 들어갑니다'];
+    $h = ['x-ncp-apigw-api-key-id: ' . $k['nid'], 'x-ncp-apigw-api-key: ' . $k['nsecret'], 'Accept: application/json'];
+    $why = fn(int $c, string $n): array => ['error' => $c === 401 || $c === 403 ? "네이버 클라우드의 Application에서 $n 사용에 표시해야 합니다" : "네이버 지도가 답하지 않습니다 ($c)"];
+    if (!isset($q['x'])) {
+        [$c, $b] = google('GET', NAVER_FIND . '?' . http_build_query(['query' => $q['addr']]), $h);
+        if ($c !== 200) return $why($c, 'Geocoding');
+        $a = json_decode($b, true)['addresses'][0] ?? [];
+        if (!is_numeric($a['x'] ?? null) || !is_numeric($a['y'] ?? null)) return ['error' => '이 주소를 지도에서 찾지 못했습니다'];
+        $q = ['x' => (float) $a['x'], 'y' => (float) $a['y']];
+    }
+    [$c, $b] = google('GET', NAVER_PIC . '?' . http_build_query(['w' => 640, 'h' => 480, 'center' => $q['x'] . ',' . $q['y'], 'level' => 16, 'scale' => 2, 'markers' => 'type:d|size:mid|color:red|pos:' . $q['x'] . ' ' . $q['y']]), array_slice($h, 0, 2));
+    if ($c !== 200) return $why($c, 'Static Map');
+    $png = str_starts_with($b, "\x89PNG");
+    if ((!$png && !str_starts_with($b, "\xFF\xD8")) || strlen($b) > 4000000) return ['error' => '네이버 지도 그림을 읽지 못했습니다'];
+    return ['ok' => true, 'type' => $png ? 'image/png' : 'image/jpeg', 'pic' => base64_encode($b)];
+}
+
 // ---------- 공적장부 ----------
 // 여러 곳에 한꺼번에 묻는다
 function fetch_all(array $urls): array
@@ -605,6 +777,7 @@ $r = edit_file(path('data', $oid), function (array &$store) use ($req, $now, $de
 });
 
 if (isset($r['photoPut'])) out(photo_put($oid, $r['photoPut']));
+if (isset($r['pledgeFile'])) out(pledge_file($oid, $r['pledgeFile']));
 if (isset($r['photoBig'])) out(photo_big($oid, $r['photoBig']));
 if (isset($r['revoke'])) { google('POST', GOOGLE_TOKEN . '/revoke', ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['token' => $r['revoke']])); unset($r['revoke']); }
 if (isset($r['photoDrop'])) {
@@ -618,6 +791,7 @@ if (isset($r['workDrop'])) {
     if ($gone) photo_drop($oid, $gone, true);
 }
 if (isset($r['geoAsk'])) out(naver_geo($r['geoAsk']));
+if (isset($r['picAsk'])) out(naver_pic($r['picAsk']));
 if (isset($r['pushTest'])) out(push_send($oid, '세븐매물관리', '알림이 잘 됩니다. 직원이 근태를 누르면 이렇게 알려 드립니다.', $r['pushTest']) ? ['ok' => true] : ['error' => '알림을 보내지 못했습니다. 알림을 껐다가 다시 켜 주세요']);
 if (isset($r['notify'])) { // 직원에게 먼저 답하고 알림을 보낸다
     $n = $r['notify'];
@@ -719,8 +893,14 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'me' && $phone) $store['sessions'][$tok]['exp'] = $now + 30 * 24 * HOUR; // 쓰는 동안은 다시 묻지 않는다
     if ($a === 'me') $keys = secret_open(read_file($list)['keys'] ?? '');
     if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
+        'hosted' => true, 'work' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => $store['shop'] ?? null, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
+    if ($a === 'shopSave') { // 휴대폰의 보고서와 서약서에 넣을 사무소 정보
+        if (!$admin || empty($store['consent']['ok'])) return $bad('관리자만 할 수 있습니다');
+        $store['shop'] = ['name' => cut(str($req, 'name'), 60), 'owner' => cut(str($req, 'owner'), 30), 'reg' => cut(str($req, 'reg'), 40), 'tel' => cut(str($req, 'tel'), 40)];
+        return ['ok' => true];
+    }
+    if (strncmp($a, 'pledge', 6) === 0) return pledge($store, $req, $now, $oid, $a, $code, $admin, $phone, $admin && !empty($ses['step']), $log);
     if ($a === 'logout') { unset($store['sessions'][$tok]); return ['ok' => true]; }
     if ($a === 'copy') { // 이 PC의 물건, 고객, 계약 사본
         if (empty($store['consent']['ok'])) return ['error' => '자료 보관에 동의하지 않은 업소입니다', 'consent' => false];
@@ -745,14 +925,16 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $store['ledgers'] = ['day' => $day, 'n' => $n + 1];
         return ['ok' => true, 'lookup' => ['pnu' => $pnu, 'ho' => cut(preg_replace('/[^0-9A-Za-z가-힣-]|호$/u', '', str($req, 'ho')) ?? '', 20)]];
     }
-    if ($a === 'geo') {
+    if ($a === 'geo' || $a === 'mapPic') {
         $x = str($req, 'x');
         $y = str($req, 'y');
-        if (!is_numeric($x) || !is_numeric($y) || $x < 124 || $x > 132 || $y < 33 || $y > 39) return $bad('좌표를 확인해 주세요');
+        $addr = $a === 'mapPic' && $x === '' ? mb_substr(trim(str($req, 'addr')), 0, 120) : '';
+        if ($addr === '' && (!is_numeric($x) || !is_numeric($y) || $x < 124 || $x > 132 || $y < 33 || $y > 39)) return $bad('좌표를 확인해 주세요');
         $day = date('Y-m-d');
         $n = ($store['geos']['day'] ?? '') === $day ? $store['geos']['n'] : 0;
         if ($n >= 3000) return $bad('네이버 지도 키로 하루에 확인할 수 있는 3,000곳을 모두 썼습니다');
         $store['geos'] = ['day' => $day, 'n' => $n + 1];
+        if ($a === 'mapPic') return ['ok' => true, 'picAsk' => $addr !== '' ? ['addr' => $addr] : ['x' => (float) $x, 'y' => (float) $y]];
         return ['ok' => true, 'geoAsk' => [(float) $x, (float) $y]];
     }
     if (strncmp($a, 'push', 4) === 0) { // 직원 근태 알림을 받을 관리자 휴대폰
@@ -775,7 +957,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if (!$admin) return $bad('관리자만 할 수 있습니다');
         $ok = !empty($req['ok']);
         $store['consent'] = ['ok' => $ok, 'at' => $now];
-        if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); photo_wipe($oid); unset($store['drive']); }
+        if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); photo_wipe($oid); pledge_wipe($oid); unset($store['drive'], $store['pledges'], $store['shop']); }
         $log($code, $ok ? '자료 보관에 동의했습니다' : '자료 보관 동의를 거두고 서버 사본을 모두 지웠습니다');
         return ['ok' => true];
     }
@@ -844,6 +1026,13 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         return share($store, $req, $now, $oid, $code, $admin, !empty($me['noDel']));
     }
 
+    if ($a === 'propMap') { // 휴대폰 보고서에 넣을 설명과 시설. 지도 원본에서 필요한 칸만 준다
+        $f = path('share', $oid);
+        $d = !empty($store['share']['on']) && is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];
+        $m = json_decode($d['rows'][str($req, 'id')]['v']['map'] ?? '[]', true);
+        return ['ok' => true, 'map' => (object) array_intersect_key(is_array($m) ? $m : [], array_flip(['options', 'desc', 'direction', 'rooms', 'toilets', 'parking_count', 'move_in_date', 'completion_date', 'built_date']))];
+    }
+
     if (strncmp($a, 'work', 4) === 0) {
         $staff = $store['staff'];
         return edit_file(path('work', $oid), function (array &$w) use ($req, $now, $a, $code, $admin, $ses, $staff, $log, $phone, $oid): array {
@@ -857,7 +1046,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'staff') {
         $codes = array_map('strval', array_keys($store['staff']));
         sort($codes, SORT_STRING);
-        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel'])], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
     }
     if ($a === 'driveLink') {
         $k = google_keys();
@@ -894,7 +1083,14 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $use = !empty($req['use']);
         $excel = !empty($req['excel']);
         $noDel = isset($req['noDel']) ? !empty($req['noDel']) : !empty($old['noDel']); // 예전 프로그램은 이 칸을 보내지 않는다
-        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel];
+        $docs = $old['docs'] ?? [];
+        $job = $old['job'] ?? '';
+        if (is_array($req['docs'] ?? null)) { // 휴대폰에서 받을 서약서와 계약 형태
+            $docs = array_values(array_intersect(array_keys(PLEDGES), $req['docs']));
+            $job = in_array(str($req, 'job'), ['free', 'work'], true) ? str($req, 'job') : '';
+            if ($docs && $job === '') return $bad('서약서를 받으려면 계약 형태를 골라 주세요');
+        }
+        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'docs' => $docs, 'job' => $job];
         if ($pw !== '' || !$use) $kick($c);
         if ($pw !== '') unset($store['fails'][$c]);
         $log('관리자', "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ')');
@@ -1282,6 +1478,7 @@ function developer(array &$own, array $req, string $oid, string $list, callable 
         @unlink(path('work', $id));
         @unlink(path('share', $id));
         photo_wipe($id);
+        pledge_wipe($id);
         @unlink(path('work', $id) . '.lock');
         $log('개발자', $all[$id]['email'] . ' 업소의 서버 자료 삭제');
         return ['ok' => true];

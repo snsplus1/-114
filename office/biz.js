@@ -73,10 +73,32 @@ ${grid(['달', '>거래', ...B.CATS.map(k => '>' + k), '>매출', '>비용', '>�
   }
 
   // ---------- 입력 ----------
+  const RATES = ['100', '95', '90', '85', '80', '75', '70', '65', '60', '55', '50', '45', '40', '35', '30', '25', '20', '15', '10', '5', '0'], rates = (v, first) => { const s = String(v ?? ''); return [...first, ...(s && !RATES.includes(s) ? [[s, `${s}%`]] : []), ...RATES.map(x => [x, `직원 ${x}% / 회사 ${100 - x}%`])]; };
   const FIELDS = d => [['거래', [['date', '계약일', 'must date1'], ['staff', '담당자', [['', '관리자 (전부 회사 몫)'], ...[...new Set([...people.map(p => p.name), d.staff].filter(Boolean))].map(x => [x, x])]], ['cat', '구분', B.CATS], ['trade', '거래', ['매매', '전세', '월세', '기타']], ['side', '중개', ['', '양타', '단타', '공동중개'].map(x => [x, x || '적지 않음'])], ['addr', '주소', 'wide'], ['a', '매도인·임대인'], ['b', '매수인·임차인'], ['rest', '잔금일', 'date'], ['term', '계약기간(개월)', 'num'], ['end', '만기일 (비우면 기간으로 계산)', 'date'], ['amount', '거래금액·보증금(원)', 'won'], ['rent', '월세(원)', 'won'], ['report', '거래신고일', 'date']]],
-    ['매출과 나누기', [['sales', '매출, 입금액(원, 부가세 포함)', 'won'], ['cost', '이 거래에 든 비용(원)', 'won'], ['rate', `직원 몫(%, 비우면 ${bk().rate}%)`, 'num'], ['pay', '직원 몫을 금액으로 정할 때(원)', 'won'], ['paid', '입금 확인', [['', '아직'], ['확인', '확인']]], ['bill', '영수처리', [['', '적지 않음'], '현금영수증', '세금계산서', '카드', '간이영수증']], ['memo', '비고', 'area']]]];
+    ['매출과 나누기', [['sales', '매출, 입금액(원, 부가세 포함)', 'won'], ['cost', '이 거래에 든 비용(원)', 'won'], ['rate', '직원 몫 비율', rates(d.rate, [['', `기본 (직원 ${bk().rate}% / 회사 ${100 - bk().rate}%)`]])], ['pay', '직원 몫을 금액으로 정할 때(원)', 'won'], ['paid', '입금 확인', [['', '아직'], ['확인', '확인']]], ['bill', '영수처리', [['', '적지 않음'], '현금영수증', '세금계산서', '카드', '간이영수증']], ['memo', '비고', 'area']]]];
+  // 계약관리의 계약 하나를 거래 한 건으로. 직원 PC의 계약은 날짜, 담당, 매출만 안다
+  const fromPaper = c => ({ src: c.id, date: c.date, staff: nameOf(outside.find(x => x.id === c.id)?.c || c.staff || ''), cat: B.catOf(c.prop?.type), trade: c.trade, side: c.agents?.length ? '공동중개' : '양타', addr: F.full(c.prop || {}), a: F.names(c, 0), b: F.names(c, 1), rest: c.restDate || '', end: c.trade === '매매' ? '' : c.end || '', amount: c.price || '', rent: c.rent || '', sales: Work.income(c) || '' });
+  const fromStaff = x => ({ src: x.id, date: x.d, staff: nameOf(x.c), cat: B.CATS[1], trade: '기타', sales: x.s || '', memo: '직원 PC의 계약' });
+  const others = () => { const ids = new Set(DB.contracts.map(c => c.id)); return outside.filter(x => !ids.has(x.id)); };
+  function papers(d) {
+    const used = new Set(bk().deals.filter(x => x.id !== d.id).map(x => x.src).filter(Boolean)), opt = (id, t) => `<option value="${esc(id)}"${id === d.src ? ' selected' : ''}${used.has(id) ? ' disabled' : ''}>${esc(t)}${used.has(id) ? ' (이미 적은 계약)' : ''}</option>`, day = (a, b) => String(b.date || b.d || '').localeCompare(String(a.date || a.d || ''));
+    const mine = [...DB.contracts].sort(day), rest = others().sort(day);
+    return `<label class="wide">계약서에서 불러오기<select id="bzPaper"${mine.length + rest.length ? '' : ' disabled'}><option value="">${mine.length + rest.length ? '계약서를 고르면 아래 칸이 채워집니다' : '계약관리에 작성한 계약서가 없습니다'}</option>${mine.length ? `<optgroup label="이 PC의 계약서">${mine.map(c => opt(c.id, [c.date, F.full(c.prop || {}), c.trade, [F.names(c, 0), F.names(c, 1)].filter(Boolean).join(' / '), c.state].filter(Boolean).join(' · '))).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="직원 PC의 계약 (날짜, 담당, 매출만)">${rest.map(x => opt(x.id, `${x.d} · ${nameOf(x.c) || '관리자'} · ${won(x.s || 0)}원`)).join('')}</optgroup>` : ''}</select></label><input type="hidden" name="src" value="${esc(d.src || '')}">`;
+  }
+  function link() {
+    const box = $('#edit'), s = box.querySelector('#bzPaper');
+    s.onchange = () => {
+      const src = box.querySelector('[name=src]'); if (!s.value) { src.value = ''; return; }
+      const c = DB.contracts.find(x => x.id === s.value), v = c ? fromPaper(c) : fromStaff(others().find(x => x.id === s.value));
+      for (const [k, x] of Object.entries(v)) {
+        const i = box.querySelector(`[name="${k}"]`); if (!i || (k === 'memo' && i.value)) continue;
+        if (i.tagName === 'SELECT' && x && ![...i.options].some(o => o.value === x)) i.add(new Option(x, x)); i.value = 'won' in i.dataset ? comma(x) : x ?? ''; if ('won' in i.dataset) i.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      say(c ? '계약서 내용을 채웠습니다. 비용과 직원 몫을 확인하고 저장하세요.' : '날짜, 담당자, 매출을 채웠습니다. 주소와 이름은 직접 적어 주세요.');
+    };
+  }
   async function one(d) {
-    const x = await edit(d.id ? '거래 수정' : '거래 적기', FIELDS(d).map(([h, f]) => [h, f.map(q => (q[2] === 'must date1' ? [q[0], q[1], 'date'] : q))]), d); if (!x) return;
+    const wait = edit(d.id ? '거래 수정' : '거래 적기', FIELDS(d).map(([h, f]) => [h, f.map(q => (q[2] === 'must date1' ? [q[0], q[1], 'date'] : q))]), { ...d, rate: String(d.rate ?? '') }, papers(d)), x = (link(), await wait); if (!x) return;
     if (!/^\d{4}-\d\d-\d\d$/.test(x.date || '')) return say('계약일을 넣어 주세요. 저장하지 않았습니다.');
     const l = bk().deals, i = l.findIndex(q => q.id === x.id); x.id ||= Gate.id(); if (i < 0) l.push(x); else l[i] = x;
     ym = B.monthOf(x, bk().by) || ym; year = ym.slice(0, 4); await save(); paint(); say('저장했습니다.');
@@ -89,12 +111,11 @@ ${grid(['달', '>거래', ...B.CATS.map(k => '>' + k), '>매출', '>비용', '>�
   async function pull() {
     const f = fresh(), l = bk().deals;
     if (!await Gate.form(`<h2>계약관리에서 가져오기</h2><p>이 PC의 계약 ${f.mine.length}건과 직원 PC의 계약 ${f.other.length}건을 거래내역에 넣습니다.</p><p class="help">직원 PC의 계약은 날짜, 담당자, 매출만 옵니다. 주소와 이름은 직접 적어 주세요. 가져온 뒤에 계약을 고쳐도 여기는 바뀌지 않습니다.</p>`, async () => ({ ok: true }), true)) return;
-    for (const c of f.mine) l.push({ id: Gate.id(), src: c.id, date: c.date, staff: nameOf(outside.find(x => x.id === c.id)?.c || c.staff || ''), cat: B.catOf(c.prop?.type), trade: c.trade, side: c.agents?.length ? '공동중개' : '양타', addr: F.full(c.prop || {}), a: F.names(c, 0), b: F.names(c, 1), rest: c.restDate || '', end: c.trade === '매매' ? '' : c.end || '', amount: c.price || '', rent: c.rent || '', sales: Work.income(c) || '' });
-    for (const x of f.other) l.push({ id: Gate.id(), src: x.id, date: x.d, staff: nameOf(x.c), cat: B.CATS[1], trade: '기타', sales: x.s || '', memo: '직원 PC의 계약' });
+    for (const v of [...f.mine.map(fromPaper), ...f.other.map(fromStaff)]) l.push({ id: Gate.id(), ...v });
     await save(); paint(); say(`${f.mine.length + f.other.length}건을 가져왔습니다. 구분과 직원 몫을 확인해 주세요.`);
   }
   async function settings() {
-    const b = bk(), x = await edit('손익 기준', [['기준', [['rate', '직원 몫 기본값(%)', 'num'], ['by', '매출을 잡는 달', [['date', '계약일이 든 달'], ['rest', '잔금일이 든 달']]]], { note: '직원 몫은 매출에서 그 거래에 든 비용을 뺀 금액의 비율입니다. 나머지가 회사 몫입니다. 비율을 바꾸면 비율을 따로 적지 않은 지난 거래도 새 비율로 계산합니다.' }]], { rate: b.rate, by: b.by });
+    const b = bk(), x = await edit('손익 기준', [['기준', [['rate', '직원 몫 기본 비율', rates(b.rate, [])], ['by', '매출을 잡는 달', [['date', '계약일이 든 달'], ['rest', '잔금일이 든 달']]]], { note: '직원 몫은 매출에서 그 거래에 든 비용을 뺀 금액의 비율입니다. 나머지가 회사 몫입니다. 비율을 바꾸면 비율을 따로 적지 않은 지난 거래도 새 비율로 계산합니다.' }]], { rate: String(b.rate), by: b.by });
     if (!x) return; b.rate = Math.max(0, Math.min(100, Number(x.rate) || 0)); b.by = x.by; await save(); paint(); say('저장했습니다.');
   }
   async function excel() {

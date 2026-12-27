@@ -1,0 +1,77 @@
+/* PC와 휴대폰이 함께 쓰는 서류 그리기. 보고서에 들어갈 값과, 보고서·서약서를 그림으로 그리는 코드.
+   서버 파일을 만들 때 휴대폰 화면에도 넣으므로 다른 파일의 것을 쓰지 않는다 */
+globalThis.Paper = (() => {
+  // 이름, 진한 색, 옅은 바탕, 테두리, 전화 색
+  const THEMES = { red: ['빨강', '#d92b2b', '#fdeeee', '#f3c4c4', '#d92b2b'], blue: ['파랑', '#2f63e6', '#eef3ff', '#c9d7fb', '#e03131'], black: ['검정', '#222222', '#f1f2f4', '#d5d7db', '#e03131'], green: ['초록', '#1f7a45', '#eaf7ef', '#bfe6cf', '#1f7a45'] };
+  const FONT = '"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif', NOTE = '※ 본 자료는 참고용이며, 계약 전 현장 및 공부(등기부·건축물대장) 확인이 필요합니다.';
+
+  // ---------- 보고서에 들어갈 값 ----------
+  const num = v => Number(String(v ?? '').replace(/,/g, '')) || 0;
+  function man(won) { const n = Math.round(num(won) / 10000), e = Math.floor(n / 10000), r = n % 10000; return n ? [e && `${e.toLocaleString('ko-KR')}억`, r && `${r.toLocaleString('ko-KR')}만`].filter(Boolean).join(' ') : ''; }
+  const price = p => (p.trade === '월세' ? `보증금 ${man(p.price) || '0'}${man(p.rent) ? ` / 월세 ${man(p.rent)}` : ''}` : man(p.price) ? `${p.trade} ${man(p.price)}` : '');
+  const area = v => (num(v) ? `${num(v)}m² (${(num(v) / 3.3058).toFixed(1)}평)` : ''), fl = f => { const s = String(f || '').trim(), b = s.match(/^(?:B|지하|-)\s*(\d+)(?:층)?$/i); return b ? `지하${b[1]}층` : s ? s.replace(/층?$/, '층') : ''; };
+  const city = a => String(a || '').replace(/^(\S+?)(특별자치시|특별자치도|특별시|광역시)(?=\s)/, '$1').replace(/^서울시(?=\s)/, '서울');
+  // 평단가: 땅이 중요한 물건은 토지 면적, 아니면 공급면적, 없으면 전용면적으로 낸다
+  function unit(p) { if (p.trade !== '매매' || !num(p.price)) return ''; const land = /빌딩|건물|토지|단독|다가구|전원|상가주택|공장|창고/.test(p.type || '') && num(p.land), [a, t] = land ? [land, '토지'] : num(p.supply) ? [num(p.supply), '공급'] : [num(p.area), '전용']; return a ? `평단가 ${man(num(p.price) / (a / 3.3058))}원 / ${t} 3.3㎡` : ''; }
+  function rows(p) {
+    const m = p.map || {}, [f, all] = String(p.floor || '').split('/'), sale = p.trade === '매매', dir = String(m.direction || '');
+    return [['전용면적', area(p.area)], ['공급면적', area(p.supply)], ...(sale || !num(p.area) ? [['토지면적', area(p.land)]] : []), ['해당층', [fl(f), fl(all) && `전체 ${fl(all)}`].filter(Boolean).join(' / ')], ['방향', dir && dir.replace(/향?$/, '향')], ['방 / 욕실', [m.rooms, m.toilets].filter(Boolean).join(' / ')], ['주차', num(m.parking_count) ? `${num(m.parking_count)}대` : ''],
+      ['관리비', num(p.fee) ? `${man(p.fee) || num(p.fee).toLocaleString('ko-KR')}원` : ''], ['입주가능일', m.move_in_date], ...(sale ? [['건물용도', p.use], ['건물구조', p.struct], ['사용승인일', m.completion_date || m.built_date]] : [])].filter(r => r[1]);
+  }
+  // 네이버 설명에서 ‘주요 매물 정보’의 목록만 남긴다. 없으면 전체를 쓴다
+  const item = l => /^\s*(✅|☑️?|✔️?|-|•|·)/.test(l) && /[:：]/.test(l), label = l => l.replace(/^\s*(✅|☑️?|✔️?|-|•|·)\s*/, '').split(/[:：]/)[0].trim();
+  function brief(text) {
+    const l = String(text || '').replace(/\r/g, '').split('\n'), s = l.findIndex(x => /주요\s*매물\s*정보/.test(x)); let a = s >= 0 ? s + 1 : l.findIndex(item); if (a < 0) return String(text || '').trim();
+    while (a < l.length && !l[a].trim()) a++; let e = a; while (e < l.length && item(l[e])) e++;
+    return e === a ? String(text || '').trim() : l.slice(s >= 0 ? s : a, e).filter(x => !item(x) || /[:：].*[가-힣A-Za-z0-9]/.test(x)).map(x => x.trim()).join('\n');
+  }
+  // 설명에서 뺀 항목을 지운 글과, 넣고 뺄 수 있는 항목 이름
+  function words(text, hide) { const l = brief(text).split('\n').filter(x => x.trim()), its = l.filter(x => /[:：]/.test(x)), shown = l.filter(x => !/[:：]/.test(x) || !hide.includes(label(x))); return { items: its.map(label), text: its.length && !shown.some(x => /[:：]/.test(x)) ? '' : shown.join('\n') }; }
+
+  // ---------- 그리기 ----------
+  const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  // 너비에 맞춰 줄을 나눈다. 띄어쓰기에서 먼저 나누고, 한 낱말이 길면 글자에서 나눈다
+  function wrap(g, text, w) {
+    const out = []; for (const para of String(text).split('\n')) { let line = ''; for (const word of para.split(/(?<= )/)) { if (g.measureText((line + word).trimEnd()).width <= w) { line += word; continue; } if (line) out.push(line.trimEnd()); line = ''; for (const ch of word) { if (line && g.measureText(line + ch).width > w) { out.push(line); line = ''; } line += ch; } } out.push(line.trimEnd()); } return out;
+  }
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.textBaseline = 'top'; return [c, g]; };
+  const box = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  function cover(g, i, x, y, w, h) { const k = Math.max(w / i.naturalWidth, h / i.naturalHeight), sw = w / k, sh = h / k; g.save(); box(g, x, y, w, h, 7); g.clip(); g.drawImage(i, (i.naturalWidth - sw) / 2, (i.naturalHeight - sh) / 2, sw, sh, x, y, w, h); g.restore(); }
+
+  /* 휴대폰의 보고서. PC의 보고서와 같은 모양이다. 아이폰은 화면을 그대로 그림으로 바꾸지 못해 하나씩 그린다.
+     o: { shop, color, title, desc, photos: [data URL], map: data URL } */
+  async function report(p, o) {
+    const [, C, tint, line, phone] = THEMES[o.color] || THEMES.blue, W = 800, L = 30, R = W - 30, name = o.shop.name || '업소명', map = o.map ? await load(o.map) : null, pics = (await Promise.all(o.photos.map(load))).filter(Boolean), tags = (p.map?.options || []).slice(0, 10).map(String), list = rows(p), day = new Date().toLocaleDateString('sv').replace(/-/g, '.');
+    const draw = (g, real) => {
+      let y = 30; const f = (s, w = 400) => { g.font = `${w} ${s}px ${FONT}`; }, put = (t, x, yy, c, a = 'left') => { g.textAlign = a; g.fillStyle = c; if (real) g.fillText(t, x, yy); }, para = (t, x, w, size, lh, c, weight) => { f(size, weight); for (const l of wrap(g, t, w)) { put(l, x, y, c); y += lh; } }, rule = (yy, c, h, x = L, x2 = R) => { g.fillStyle = c; if (real) g.fillRect(x, yy, x2 - x, h); };
+      f(11.5); const meta = `${p.naver ? `매물번호 ${p.naver} · ` : ''}${day}`, mw = g.measureText(meta).width; put(meta, R, y + 6, '#666', 'right'); f(17, 800); let head = name; while (g.measureText(head + ' 매물 보고서').width > R - L - mw - 16 && head.length > 4) head = head.slice(0, -1); put(head, L, y, C); const nw = g.measureText(head + ' ').width; f(17, 600); put('매물 보고서', L + nw, y, '#333'); y += 32; rule(y, C, 3); y += 17;
+      const badge = [p.type, p.trade].filter(Boolean).join(' · '); if (badge) { f(12, 700); const w = g.measureText(badge).width + 18; if (real) { g.fillStyle = C; box(g, L, y, w, 24, 5); g.fill(); } put(badge, L + 9, y + 6, '#fff'); y += 33; }
+      para(o.title, L, R - L, 22, 30, '#111', 800); y += 3; para(`주소: ${city(p.addr)}`, L, R - L, 13, 20, '#555'); y += 10;
+      const top = y, ix = map ? L + 415 : L, iw = R - ix; const pt = price(p), ut = unit(p); if (pt) { f(20, 800); const pl = wrap(g, pt, iw - 28), bh = 24 + pl.length * 27 + (ut ? 20 : 0); if (real) { g.fillStyle = tint; g.strokeStyle = line; box(g, ix + .5, y + .5, iw - 1, bh, 8); g.fill(); g.stroke(); } let yy = y + 14; for (const l of pl) { put(l, ix + 14, yy, C); yy += 27; } if (ut) { f(13, 600); put(ut, ix + 14, yy, '#444'); } y += bh + 8; }
+      for (const [k, v] of list) { f(13, 600); const l = wrap(g, String(v), iw * .64 - 12); l.forEach((t, i) => put(t, ix + iw * .36 + 6, y + 8 + i * 19, '#222')); f(13); put(k, ix + 6, y + 8, '#666'); y += 14 + l.length * 19; rule(y, '#e6e6e6', 1, ix); y += 1; }
+      if (map) { const h = Math.max(270, y - top); if (real) cover(g, map, L, top, 399, h); y = top + h; }
+      const n = pics.length; if (n) { y += 12; const cols = n === 1 ? 1 : n === 2 || n === 4 ? 2 : 3, w = (R - L - 7 * (cols - 1)) / cols, h = w * (n === 1 ? 7 / 16 : cols === 2 ? .625 : .65); pics.forEach((i, k) => { const x = L + (k % cols) * (w + 7), yy = y + Math.floor(k / cols) * (h + 7); if (!real) return; cover(g, i, x, yy, w, h); let s = cols === 1 ? 30 : cols === 2 ? 24 : 19; f(s, 800); while (g.measureText(name).width > w - 16 && s > 9) f(--s, 800); g.save(); g.globalAlpha = .85; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; put(name, x + w / 2, yy + h / 2 - s / 2, '#fff', 'center'); g.restore(); }); y += Math.ceil(n / cols) * (h + 7) - 7; }
+      if (tags.length) { y += 10; let x = L; f(12); for (const t of tags) { const w = g.measureText(t).width + 20; if (x + w > R) { x = L; y += 32; } if (real) { g.fillStyle = tint; box(g, x, y, w, 26, 13); g.fill(); } put(t, x + 10, y + 7, C); x += w + 6; } y += 26; }
+      if (o.desc) { y += 12; rule(y, '#ccc', 1); y += 11; para(o.desc, L, R - L, 13, 20, '#333'); }
+      y += 14; rule(y, '#222', 2); y += 12; const s = o.shop; f(21, 800); const tel = s.tel ? `☎ ${s.tel}` : ''; put(tel, R, y + 8, phone, 'right'); const fw = R - L - g.measureText(tel).width - 16, fy = y; para(name, L, fw, 15, 22, '#222', 800); const sub = [s.owner && `대표 공인중개사 ${s.owner}`, s.reg && `등록번호 ${s.reg}`].filter(Boolean).join(' · '); if (sub) para(sub, L, fw, 12, 18, '#444'); y = Math.max(y, fy + 32) + 6; para(NOTE, L, R - L, 10.5, 16, '#767676');
+      return Math.ceil(y + 22);
+    };
+    const [, t] = canvas(8, 8), H = draw(t, false), [c, g] = canvas(W * 2, H * 2); g.scale(2, 2); draw(g, true); return c;
+  }
+
+  /* 서명한 서약서를 A4 그림으로. d: 서버가 준 서류 { title, lines, shop, owner, name, code, at, sig } */
+  async function pledge(d) {
+    const sig = d.sig ? await load(d.sig) : null; let l; for (const k of [1, .95, .9, .85]) { l = pledgeAt(d, sig, k); if (l.length === 1) break; } return l.length === 1 ? l : pledgeAt(d, sig, 1); // 한 장에 들어가면 글자를 조금 줄인다
+  }
+  function pledgeAt(d, sig, z) {
+    const W = 1240, H = 1754, L = 110, R = W - 110, pages = []; let g, y;
+    const page = () => { const [c, k] = canvas(W, H); pages.push(c); g = k; y = 110; }, f = (s, w = 400) => { g.font = `${w} ${s}px ${FONT}`; }, para = (t, s, lh, w = 400, x = L) => { f(s, w); g.textAlign = 'left'; for (const l of wrap(g, t, R - x)) { if (y + lh > H - 100) { page(); f(s, w); } g.fillStyle = '#14181f'; g.fillText(l, x, y); y += lh; } };
+    page(); f(46, 800); g.textAlign = 'center'; g.fillStyle = '#14181f'; g.fillText(d.title, W / 2, y); y += 90;
+    for (const l of d.lines) { const h = /^제\d+조/.test(l); if (h) y += 16 * z; para(l, (h ? 27 : 24) * z, (h ? 42 : 38) * z, h ? 700 : 400, /^\d+\. /.test(l) ? L + 14 : L); if (!h) y += 5 * z; }
+    if (y > H - 510) page(); y += 26; const t = new Date(d.at + 9 * 3600000).toISOString(); f(27, 700); g.textAlign = 'center'; g.fillText(`${+t.slice(0, 4)}년 ${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일`, W / 2, y); y += 56;
+    f(27, 700); g.textAlign = 'left'; g.fillText(`서약자  ${d.name} (${d.code})`, L + 330, y); g.fillText('서명', L + 330, y + 70); if (sig) { const k = Math.min(420 / sig.naturalWidth, 130 / sig.naturalHeight); g.drawImage(sig, L + 420, y + 44, sig.naturalWidth * k, sig.naturalHeight * k); } y += 190;
+    para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
+    pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
+  }
+  return { THEMES, NOTE, num, man, price, unit, rows, brief, label, words, city, report, pledge };
+})();
