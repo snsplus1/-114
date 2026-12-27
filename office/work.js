@@ -50,5 +50,13 @@ globalThis.Work = (() => {
   /* 계약 → 매출. 계약완료, 잔금완료만 센다. 받을 중개보수를 적지 않았으면 한쪽 중개보수에 받는 쪽 수(공동중개 1, 단독중개 2)를 곱한다 */
   const income = c => num(c.income) || num(c.brokerFee) * (c.agents?.length ? 1 : 2);
   const deal = (c, who) => (['계약완료', '잔금완료'].includes(c.state) && /^\d{4}-\d\d-\d\d$/.test(c.date || '') && who ? { id: c.id, c: who, d: c.date, s: income(c) } : null);
-  return { ITEMS, STARTS, LEAVE, WEEK, DEFAULT, obj, num, mins, hours, cfgOf, goalOf, workdays, dayOf, next, month, grade, rank, unique, income, deal };
+  /* 물건 순서. 금액은 거래가 맞는 물건만 남긴다(보증금은 전세와 월세). 값이 없는 물건은 맨 뒤 */
+  const ORDERS = [['', '등록순'], ['area-', '면적 넓은순'], ['area+', '면적 좁은순'], ['sale+', '매매가 낮은순'], ['sale-', '매매가 높은순'], ['dep+', '보증금 낮은순'], ['dep-', '보증금 높은순'], ['rent+', '월세 낮은순'], ['rent-', '월세 높은순']];
+  const amount = v => parseFloat(String(v ?? '').replace(/[^\d.]/g, '')) || 0;
+  function arrange(list, order) {
+    const m = /^(area|sale|dep|rent)([+-])$/.exec(order || ''); if (!m) return list;
+    const [, k, dir] = m, only = { sale: ['매매'], dep: ['전세', '월세'], rent: ['월세'] }[k], of = p => amount(p[{ area: 'area', rent: 'rent' }[k] || 'price']);
+    return list.filter(p => !only || only.includes(p.trade)).map(p => [of(p), p]).sort(([a], [b]) => (!a || !b ? !a - !b : dir === '+' ? a - b : b - a)).map(x => x[1]);
+  }
+  return { ORDERS, arrange, ITEMS, STARTS, LEAVE, WEEK, DEFAULT, obj, num, mins, hours, cfgOf, goalOf, workdays, dayOf, next, month, grade, rank, unique, income, deal };
 })();

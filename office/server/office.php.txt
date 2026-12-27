@@ -654,6 +654,26 @@ function naver_pic(array $q): array
     return ['ok' => true, 'type' => $png ? 'image/png' : 'image/jpeg', 'pic' => base64_encode($b)];
 }
 
+/* 물건에 적힌 사진 주소를 대신 받는다. 휴대폰 브라우저는 다른 사이트의 사진을 보고서 그림에 넣지 못한다.
+   직원이 적은 주소이므로 https와 공개된 인터넷 주소만 열고, 확인한 IP로만 접속하며, 옮겨 가라는 답은 따르지 않는다 */
+function web_pic(string $u): array
+{
+    $no = ['error' => '사진을 불러오지 못했습니다'];
+    $p = parse_url($u);
+    $host = (string) ($p['host'] ?? '');
+    if (!function_exists('curl_init') || ($p['scheme'] ?? '') !== 'https' || !preg_match('/^[A-Za-z0-9.-]{3,200}$/D', $host) || isset($p['user']) || ($p['port'] ?? 443) !== 443) return $no;
+    $ip = (gethostbynamel($host) ?: [''])[0];
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return $no;
+    $b = '';
+    $h = curl_init($u);
+    curl_setopt_array($h, [CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROXY => '', CURLOPT_RESOLVE => ["$host:443:$ip"], CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_WRITEFUNCTION => function ($h, string $s) use (&$b): int { $b .= $s; return strlen($b) > 8000000 ? 0 : strlen($s); }]);
+    $done = curl_exec($h);
+    if (!$done || curl_getinfo($h, CURLINFO_RESPONSE_CODE) !== 200) return $no;
+    $type = (string) (@getimagesizefromstring($b)['mime'] ?? '');
+    return in_array($type, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true) ? ['ok' => true, 'type' => $type, 'pic' => base64_encode($b)] : $no;
+}
+
 // ---------- 공적장부 ----------
 // 여러 곳에 한꺼번에 묻는다
 function fetch_all(array $urls): array
@@ -791,6 +811,7 @@ if (isset($r['workDrop'])) {
     if ($gone) photo_drop($oid, $gone, true);
 }
 if (isset($r['geoAsk'])) out(naver_geo($r['geoAsk']));
+if (isset($r['webPic'])) out(web_pic($r['webPic']));
 if (isset($r['picAsk'])) out(naver_pic($r['picAsk']));
 if (isset($r['pushTest'])) out(push_send($oid, '세븐매물관리', '알림이 잘 됩니다. 직원이 근태를 누르면 이렇게 알려 드립니다.', $r['pushTest']) ? ['ok' => true] : ['error' => '알림을 보내지 못했습니다. 알림을 껐다가 다시 켜 주세요']);
 if (isset($r['notify'])) { // 직원에게 먼저 답하고 알림을 보낸다
@@ -1026,6 +1047,13 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         return share($store, $req, $now, $oid, $code, $admin, !empty($me['noDel']));
     }
 
+    if ($a === 'webPic') { // 함께 보는 물건에 적힌 사진 주소만 받는다
+        $f = path('share', $oid);
+        $d = !empty($store['share']['on']) && is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];
+        $l = json_decode($d['rows'][str($req, 'id')]['v']['images'] ?? '[]', true);
+        $u = str($req, 'u');
+        return $u !== '' && is_array($l) && in_array($u, $l, true) ? ['webPic' => $u] : $bad('사진을 찾지 못했습니다');
+    }
     if ($a === 'propMap') { // 휴대폰 보고서에 넣을 설명과 시설. 지도 원본에서 필요한 칸만 준다
         $f = path('share', $oid);
         $d = !empty($store['share']['on']) && is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];

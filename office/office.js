@@ -10,7 +10,7 @@ const byId = (k, id) => DB[k].find(x => x.id === id);
 const today = () => new Date().toLocaleDateString('sv');
 const TRADES = ['매매', '전세', '월세'];
 let People = []; // 담당 직원 고르기. 관리자 화면을 한 번 열면 채워진다
-let tab = 'props', find = '', state = '', src = '';
+let tab = 'props', find = '', state = '', src = '', order = '';
 
 // ---------- 입력 항목: [이름, 글, 종류, 도움말] ----------
 // 다섯째 값 [칸, 값]: 그 칸이 그 값일 때만 보인다
@@ -162,8 +162,8 @@ const want = c => (c.pyMin || c.pyMax ? (c.pyMin && c.pyMax ? `${c.pyMin}~${c.py
 const bar = (states, add, more = '', all = '모든 상태') => `<div class="bar"><input type="search" id="find" placeholder="이름, 주소, 전화로 찾기" aria-label="찾기" value="${esc(find)}"><select id="stateBox" aria-label="상태"><option value="">${all}</option>${states.map(s => `<option${s === state ? ' selected' : ''}>${s}</option>`).join('')}</select>${more}<button type="button" class="main" data-act="add">${add}</button></div><div id="list"></div>`;
 const shown = k => DB[k].filter(x => match(x) && (state ? x.state === state : k !== 'props' || x.state !== '광고종료') && (k !== 'props' || !src || (x.src || '직접 등록') === src));
 const V = {
-  props: { top: () => mapBar() + Share.html() + Photos.state() + bar(PROP[0][1][0][2], '물건 등록', '<label class="inline"><input type="checkbox" id="near" checked> 번지순으로 저장</label><button type="button" data-act="excel">엑셀 저장</button>', '광고종료 빼고 모두'),
-    list: () => table(['사진', '소재지', '출처', '종류·거래', '금액', '면적', '의뢰인', '상태', '할 일'], shown('props').map(p => `<tr class="pr"><td>${pic(p)}</td><td class="ad"><b>${esc(F.full(p))}</b>${p.title ? `<small>${esc(p.title.slice(0, 60))}</small>` : ''}${p.memo ? `<small>${esc(p.memo.slice(0, 60))}</small>` : ''}</td><td>${esc(p.src || '직접 등록')}${Share.on && p.by ? `<small>${esc(p.by)}</small>` : ''}</td><td>${esc(p.type)} ${esc(p.trade)}</td><td class="r">${esc(price(p))}</td><td>${py(p.area)}</td><td class="tel">${esc(p.owner)}<small class="tel">${esc(p.phone)}</small></td>${td(p.state)}<td><div class="row">${btn('view', p.id, '보기')}${btn('contract', p.id, '계약서')}${btn('report', p.id, '보고서')}${btn('edit', p.id, '수정')}${p.map && p.state !== '광고종료' ? '' : dropBtn(p.id)}</div></td></tr>`), find || state || src ? '조건에 맞는 물건이 없습니다.' : '등록한 물건이 없습니다. 물건을 등록하면 바로 계약서를 쓸 수 있습니다.') },
+  props: { top: () => mapBar() + Share.html() + Photos.state() + bar(PROP[0][1][0][2], '물건 등록', `<select id="orderBox" aria-label="순서">${Work.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${t}</option>`).join('')}</select>` + '<label class="inline"><input type="checkbox" id="near" checked> 번지순으로 저장</label><button type="button" data-act="excel">엑셀 저장</button>', '광고종료 빼고 모두'),
+    list: () => table(['사진', '소재지', '출처', '종류·거래', '금액', '면적', '의뢰인', '상태', '할 일'], Work.arrange(shown('props'), order).map(p => `<tr class="pr"><td>${pic(p)}</td><td class="ad"><b>${esc(F.full(p))}</b>${p.title ? `<small>${esc(p.title.slice(0, 60))}</small>` : ''}${p.memo ? `<small>${esc(p.memo.slice(0, 60))}</small>` : ''}</td><td>${esc(p.src || '직접 등록')}${Share.on && p.by ? `<small>${esc(p.by)}</small>` : ''}</td><td>${esc(p.type)} ${esc(p.trade)}</td><td class="r">${esc(price(p))}</td><td>${py(p.area)}</td><td class="tel">${esc(p.owner)}<small class="tel">${esc(p.phone)}</small></td>${td(p.state)}<td><div class="row">${btn('view', p.id, '보기')}${btn('contract', p.id, '계약서')}${btn('report', p.id, '보고서')}${btn('edit', p.id, '수정')}${p.map && p.state !== '광고종료' ? '' : dropBtn(p.id)}</div></td></tr>`), find || state || src || order ? '조건에 맞는 물건이 없습니다.' : '등록한 물건이 없습니다. 물건을 등록하면 바로 계약서를 쓸 수 있습니다.') },
   clients: { top: () => bar(CLIENT[0][1][3][2], '고객 등록', '', '모든 등급'),
     list: () => table(['이름', '구분', '찾는 조건', '다음 연락', '개인정보 동의', '고객등급', '할 일'], shown('clients').map(c => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></td>${td(c.kind)}<td>${esc([c.area, c.type, want(c), c.budget].filter(Boolean).join(' · '))}<small>${esc((c.memo || '').slice(0, 60))}</small></td>${td(c.next)}${td(c.agreed || '받지 않음')}<td class="grade" data-g="${esc(c.state)}">${esc(c.state)}</td><td><div class="row">${btn('privacy', c.id, '동의서')}${btn('edit', c.id, '수정')}${dropBtn(c.id)}</div></td></tr>`), find || state ? '조건에 맞는 고객이 없습니다.' : '등록한 고객이 없습니다.') },
   contracts: { top: () => bar(['작성중', '계약완료', '잔금완료', '해제'], '계약 작성', '<button type="button" data-act="receipt">영수증 쓰기</button><button type="button" data-act="proxy">위임장 쓰기</button>'),
@@ -180,12 +180,12 @@ function draw() {
 async function go(t) {
   if (t === 'rank') return WorkUI.openRank();
   if (['admin', 'staff', 'biz'].includes(t)) { if (!Gate.unlocked && !await Gate.unlock()) return; } else Gate.lock();
-  tab = t; find = state = src = ''; view.innerHTML = '';
+  tab = t; find = state = src = order = ''; view.innerHTML = '';
   document.querySelectorAll('nav button').forEach(b => (b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   await draw();
 }
 $('#tabs').onclick = e => { if (e.target.dataset.t) go(e.target.dataset.t); };
-view.addEventListener('input', e => { if (e.target.id === 'find') find = e.target.value.trim(); else if (e.target.id === 'stateBox') state = e.target.value; else if (e.target.name === 'src') src = e.target.value; else return; $('#list').innerHTML = V[tab].list(); });
+view.addEventListener('input', e => { if (e.target.id === 'find') find = e.target.value.trim(); else if (e.target.id === 'stateBox') state = e.target.value; else if (e.target.id === 'orderBox') order = e.target.value; else if (e.target.name === 'src') src = e.target.value; else return; $('#list').innerHTML = V[tab].list(); });
 
 // ---------- 할 일 ----------
 async function newContract(p) {
@@ -259,7 +259,7 @@ function openSheet(c, what, shop, save, side = '') {
 $('#print').onclick = () => { document.activeElement?.blur?.(); setTimeout(print, 80); };
 $('#closePaper').onclick = () => { shut(); $('#paperBox').hidden = true; $('#paper').innerHTML = ''; if (tab === 'contracts') draw(); };
 async function propExcel() {
-  let rows = shown('props').map(p => ({ ...p, address: p.addr }));
+  let rows = Work.arrange(shown('props'), order).map(p => ({ ...p, address: p.addr }));
   if ($('#near').checked) rows = RankCore.route(rows);
   const head = ['순번', '출처', '소재지', '건물명', '동', '호', '해당층', '전체층', '도로명주소', '종류', '거래', '매매가·보증금(원)', '월세(원)', '관리비(원)', '전용면적(㎡)', '전용면적(평)', '상태', '네이버 매물번호', '매물 특징', '메모', '현장 메모'];
   const t = await Gate.excel({ what: '물건관리', file: '물건관리', sheet: { name: '물건', head, widths: [6, 12, 36, 20, 8, 8, 8, 8, 36, 12, 8, 18, 14, 13, 12, 12, 10, 15, 40, 30, 30], rows: rows.map((p, i) => [i + 1, p.src || '직접 등록', p.addr, p.name, p.dong, p.ho, at(p, 'floor/0'), at(p, 'floor/1'), p.road, p.type, p.trade, F.n(p.price) || '', F.n(p.rent) || '', F.n(p.fee) || '', p.area, RankCore.pyeong(p.area), p.state, p.naver, p.title, p.memo, '']) } });
