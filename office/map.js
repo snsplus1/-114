@@ -13,7 +13,7 @@ globalThis.MapSync = (() => {
     let r;
     try { r = await fetch(base + path, { credentials: 'omit', ...opt }); } catch { throw new Error('세븐지도 서버에 연결하지 못했습니다'); }
     const d = await r.json().catch(() => null);
-    if (!r.ok || !d) throw new Error(d?.error || `세븐지도 응답 오류 ${r.status}`);
+    if (!r.ok || !d) throw Object.assign(new Error(d?.error || `세븐지도 응답 오류 ${r.status}`), { status: r.status });
     return d;
   }
   const post = (base, path, body, method = 'POST') => json(base, path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

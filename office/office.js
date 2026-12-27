@@ -322,7 +322,7 @@ const mapNote = () => {
   return [last ? `마지막 업데이트 ${t(last)}` : '아직 받지 않았습니다', hours ? `지도와 같이 ${hours}시간마다` : '지도가 바뀔 때마다', note].filter(Boolean).join(' · ');
 };
 // cfg.pick: 없으면 지도와 똑같이, 있으면 고른 출처만
-const NAMES = { 이실장: '이실장 (매경)' };
+const NAMES = { 이실장: '부동산매경 (이실장)' };
 const mapBox = () => { const c = MAP.cfg, pick = c.pick || c.last || MapSync.SITES; return `<h2>물건 출처</h2><p id="mapNote">${esc(mapNote())}</p><p>${c.url ? `<button type="button" class="main" data-act="mapSync"${MAP.busy ? ' disabled' : ''}>지금 가져오기</button> ` : ''}<button type="button" data-act="mapSet">연동 설정</button></p>${c.url ? `<label class="inline"><input type="checkbox" data-act="mapSame"${c.pick ? '' : ' checked'}> 세븐지도와 완전히 똑같이 연동하기</label><p class="help">${c.pick ? '있던 물건은 지우지 않습니다. 주소, 가격, 면적이 같은 물건이 있으면 건너뛰고, 네이버 매물번호가 바뀌었으면 번호만 새것으로 바꿉니다. 세븐지도에서 내려간 물건도 그대로 둡니다.' : '세븐지도에 없는 물건은 물건관리에서도 빠집니다. 의뢰인, 전화, 메모를 적은 물건은 ‘광고종료’로 남기고, 직접 등록한 물건은 건드리지 않습니다.'}</p>${c.pick ? `<fieldset><legend>가져올 곳</legend>${MapSync.SITES.map(s => `<label class="inline"><input type="checkbox" data-act="mapPick" data-id="${s}"${pick.includes(s) ? ' checked' : ''}> ${NAMES[s] || s}</label>`).join(' ')}</fieldset>` : ''}` : ''}`; };
 async function mapMode(act, id, el) {
   if (MAP.busy) { el.checked = !el.checked; return say('업데이트하는 중입니다. 끝난 뒤 바꿔 주세요.'); }
@@ -361,29 +361,38 @@ const mapJob = work => navigator.locks.request('map', { ifAvailable: true }, asy
   busy(''); if (tab === 'props' && $('#list')) $('#list').innerHTML = V.props.list();
   return out;
 });
+// 부동산매경(이실장)은 지도 서버가 읽는다. 시작하라고 할 때 지도 관리자 비밀번호가 필요해 이 PC에만 두고, 백업과 서버 사본에는 넣지 않는다
+const PW = 'biz_mapPw';
+const ieRun = (pw, notes) => MapSync.ieSync(MAP.cfg.url, pw, busy).then(() => notes.push('부동산매경(이실장) 매물을 지도로 가져왔습니다.'), async e => {
+  if ([401, 403].includes(e.status)) { await Gate.drop(PW); MAP.cfg.auto = (MAP.cfg.auto || []).filter(s => s !== '이실장'); notes.push('세븐지도 관리자 비밀번호가 달라 부동산매경(이실장)을 가져오지 못했습니다. ‘연동 설정’에서 다시 넣어 주세요.'); } else notes.push(e.message + '.');
+});
 async function autoMap() {
   if (!MAP.cfg.url || MAP.busy || Date.now() < (MAP.next || 0)) return;
   MAP.next = Date.now() + 10 * 60000; // 10분마다 지도 서버가 새로 가져왔는지 본다
   if ((await Gate.call('me')).error) return;
   const s = await MapSync.status(MAP.cfg.url).catch(() => null), hours = s?.hours || MAP.st.hours || 24;
-  const sites = Gate.me.admin && Date.now() - (MAP.st.pushed || 0) >= hours * 3600000 ? MAP.cfg.auto || [] : [];
-  if (!sites.length && (s?.running || !MapSync.due(MAP.st, s, Date.now()))) return;
+  const sites = Gate.me.admin && Date.now() - (MAP.st.pushed || 0) >= hours * 3600000 ? (MAP.cfg.auto || []).filter(x => x !== '이실장') : [];
+  // 지도 서버가 스스로 가져온 지 한 주기가 안 지났으면 다시 시키지 않는다
+  const pw = Gate.me.admin && s && !s.running && MAP.cfg.auto?.includes('이실장') && (MAP.ieNow || Date.now() - Math.max(s.last, MAP.st.ieAt || 0) >= hours * 3600000) ? await Gate.get(PW) : '', now = MAP.ieNow;
+  if (!pw && !sites.length && (s?.running || !MapSync.due(MAP.st, s, Date.now()))) return;
   const out = await mapJob(async notes => {
-    if (sites.length) { MAP.st.pushed = Date.now(); await saveMap(); }
+    if (pw) { MAP.ieNow = false; MAP.st.ieAt = Date.now(); } if (sites.length) MAP.st.pushed = Date.now(); await saveMap();
+    if (pw) await ieRun(pw, notes);
     for (const x of sites) await pushSite(x, true).then(t => notes.push(t), e => notes.push(e.message + '.'));
     notes.push(await pullMap());
   });
-  if (out) { MAP.st.note = out.filter(t => /건너뛰|실패|못했/.test(t)).join(' '); await saveMap(); busy(''); }
+  if (out) { MAP.st.note = out.filter(t => /건너뛰|실패|못했/.test(t)).join(' '); await saveMap(); busy(''); if (now && pw) { if (tab === 'admin') await admin(); say(out[0]); } }
 }
 async function syncDialog() {
   if (!Gate.LIVE) return say('데모에서는 예시 매물만 보여 드립니다.');
-  const admin = Gate.me.admin, r = await Gate.form(`<h2>지금 가져오기</h2>${admin ? `<p>고른 곳의 매물을 세븐지도에 먼저 반영한 뒤, 지도에서 받아옵니다. 손님이 보는 지도도 함께 바뀝니다.</p>${MapSync.SITES.slice(0, 3).map(s => `<label class="inline"><input type="checkbox" value="${s}"> ${s}</label>`).join('')}<label>세븐지도 관리자 비밀번호 (이실장을 고를 때만)<input name="p" type="password" autocomplete="off"></label><p>서브와 뱅크는 로그인이 풀려 있으면 열린 탭에서 직접 로그인하세요.</p>` : '<p>세븐지도의 매물과 사진을 받아옵니다.</p>'}`, async v => {
+  const admin = Gate.me.admin, saved = admin ? await Gate.get(PW) : '', r = await Gate.form(`<h2>지금 가져오기</h2>${admin ? `<p>고른 곳의 매물을 세븐지도에 먼저 반영한 뒤, 지도에서 받아옵니다. 손님이 보는 지도도 함께 바뀝니다.</p>${MapSync.SITES.slice(0, 3).map(s => `<label class="inline"><input type="checkbox" value="${s}"> ${NAMES[s] || s}</label>`).join('')}${saved ? '' : '<label>세븐지도 관리자 비밀번호 (부동산매경을 고를 때만)<input name="p" type="password" autocomplete="off"></label>'}<p>서브와 뱅크는 로그인이 풀려 있으면 열린 탭에서 직접 로그인하세요.</p>` : '<p>세븐지도의 매물과 사진을 받아옵니다.</p>'}`, async v => {
     const sites = [...document.querySelectorAll('.gate [type=checkbox]:checked')].map(e => e.value);
-    return sites.includes('이실장') && !v('p') ? { error: '이실장을 가져오려면 세븐지도 관리자 비밀번호가 필요합니다' } : { sites, pw: v('p') };
+    const pw = v('p') || saved;
+    return sites.includes('이실장') && !pw ? { error: '부동산매경(이실장)을 가져오려면 세븐지도 관리자 비밀번호가 필요합니다' } : { sites, pw };
   }, true);
   if (!r) return;
   const out = await mapJob(async notes => {
-    if (r.sites.includes('이실장')) await MapSync.ieSync(MAP.cfg.url, r.pw, busy).catch(e => notes.push(e.message + '.'));
+    if (r.sites.includes('이실장')) await ieRun(r.pw, notes);
     for (const x of r.sites.filter(s => s !== '이실장')) await pushSite(x).then(t => notes.push(t), e => notes.push(e.message + '.'));
     notes.push(await pullMap());
   });
@@ -391,16 +400,20 @@ async function syncDialog() {
 }
 async function mapSetup() {
   if (!Gate.LIVE) return say('데모에서는 연동을 설정할 수 없습니다.');
-  const r = await Gate.form(`<h2>세븐지도 연동</h2><label>세븐지도 주소<input name="u" type="url" required placeholder="https://" value="${esc(MAP.cfg.url || '')}" autocomplete="off"></label><p>이실장은 지도 서버가 정해진 시각에 직접 가져옵니다. 아래는 이 PC에서 같은 주기로 함께 올릴 곳입니다.</p>${MapSync.SITES.slice(1, 3).map(s => `<label class="inline"><input type="checkbox" value="${s}"${MAP.cfg.auto?.includes(s) ? ' checked' : ''}> ${s} 자동으로 올리기</label>`).join('')}<p>자동 업데이트는 이 프로그램 탭이 열려 있을 때 됩니다. 닫혀 있었다면 다음에 열 때 바로 받습니다.</p>`, async v => {
+  const saved = await Gate.get(PW), was = MAP.cfg.auto || [];
+  const r = await Gate.form(`<h2>세븐지도 연동</h2><label>세븐지도 주소<input name="u" type="url" required placeholder="https://" value="${esc(MAP.cfg.url || '')}" autocomplete="off"></label><p>고른 곳의 매물을 지도와 같은 주기로 가져와 세븐지도에 올립니다.</p>${MapSync.SITES.slice(0, 3).map(s => `<label class="inline"><input type="checkbox" value="${s}"${was.includes(s) ? ' checked' : ''}> ${NAMES[s] || s} 자동으로 가져오기</label>`).join('')}<label>세븐지도 관리자 비밀번호 (부동산매경을 고를 때만)<input name="p" type="password" autocomplete="off" placeholder="${saved ? '저장되어 있습니다. 바꿀 때만 넣으세요' : ''}"></label><p class="help">부동산매경은 지도 서버에 저장된 이실장 계정으로 가져옵니다. 비밀번호는 이 PC에만 저장합니다. 여러 사람이 쓰는 PC에서는 켜지 마세요.</p><p>자동 업데이트는 이 프로그램 탭이 열려 있을 때 됩니다. 닫혀 있었다면 다음에 열 때 바로 받습니다.</p>`, async v => {
     const url = MapSync.clean(v('u').trim()), auto = [...document.querySelectorAll('.gate [type=checkbox]:checked')].map(e => e.value);
     if (!url) return { error: 'https:// 로 시작하는 주소를 넣어 주세요' };
+    const pw = v('p') || (url === MAP.cfg.url ? saved : ''); if (auto.includes('이실장') && !pw) return { error: '부동산매경(이실장)을 자동으로 가져오려면 세븐지도 관리자 비밀번호를 넣어 주세요' };
     if (!await chrome.permissions.request({ origins: [url + '/*'] })) return { error: '이 주소에 접속하도록 허용해야 합니다' };
     await fetch(url + '/api/products?limit=1', { credentials: 'omit' }).then(x => x.json()).then(d => { if (!Array.isArray(d.items)) throw 0; }).catch(() => { throw new Error('세븐지도 주소가 아니거나 서버가 답하지 않습니다'); });
-    return { url, auto };
+    return { url, auto, pw };
   }, true);
   if (!r) return;
   if (r.url !== MAP.cfg.url) MAP.st = {};
-  MAP.cfg = { ...MAP.cfg, ...r }; MAP.next = 0; await saveMap(); await admin(); autoMap();
+  const ie = r.auto.includes('이실장'); MAP.ieNow = ie && (r.pw !== saved || !was.includes('이실장')); // 켤 때 바로 한 번 가져와 비밀번호가 맞는지 확인한다
+  if (ie) await Gate.set(PW, r.pw); else await Gate.drop(PW);
+  MAP.cfg = { ...MAP.cfg, url: r.url, auto: r.auto }; MAP.next = 0; await saveMap(); await admin(); autoMap();
 }
 const FIELD = { no: '지도 매물번호', mk_no: '매경 매물번호', naver_id: '네이버 매물번호', category: '물건종류', trade_type: '거래', real_area: '전용면적(㎡)', supply_area: '공급·계약면적(㎡)', floor: '해당층', all_floor: '전체층', direction: '방향', rooms: '방', toilets: '욕실·화장실', parking: '주차', parking_count: '주차대수', move_in_date: '입주가능일', completion_date: '사용승인일', built_date: '사용승인일', building_use: '건축물 용도', manage_fee: '관리비(만원)', loan: '융자(만원)', key_money: '권리금(만원)', current_biz: '현재 업종', violation: '위반건축물', exclusivity: '전속·협력', contract_status: '계약 상태', ad_period: '광고 기간', office_name: '중개사무소', agent_name: '담당', updated_at: '수정한 때' };
 let SRV = ''; // 지도와 소재지 검색 화면이 있는 서버
