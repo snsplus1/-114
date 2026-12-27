@@ -62,6 +62,7 @@ globalThis.Backup = (() => {
     const d = read(raw); await snapshot(await collect(), '복구 직전');
     for (const k of Object.keys(d.db)) { DB[k] = k === 'props' ? Share.restored(d.db[k]) : d.db[k]; await persist(k); }
     for (const [k, v] of Object.entries(d.more)) await Gate.set(k, v);
+    if (isObj(raw.photos)) await Photos.unpack(raw.photos);
     if (d.look) Look.set(d.look);
     chan?.postMessage('reload'); return count(d.db);
   }
@@ -72,7 +73,7 @@ globalThis.Backup = (() => {
   const when = t => (t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음'), sum = n => `물건 ${n[0]}, 고객 ${n[1]}, 계약 ${n[2]}, 통화 ${n[3] || 0}`;
   async function html() {
     const c = await cfg();
-    return `<h2>백업과 복구</h2><p>물건, 고객, 계약, 통화, 저장한 특약, 사무소 정보와 설정을 함께 저장합니다.</p><dl class="bk"><dt>백업 주기</dt><dd>${EVERY[c.every]}</dd><dt>마지막 백업</dt><dd>${when(c.last)}</dd><dt>백업 파일</dt><dd>${c.error ? `<b class="err">${esc(c.error)}</b>` : c.file ? `다운로드 폴더의 ‘중개업백업’에 저장 (${when(c.fileAt)})` : '저절로 저장하지 않음'}</dd></dl>
+    return `<h2>백업과 복구</h2><p>물건, 고객, 계약, 통화, 저장한 특약, 사무소 정보와 설정을 함께 저장합니다. 이 PC에 있는 물건 사진은 ‘파일로 저장’을 누를 때만 넣습니다.</p><dl class="bk"><dt>백업 주기</dt><dd>${EVERY[c.every]}</dd><dt>마지막 백업</dt><dd>${when(c.last)}</dd><dt>백업 파일</dt><dd>${c.error ? `<b class="err">${esc(c.error)}</b>` : c.file ? `다운로드 폴더의 ‘중개업백업’에 저장 (${when(c.fileAt)})` : '저절로 저장하지 않음'}</dd></dl>
 <div class="row"><button type="button" class="main" data-act="bkNow">지금 백업</button><button type="button" data-act="bkSet">주기 설정</button><button type="button" data-act="backup">파일로 저장</button><button type="button" data-act="restore">파일에서 복구</button></div>${c.file ? '' : '<p class="help">아래 보관본은 이 PC의 크롬 안에 있어 확장을 지우면 함께 사라집니다. ‘주기 설정’에서 파일 저장을 켜 두세요.</p>'}
 ${c.list.length ? `<div class="scroll"><table><thead><tr><th scope="col">보관한 때</th><th scope="col">내용</th><th scope="col">복구</th></tr></thead><tbody>${c.list.map(x => `<tr><td>${when(x.at)}<small>${esc(x.why)}</small></td><td>${sum(x.n)}</td><td><button type="button" data-act="bkBack" data-id="${x.at}">복구</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
   }
@@ -95,7 +96,7 @@ ${c.list.length ? `<div class="scroll"><table><thead><tr><th scope="col">보관�
       if (!r) return; if (r.first) return act('bkNow'); await auto(); await admin(); return say('백업 주기를 저장했습니다.');
     }
     if (a === 'bkBack') { const d = await Gate.get('bk_' + id); if (!d) return say('보관본을 찾지 못했습니다.'); if (await sure(count(d.db), d.at)) await finish(d); return; }
-    if (a === 'backup') { const r = await pwForm('백업 파일 저장', '고객 정보가 들어 있어 암호를 겁니다. 잊으면 되살릴 수 없습니다.'); if (r) { Gate.save(await seal(r.pw, await collect()), `중개업백업_${today()}.dat`); say('백업 파일을 저장했습니다.'); } return; }
+    if (a === 'backup') { const r = await pwForm('백업 파일 저장', '고객 정보가 들어 있어 암호를 겁니다. 잊으면 되살릴 수 없습니다.'); if (r) { const ph = await Photos.pack(); Gate.save(await seal(r.pw, { ...await collect(), photos: ph.out }), `중개업백업_${today()}.dat`); say(`백업 파일을 저장했습니다.${ph.left ? ` 사진이 많아 ${ph.left}장은 넣지 못했습니다.` : ''}`); } return; }
     const f = Object.assign(document.createElement('input'), { type: 'file', accept: '.dat' });
     f.onchange = async () => {
       const buf = new Uint8Array(await f.files[0].arrayBuffer());

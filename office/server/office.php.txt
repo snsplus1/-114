@@ -6,6 +6,7 @@
  *   office-list-….php  등록된 업소 목록      office-data-….php  직원 코드, 엑셀 승인, 사용 기록
  *   office-copy-….php  동의한 업소의 물건, 고객, 계약 사본 (암호화)
  *   office-share-….php  직원들이 함께 보는 물건 목록 (암호화)
+ *   office-photo-….php  작은 사진과, 큰 사진이 있는 구글 드라이브 자리 (암호화)
  *   office-work-….php  직원별 근태, 할 일, 매출 기록
  * 위 파일들과 이 파일의 TOKEN은 지우거나 바꾸지 마세요. 바꾸면 사본을 열 수 없습니다.
  */
@@ -14,6 +15,10 @@ const ADMIN_MAIL = '__MAIL__';
 const CHECK_URL = '__CHECK_URL__';     // 사용자 승인 시트
 const CHECK_TOKEN = '__CHECK_TOKEN__';
 const BUILDING_API = 'https://apis.data.go.kr/1613000/BldRgstHubService/'; // 건축물대장
+const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN = 'https://oauth2.googleapis.com';
+const GOOGLE_API = 'https://www.googleapis.com';
+const MOBILE = '__MOBILE__'; // 휴대폰 화면 (server/mobile.html.txt)
 const HOUR = 3600000;
 const GUARD = "<?php http_response_code(404); exit; ?>\n";
 
@@ -23,6 +28,15 @@ header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    if (isset($_GET['m'])) {
+        $n = base64_encode(random_bytes(16));
+        header('Content-Type: text/html; charset=utf-8');
+        header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$n'; style-src 'nonce-$n'; img-src 'self' data: blob: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+        header('Referrer-Policy: no-referrer');
+        echo str_replace('__NONCE__', $n, (string) base64_decode(MOBILE));
+        exit;
+    }
+    if (isset($_GET['state'])) drive_back();
     header('Content-Type: text/plain; charset=utf-8');
     echo is_writable(__DIR__) ? '세븐매물관리프로그램이 저절로 연결하는 주소입니다. 여기서 하실 일은 없습니다.' : '이 폴더에 파일을 저장할 수 없습니다. 폴더 권한을 755로 바꿔 주세요.';
     exit;
@@ -138,6 +152,151 @@ function secret_open(string $s): array
     $j = openssl_decrypt(substr($b, 28), 'aes-256-gcm', hash('sha256', 'keys' . TOKEN, true), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16));
     $d = $j === false ? null : json_decode($j, true);
     return is_array($d) ? $d : [];
+}
+
+// ---------- 구글 드라이브 ----------
+/* 업소 관리자의 드라이브에 큰 사진을 둔다. 권한은 drive.file(이 프로그램이 만든 파일만).
+   업소 파일의 drive: { on: 폴더를 줄인 이름, folder, at, refresh(암호화), token(암호화), exp } */
+function google(string $method, string $url, array $head = [], string $body = ''): array
+{
+    if (!function_exists('curl_init')) return [0, ''];
+    $h = curl_init($url);
+    curl_setopt_array($h, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => $head]);
+    if ($body !== '') curl_setopt($h, CURLOPT_POSTFIELDS, $body);
+    $b = curl_exec($h);
+    return [(int) curl_getinfo($h, CURLINFO_RESPONSE_CODE), (string) $b];
+}
+
+function google_keys(): array
+{
+    $k = secret_open(read_file(path('list', office_id(TOKEN)))['keys'] ?? '');
+    return empty($k['gid']) || empty($k['gsecret']) ? [] : [$k['gid'], $k['gsecret']];
+}
+
+function self_url(): string
+{
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    return (strncmp($host, '127.0.0.1', 9) === 0 ? 'http://' : 'https://') . $host . strtok((string) ($_SERVER['REQUEST_URI'] ?? '/office.php'), '?');
+}
+
+// 구글에서 허용하고 돌아온 자리
+function drive_back(): void
+{
+    $show = function (string $h, string $p): void {
+        header('Content-Type: text/html; charset=utf-8');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+        header('Referrer-Policy: no-referrer');
+        echo '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>구글 드라이브 연결</title><h1>' . $h . '</h1><p>' . $p . '</p></html>';
+        exit;
+    };
+    $state = str($_GET, 'state');
+    $code = str($_GET, 'code');
+    if (!preg_match('/^([a-f0-9]{24})\.([a-f0-9]{32})$/D', $state, $m) || !is_file(path('data', $m[1]))) $show('연결하지 못했습니다', '프로그램에서 다시 시작해 주세요.');
+    $now = (int) round(microtime(true) * 1000);
+    $ok = edit_file(path('data', $m[1]), function (array &$s) use ($m, $now): bool { // 한 번만 쓸 수 있다
+        $w = $s['driveWait'] ?? null;
+        unset($s['driveWait']);
+        return $w && hash_equals($w['key'], $m[2]) && $now - $w['at'] < HOUR / 4 && !empty($s['consent']['ok']);
+    });
+    if (!$ok) $show('시간이 지났습니다', '프로그램에서 구글 드라이브 연결을 다시 눌러 주세요.');
+    if ($code === '') $show('연결을 취소했습니다', '창을 닫으셔도 됩니다.');
+    $k = google_keys();
+    if (!$k) $show('연결하지 못했습니다', '구글 연결이 준비되지 않았습니다.');
+    [, $b] = google('POST', GOOGLE_TOKEN . '/token', ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['code' => $code, 'client_id' => $k[0], 'client_secret' => $k[1], 'redirect_uri' => self_url(), 'grant_type' => 'authorization_code']));
+    $t = json_decode($b, true);
+    if (empty($t['access_token']) || empty($t['refresh_token'])) $show('연결하지 못했습니다', '구글이 허가를 주지 않았습니다. 다시 해 주세요.');
+    if (strpos((string) ($t['scope'] ?? ''), 'drive.file') === false) $show('연결하지 못했습니다', '드라이브 사용을 허용하는 칸에 표시한 뒤 다시 해 주세요.');
+    $auth = 'Authorization: Bearer ' . $t['access_token'];
+    [$c, $b] = google('GET', GOOGLE_API . '/drive/v3/files?' . http_build_query(['q' => "name = '세븐매물사진' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", 'fields' => 'files(id)']), [$auth]);
+    $folder = json_decode($b, true)['files'][0]['id'] ?? '';
+    if ($c === 200 && $folder === '') {
+        [, $b] = google('POST', GOOGLE_API . '/drive/v3/files?fields=id', [$auth, 'Content-Type: application/json'], (string) json_encode(['name' => '세븐매물사진', 'mimeType' => 'application/vnd.google-apps.folder']));
+        $folder = json_decode($b, true)['id'] ?? '';
+    }
+    if (!is_string($folder) || !preg_match('/^[\w-]{5,100}$/D', $folder)) $show('연결하지 못했습니다', '드라이브에 폴더를 만들지 못했습니다. 잠시 뒤 다시 해 주세요.');
+    edit_file(path('data', $m[1]), function (array &$s) use ($t, $folder, $now): void {
+        $s['drive'] = ['on' => substr(hash('sha256', $folder), 0, 16), 'folder' => $folder, 'at' => $now, 'refresh' => secret_seal(['t' => $t['refresh_token']]), 'token' => secret_seal(['t' => $t['access_token']]), 'exp' => $now + 3000000];
+        array_unshift($s['logs'], ['at' => $now, 'who' => '관리자', 'what' => '구글 드라이브를 연결했습니다']);
+        $s['logs'] = array_slice($s['logs'], 0, 100);
+    });
+    $show('구글 드라이브를 연결했습니다', '이 창을 닫고 프로그램으로 돌아가세요.');
+}
+
+// 드라이브에 쓸 허가. [허가, 폴더, 이름] 또는 오류 글자
+function drive_token(string $oid)
+{
+    $d = read_file(path('data', $oid))['drive'] ?? null;
+    if (!$d || empty($d['on'])) return '구글 드라이브가 연결되어 있지 않습니다';
+    $now = (int) round(microtime(true) * 1000);
+    if ($d['exp'] > $now) return [secret_open($d['token'])['t'] ?? '', $d['folder'], $d['on']];
+    $k = google_keys();
+    if (!$k) return '구글 연결이 준비되지 않았습니다';
+    [$c, $b] = google('POST', GOOGLE_TOKEN . '/token', ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['refresh_token' => secret_open($d['refresh'])['t'] ?? '', 'client_id' => $k[0], 'client_secret' => $k[1], 'grant_type' => 'refresh_token']));
+    $t = json_decode($b, true);
+    if (empty($t['access_token'])) return $c === 400 || $c === 401 ? '구글 드라이브 허가가 끝났습니다. 관리자가 설정에서 다시 연결해 주세요' : '구글에 연결하지 못했습니다. 잠시 뒤 다시 보냅니다';
+    edit_file(path('data', $oid), function (array &$s) use ($t, $now, $d): void {
+        if (($s['drive']['at'] ?? 0) === $d['at']) { $s['drive']['token'] = secret_seal(['t' => $t['access_token']]); $s['drive']['exp'] = $now + 3000000; }
+    });
+    return [$t['access_token'], $d['folder'], $d['on']];
+}
+
+const PHOTO = '/^p[a-z0-9]{12,40}$/D';
+
+function photo_path(string $oid, string $id): string
+{
+    return path('photo', "$oid-$id");
+}
+
+// { t: 작은 사진(base64), d: 드라이브 파일, k: 드라이브 이름, c: 올린 코드 }
+function photo_read(string $oid, string $id): array
+{
+    $f = photo_path($oid, $id);
+    return preg_match(PHOTO, $id) && is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];
+}
+
+function photo_wipe(string $oid): void
+{
+    foreach (glob(photo_path($oid, '*')) ?: [] as $f) @unlink($f);
+}
+
+// 로그인과 권한은 handle이 확인했다. 구글에 다녀오는 동안 업소 파일을 잠그지 않는다
+function photo_put(string $oid, array $p): array
+{
+    $was = photo_read($oid, $p['id']);
+    $k = drive_token($oid);
+    if (is_string($k)) return ['error' => $k];
+    if ($was && ($was['k'] ?? '') === $k[2]) return ['ok' => true];
+    if (!$was && count(glob(photo_path($oid, '*')) ?: []) >= 20000) return ['error' => '사진은 20,000장까지 저장할 수 있습니다'];
+    $cut = 'photo' . bin2hex(random_bytes(12));
+    $body = "--$cut\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" . json_encode(['name' => $p['name'], 'parents' => [$k[1]]], JSON_UNESCAPED_UNICODE) . "\r\n--$cut\r\nContent-Type: image/jpeg\r\n\r\n" . $p['f'] . "\r\n--$cut--";
+    [$c, $b] = google('POST', GOOGLE_API . '/upload/drive/v3/files?uploadType=multipart&fields=id', ['Authorization: Bearer ' . $k[0], "Content-Type: multipart/related; boundary=$cut"], $body);
+    $id = json_decode($b, true)['id'] ?? '';
+    if ($c !== 200 || !is_string($id) || $id === '') return ['error' => strpos($b, 'storageQuotaExceeded') !== false ? '관리자 구글 드라이브의 용량이 찼습니다' : ($c === 404 ? '드라이브의 ‘세븐매물사진’ 폴더를 찾지 못했습니다. 관리자가 설정에서 다시 연결해 주세요' : "구글 드라이브에 저장하지 못했습니다 ($c). 잠시 뒤 다시 보냅니다")];
+    write_file(photo_path($oid, $p['id']), secret_seal(['t' => base64_encode($p['t']), 'd' => $id, 'k' => $k[2], 'c' => $p['code']]));
+    return ['ok' => true];
+}
+
+function photo_big(string $oid, string $id): array
+{
+    $p = photo_read($oid, $id);
+    if (!$p) return ['error' => '아직 올라가지 않은 사진입니다'];
+    $k = drive_token($oid);
+    if (is_string($k)) return ['error' => $k];
+    [$c, $b] = google('GET', GOOGLE_API . '/drive/v3/files/' . rawurlencode($p['d']) . '?alt=media', ['Authorization: Bearer ' . $k[0]]);
+    return $c === 200 ? ['ok' => true, 'photos' => [$id => base64_encode($b)]] : ['error' => $c === 404 ? '관리자 구글 드라이브에서 찾을 수 없습니다' : '구글 드라이브에서 받지 못했습니다'];
+}
+
+// 물건에서 뺀 사진. 드라이브에서는 휴지통으로 보내 30일 동안 되살릴 수 있다
+function photo_drop(string $oid, array $ids): void
+{
+    $k = null;
+    foreach (array_slice($ids, 0, 60) as $id) {
+        $p = photo_read($oid, $id);
+        if (!$p) continue;
+        @unlink(photo_path($oid, $id));
+        $k = $k ?? drive_token($oid);
+        if (is_array($k) && ($p['k'] ?? '') === $k[2]) google('PATCH', GOOGLE_API . '/drive/v3/files/' . rawurlencode($p['d']), ['Authorization: Bearer ' . $k[0], 'Content-Type: application/json'], '{"trashed":true}');
+    }
 }
 
 // ---------- 공적장부 ----------
@@ -262,6 +421,14 @@ $r = edit_file(path('data', $oid), function (array &$store) use ($req, $now, $de
     return handle($store, $req, $now, $dev, $oid, $list);
 });
 
+if (isset($r['photoPut'])) out(photo_put($oid, $r['photoPut']));
+if (isset($r['photoBig'])) out(photo_big($oid, $r['photoBig']));
+if (isset($r['revoke'])) { google('POST', GOOGLE_TOKEN . '/revoke', ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['token' => $r['revoke']])); unset($r['revoke']); }
+if (isset($r['photoDrop'])) {
+    $gone = $r['photoDrop'];
+    unset($r['photoDrop']);
+    if ($gone) photo_drop($oid, $gone);
+}
 if (isset($r['lookup'])) out(ledger($r['lookup'], secret_open(read_file($list)['keys'] ?? '')));
 if (isset($r['mail'])) {
     $sent = send_mail($mine['email'], $r['mail']['subject'], $r['mail']['html']);
@@ -333,7 +500,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         foreach ($store['sessions'] as $k => $s) if ($s['exp'] < $now) unset($store['sessions'][$k]);
         $step = !empty($req['step']);
         $tok = 't' . $id() . $id();
-        $store['sessions'][$tok] = $step && $isAdmin($code) ? ['code' => $code, 'exp' => $now + HOUR / 2, 'step' => true] : ['code' => $code, 'exp' => $now + 12 * HOUR];
+        $store['sessions'][$tok] = $step && $isAdmin($code) ? ['code' => $code, 'exp' => $now + HOUR / 2, 'step' => true] : ['code' => $code, 'exp' => $now + (!empty($req['keep']) ? 30 * 24 : 12) * HOUR]; // 휴대폰은 30일
         $log($code, $step ? '직원관리·설정 열기' : '로그인');
         return ['ok' => true, 'tok' => $tok];
     }
@@ -348,7 +515,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if (!$me || empty($me['use'])) { unset($store['sessions'][$tok]); return ['error' => '관리자가 사용을 막아 둔 코드입니다', 'login' => true]; }
 
     if ($a === 'me') return ['ok' => true, 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'share' => !empty($store['share']['on']), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => !empty(read_file($list)['keys']),
+        'hosted' => true, 'work' => true, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => (bool) array_intersect_key(secret_open(read_file($list)['keys'] ?? ''), ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'logout') { unset($store['sessions'][$tok]); return ['ok' => true]; }
     if ($a === 'copy') { // 이 PC의 물건, 고객, 계약 사본
@@ -383,7 +550,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if (!$admin) return $bad('관리자만 할 수 있습니다');
         $ok = !empty($req['ok']);
         $store['consent'] = ['ok' => $ok, 'at' => $now];
-        if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); }
+        if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); photo_wipe($oid); unset($store['drive']); }
         $log($code, $ok ? '자료 보관에 동의했습니다' : '자료 보관 동의를 거두고 서버 사본을 모두 지웠습니다');
         return ['ok' => true];
     }
@@ -427,6 +594,23 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         return ['ok' => true];
     }
 
+    if ($a === 'photoPut') {
+        if (empty($store['drive']['on'])) return ['error' => '관리자가 구글 드라이브를 연결해야 사진을 올릴 수 있습니다', 'drive' => ''];
+        $p = ['id' => str($req, 'id'), 't' => (string) base64_decode(str($req, 't'), true), 'f' => (string) base64_decode(str($req, 'f'), true), 'code' => $code, 'name' => (trim(cut(preg_replace('/[\\\\\/:*?"<>|\x00-\x1f]+/u', ' ', str($req, 'name')) ?? '', 80)) ?: '물건 사진') . ' ' . substr(str($req, 'id'), -4) . '.jpg'];
+        if (!preg_match(PHOTO, $p['id']) || strncmp($p['t'], "\xFF\xD8\xFF", 3) || strncmp($p['f'], "\xFF\xD8\xFF", 3) || strlen($p['t']) > 60000 || strlen($p['f']) > 3000000) return $bad('사진을 읽지 못했습니다');
+        return ['photoPut' => $p];
+    }
+    if ($a === 'photoGet') {
+        $ids = array_values(array_filter(array_slice(is_array($req['ids'] ?? null) ? $req['ids'] : [], 0, 40), fn($i) => is_string($i) && preg_match(PHOTO, $i)));
+        if (!empty($req['full'])) return $ids ? ['photoBig' => $ids[0]] : $bad('사진을 찾지 못했습니다');
+        $o = [];
+        foreach ($ids as $i) { $p = photo_read($oid, $i); if ($p) $o[$i] = $p['t']; }
+        return ['ok' => true, 'photos' => (object) $o];
+    }
+    if ($a === 'photoDel') { // 함께 보기를 쓰지 않을 때. 올린 사람과 관리자만
+        if (!empty($store['share']['on'])) return ['ok' => true];
+        return ['ok' => true, 'photoDrop' => array_values(array_filter(array_slice(is_array($req['ids'] ?? null) ? $req['ids'] : [], 0, 60), fn($i) => is_string($i) && ($p = photo_read($oid, $i)) && ($admin || $p['c'] === $code)))];
+    }
     if ($a === 'share') {
         if (empty($store['share']['on'])) return ['ok' => true, 'off' => true];
         return share($store, $req, $now, $oid, $code, $admin);
@@ -446,6 +630,20 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $codes = array_map('strval', array_keys($store['staff']));
         sort($codes, SORT_STRING);
         return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel']], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+    }
+    if ($a === 'driveLink') {
+        $k = google_keys();
+        if (!$k) return $bad('프로그램 관리자가 아직 구글 연결을 준비하지 않았습니다');
+        if (empty($store['consent']['ok'])) return $bad('먼저 자료 보관에 동의해 주세요');
+        $key = $id();
+        $store['driveWait'] = ['key' => $key, 'at' => $now];
+        return ['ok' => true, 'was' => $store['drive']['at'] ?? 0, 'url' => GOOGLE_AUTH . '?' . http_build_query(['client_id' => $k[0], 'redirect_uri' => self_url(), 'response_type' => 'code', 'scope' => 'https://www.googleapis.com/auth/drive.file', 'access_type' => 'offline', 'prompt' => 'consent', 'state' => "$oid.$key"])];
+    }
+    if ($a === 'driveCut') {
+        $t = secret_open($store['drive']['refresh'] ?? '')['t'] ?? '';
+        unset($store['drive']);
+        $log('관리자', '구글 드라이브 연결을 끊었습니다');
+        return ['ok' => true] + ($t !== '' ? ['revoke' => $t] : []);
     }
     if ($a === 'shareSet') { // 물건 함께 보기. 켤 때마다 새로 시작한다
         $on = !empty($req['on']);
@@ -524,6 +722,8 @@ function share(array &$store, array $req, int $now, string $oid, string $code, b
         return $o;
     };
     $touched = [];
+    $gone = [];
+    $pics = function (array $v): array { $l = json_decode($v['photos'] ?? '[]', true); return is_array($l) ? array_values(array_filter($l, fn($i) => is_string($i) && preg_match(PHOTO, $i))) : []; };
     $denied = 0;
     $was = $d['rev'];
     foreach ($changes as $c) {
@@ -534,6 +734,7 @@ function share(array &$store, array $req, int $now, string $oid, string $code, b
         if (!empty($c['x'])) {
             if (!$row || !empty($row['x'])) continue;
             if (!$admin && $row['c'] !== $code && !isset($row['v']['map'])) { $denied++; continue; } // 세븐지도에서 내려간 매물은 누구의 PC에서나 빠진다
+            $gone = array_merge($gone, $pics($row['v']));
             $d['rows'][$i] = ['r' => ++$d['rev'], 'x' => 1];
             continue;
         }
@@ -547,11 +748,19 @@ function share(array &$store, array $req, int $now, string $oid, string $code, b
         } elseif (!empty($c['n'])) { // 두 PC에 이미 있던 같은 물건: 빈칸만 채우고 메모는 이어 붙인다
             $next = $row['v'];
             foreach ($set as $k => $v) if (in_array($next[$k] ?? '""', ['""', 'null', '[]'], true)) $next[$k] = $v;
+            if (isset($set['photos'])) $next['photos'] = json_encode(array_slice(array_values(array_unique(array_merge($pics($row['v']), $pics($set)))), 0, 40));
             $m = json_decode($row['v']['memo'] ?? '""', true);
             $n = json_decode($set['memo'] ?? '""', true);
             if (is_string($m) && is_string($n) && $m !== '' && $n !== '' && strpos($m, $n) === false) $next['memo'] = json_encode(strpos($n, $m) === false ? "$m\n$n" : $n, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         } else {
             $next = $set + $row['v'];
+            if (isset($set['photos'], $c['ph']) && is_array($c['ph'])) { // 두 사람이 함께 올린 사진을 모두 남긴다
+                $rem = is_array($c['ph']['rem'] ?? null) ? $c['ph']['rem'] : [];
+                $mine = $pics($set);
+                $late = array_values(array_diff($pics($row['v']), $mine, $rem));
+                $next['photos'] = json_encode(array_slice(array_merge($mine, $late), 0, 40));
+                $gone = array_merge($gone, array_values(array_intersect($pics($row['v']), $rem)));
+            }
             foreach (is_array($c['del'] ?? null) ? $c['del'] : [] as $k) if (is_string($k)) unset($next[$k]);
         }
         if (array_sum(array_map('strlen', $next)) > 800000) return ['error' => '물건 한 건의 내용이 너무 깁니다'];
@@ -572,9 +781,10 @@ function share(array &$store, array $req, int $now, string $oid, string $code, b
     $rows = [];
     foreach ($page + $touched as $i => $x) {
         $row = $d['rows'][$i] ?? ['x' => 1];
+        if (!empty($req['lite'])) unset($row['v']['map']); // 휴대폰은 지도 원본을 받지 않는다
         $rows[] = ['id' => (string) $i] + (empty($row['x']) ? ['v' => (object) $row['v']] : ['x' => 1]);
     }
-    return ['ok' => true, 'epoch' => $epoch, 'rev' => count($new) > count($page) ? end($page) : $d['rev'], 'more' => count($new) > count($page), 'denied' => $denied, 'rows' => $rows];
+    return ['ok' => true, 'epoch' => $epoch, 'rev' => count($new) > count($page) ? end($page) : $d['rev'], 'more' => count($new) > count($page), 'denied' => $denied, 'rows' => $rows, 'photoDrop' => $gone];
 }
 
 // 출근에서 퇴근까지의 순서가 맞는지 본다. 문제가 없으면 빈 글자
@@ -760,10 +970,16 @@ function developer(array &$own, array $req, string $oid, string $list, callable 
                 'last' => $copies[0]['at'] ?? 0, 'n' => array_map(fn($i) => array_sum(array_map(fn($c) => $c['n'][$i], $copies)), [0, 1, 2])];
         }
         $k = secret_open(read_file($list)['keys'] ?? '');
-        return ['ok' => true, 'offices' => $rows, 'keys' => ['data' => !empty($k['data']), 'land' => !empty($k['land'])]];
+        return ['ok' => true, 'offices' => $rows, 'keys' => ['data' => !empty($k['data']), 'land' => !empty($k['land']), 'google' => !empty($k['gid']) && !empty($k['gsecret'])]];
     }
     if ($a === 'ledgerKeys') { // 빈칸으로 두면 전에 넣은 키를 그대로 쓴다
         $k = secret_open(read_file($list)['keys'] ?? '');
+        foreach (['gid' => '/^[\w.-]{20,200}\.apps\.googleusercontent\.com$/D', 'gsecret' => '/^[\w-]{15,100}$/D'] as $n => $rx) { // 구글 연결
+            $x = trim(str($req, $n));
+            if ($x === '') continue;
+            if (!preg_match($rx, $x)) return ['error' => $n === 'gid' ? '구글 클라이언트 ID를 다시 복사해 넣어 주세요' : '구글 클라이언트 보안 비밀번호를 다시 복사해 넣어 주세요'];
+            $k[$n] = $x;
+        }
         foreach (['data', 'land'] as $n) {
             $x = trim(str($req, $n));
             if ($x === '') continue;
@@ -773,7 +989,7 @@ function developer(array &$own, array $req, string $oid, string $list, callable 
         }
         $s = secret_seal($k);
         edit_file($list, function (array &$d) use ($s): void { $d['keys'] = $s; });
-        $log('개발자', '공공데이터 인증키를 저장했습니다');
+        $log('개발자', '인증키를 저장했습니다');
         return ['ok' => true];
     }
     if (!isset($all[$id])) return ['error' => '없는 업소입니다'];
@@ -810,6 +1026,7 @@ function developer(array &$own, array $req, string $oid, string $list, callable 
         @unlink(path('data', $id) . '.lock');
         @unlink(path('work', $id));
         @unlink(path('share', $id));
+        photo_wipe($id);
         @unlink(path('work', $id) . '.lock');
         $log('개발자', $all[$id]['email'] . ' 업소의 서버 자료 삭제');
         return ['ok' => true];

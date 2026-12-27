@@ -62,3 +62,8 @@ td.r,th.r{text-align:right;white-space:nowrap}
 .step{display:flex;gap:6px;align-items:center;justify-content:flex-end;white-space:nowrap}.step button{min-width:36px;padding:4px 0;font-size:18px}.score b{font-size:24px;margin-right:8px}
 #work .head{margin-top:32px}#work .head:first-child{margin-top:0}#work .head h2{margin:0}#work .head .row{display:flex;flex-wrap:wrap;gap:8px}#work select{width:auto;margin:0}#work td small{display:block;color:var(--soft)}#work .sum td{border-top:2px solid var(--line);font-weight:700}#work .gr{font-weight:700;white-space:nowrap}#work .gr[data-g="1"]{color:var(--ok)}#work .gr[data-g="5"]{color:var(--err)}#work+.two{margin-top:32px}
 @media(max-width:600px){.goals li{grid-template-columns:1fr auto}.goals progress{grid-column:1/-1;order:9}}
+
+/* 물건 사진, 휴대폰 연결 */
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.ph figure{margin:0}.ph img{display:block;width:100%;height:110px;object-fit:cover;border-radius:5px;background:var(--tint)}.ph figcaption{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-top:4px}.ph button{padding:4px 10px;font-size:15px}
+.photos button{padding:0;border:0;overflow:hidden}#phBig{width:auto;max-width:96vw;padding:12px}#phBig img{display:block;max-width:92vw;max-height:80vh;margin-bottom:10px}
+.qr{display:block;width:230px;margin:12px auto}

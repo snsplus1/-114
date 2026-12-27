@@ -16,7 +16,9 @@ globalThis.Share = (() => {
       const v = pack(p), b = base[p.id]; if (size(v) > BIG) continue;
       if (!b) { out.push({ id: p.id, n: 1, set: v }); bytes += size(v); continue; }
       const set = {}, del = Object.keys(b).filter(k => !(k in v)); for (const k in v) if (v[k] !== b[k]) set[k] = v[k];
-      if (Object.keys(set).length || del.length) { out.push({ id: p.id, set, del }); bytes += size(set); }
+      // 사진은 넣고 뺀 것만 알려, 두 사람이 함께 올려도 모두 남게 한다
+      const was = b.photos ? JSON.parse(b.photos) : [], ph = set.photos ? { ph: { add: p.photos.filter(x => !was.includes(x)), rem: was.filter(x => !p.photos.includes(x)) } } : {};
+      if (Object.keys(set).length || del.length) { out.push({ id: p.id, set, del, ...ph }); bytes += size(set); }
     }
     return out;
   }
@@ -90,7 +92,7 @@ globalThis.Share = (() => {
     return `<h2>물건 함께 보기</h2>${!m.hosted ? '<p>서버를 연결하면 사무소 직원들이 같은 물건 목록을 함께 보고 고칠 수 있습니다. 지금은 이 PC에서 등록한 물건만 보입니다.</p>' : m.share === undefined ? '<p>관리자 서버가 아직 새 버전이 아닙니다. 프로그램 관리자가 서버 파일을 새로 올리면 쓸 수 있습니다.</p>' : m.share ? `<p>켜져 있습니다. 직원이 등록하거나 고친 물건이 30초 안에 다른 직원 PC에도 나타납니다.</p>${b('shareOff', '함께 보기 끄기')}` : m.consent ? `<p>켜면 사무소 직원들이 같은 물건 목록을 함께 보고 고칩니다.</p>${b('shareOn', '함께 보기 켜기', 1)}` : '<p>먼저 자료 보관에 동의해야 켤 수 있습니다.</p>'}`;
   }
   async function act(a) {
-    const go = a === 'shareOn', r = await Gate.form(go ? `<h2>물건을 함께 볼까요?</h2><ul class="help"><li>이 사무소의 모든 직원이 <b>의뢰인 이름과 전화, 메모까지</b> 모든 물건을 봅니다.</li><li>각 PC에 이미 등록한 물건도 모두 합칩니다. 같은 물건을 두 PC에 따로 등록했으면 두 번 보이니 하나를 지워 주세요.</li><li>누구나 고칠 수 있고, 삭제는 등록한 직원과 관리자만 할 수 있습니다.</li><li>고객, 통화, 계약은 함께 보지 않습니다.</li></ul>` : '<h2>함께 보기를 끌까요?</h2><p>서버의 공유 목록을 지웁니다. 각 PC에는 지금까지 받은 물건이 남고, 이후에 고친 내용은 서로 보이지 않습니다.</p>', () => Gate.call('shareSet', { on: go }), true);
+    const go = a === 'shareOn', r = await Gate.form(go ? `<h2>물건을 함께 볼까요?</h2><ul class="help"><li>이 사무소의 모든 직원이 <b>의뢰인 이름과 전화, 메모, 사진까지</b> 모든 물건을 봅니다.</li><li>각 PC에 이미 등록한 물건도 모두 합칩니다. 같은 물건을 두 PC에 따로 등록했으면 두 번 보이니 하나를 지워 주세요.</li><li>누구나 고칠 수 있고, 삭제는 등록한 직원과 관리자만 할 수 있습니다.</li><li>고객, 통화, 계약은 함께 보지 않습니다.</li></ul>` : '<h2>함께 보기를 끌까요?</h2><p>서버의 공유 목록을 지웁니다. 각 PC에는 지금까지 받은 물건이 남고, 이후에 고친 내용은 서로 보이지 않습니다.</p>', () => Gate.call('shareSet', { on: go }), true);
     if (!r) return; Gate.me.share = go; await sync(); await window.admin(); say(go ? '함께 보기를 켰습니다.' : '함께 보기를 껐습니다.');
   }
   return { pack, unpack, plan, apply, rebase, gone, soon, sync, start, restored, html, box, act, get on() { return on(); } };

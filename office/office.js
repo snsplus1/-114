@@ -125,19 +125,22 @@ const edit = (title, groups, o, extra = '') => new Promise(done => {
 });
 const i0 = c => !c.staff && !byId('contracts', c.id); // 새 계약의 담당은 만든 사람
 async function saveRow(k, old, groups, title, extra) {
-  let c = await edit(title, groups, old, extra);
+  const photo = k === 'props', wait = edit(title, groups, old, extra + (photo ? Photos.box(old) : '')); if (photo) Photos.bind();
+  let c = await wait;
   if (!c) return null;
+  if (photo) { try { const l = await Photos.done(); if (l.length || c.photos) c.photos = l; } catch (e) { say(`사진을 저장하지 못했습니다: ${e.message}`); return null; } }
   if (k === 'props' && Share.on && old?.id) { const cur = byId(k, old.id); if (!cur) { draw(); say('그사이 다른 직원이 삭제한 물건이라 저장하지 않았습니다.'); return null; } c = Share.rebase(c, old, cur); }
   c.id ||= Gate.id(); c.by ||= Gate.me.name; if (k === 'contracts' && i0(c)) c.staff = Gate.me.code; c.edited = today();
   const i = DB[k].findIndex(x => x.id === c.id);
   if (i < 0) DB[k].unshift(c); else DB[k][i] = c;
   await persist(k); draw(); say('저장했습니다.');
+  if (photo) { Photos.forget((old?.photos || []).filter(x => !c.photos?.includes(x))); Photos.sync(); }
   return c;
 }
 async function remove(k, id, what, warn = '') {
   const ok = await Gate.form(`<h2>삭제할까요?</h2><p>${esc(what)}</p><p>${warn}삭제하면 되돌릴 수 없습니다.</p>`, async () => ({ ok: true }), true);
   if (!ok) return;
-  if (k === 'props') await Share.gone([id]);
+  if (k === 'props') { await Share.gone([id]); Photos.forget(byId(k, id)?.photos || []); }
   DB[k] = DB[k].filter(x => x.id !== id); await persist(k); draw(); say('삭제했습니다.');
 }
 
@@ -248,6 +251,7 @@ view.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const { act, id } = b.dataset, x = id && !['admin', 'staff', 'work'].includes(tab) ? byId(tab, id) : null;
   try {
+    if (act === 'driveOn' || act === 'driveOff') return await Photos.act(act);
     if (act === 'shareOn' || act === 'shareOff') return await Share.act(act);
     if (act.startsWith('work')) return await WorkUI.act(b);
     if (tab === 'admin' || tab === 'staff') return await adminAct(act, id, b);
@@ -285,7 +289,7 @@ view.addEventListener('click', async e => {
 
 // ---------- 세븐지도 연동 ----------
 const safe = u => (/^(https?:|data:image\/)/.test(u || '') ? esc(u) : '');
-const pic = p => (p.images?.length ? `<button type="button" class="pic" data-act="view" data-id="${p.id}" aria-label="사진 ${p.images.length}장 보기"><img src="${safe(p.images[0])}" alt="" loading="lazy"><span>${p.images.length}장</span></button>` : '');
+const pic = p => { const l = Photos.srcs(p); return l.length ? `<button type="button" class="pic" data-act="view" data-id="${p.id}" aria-label="사진 ${l.length}장 보기">${Photos.img(l[0], '')}<span>${l.length}장</span></button>` : ''; };
 const MAP = { cfg: {}, st: {}, busy: '' };
 const mapNote = () => {
   if (MAP.busy) return MAP.busy;
@@ -366,7 +370,7 @@ async function mapSetup() {
 const FIELD = { no: '지도 매물번호', mk_no: '매경 매물번호', naver_id: '네이버 매물번호', category: '물건종류', trade_type: '거래', real_area: '전용면적(㎡)', supply_area: '공급·계약면적(㎡)', floor: '해당층', all_floor: '전체층', direction: '방향', rooms: '방', toilets: '욕실·화장실', parking: '주차', parking_count: '주차대수', move_in_date: '입주가능일', completion_date: '사용승인일', built_date: '사용승인일', building_use: '건축물 용도', manage_fee: '관리비(만원)', loan: '융자(만원)', key_money: '권리금(만원)', current_biz: '현재 업종', violation: '위반건축물', exclusivity: '전속·협력', contract_status: '계약 상태', ad_period: '광고 기간', office_name: '중개사무소', agent_name: '담당', updated_at: '수정한 때' };
 function viewProp(p) {
   const box = $('#edit'), m = p.map || {}, rows = [['출처', p.src || '직접 등록'], ['금액', price(p)], ['관리비', short(p.fee)], ['의뢰인', [p.owner, p.phone].filter(Boolean).join(' ')], ...Object.entries(FIELD).map(([k, t]) => [t, m[k]]), ['시설', (m.options || []).join(', ')], ['메모', p.memo]].filter(([, v]) => v !== undefined && v !== null && v !== '');
-  box.innerHTML = `<div><h2>${esc(F.full(p))}</h2>${p.title ? `<p><b>${esc(p.title)}</b></p>` : ''}${p.images?.length ? `<div class="photos">${p.images.map((u, i) => `<a href="${safe(u)}" target="_blank" rel="noopener"><img src="${safe(u)}" alt="사진 ${i + 1}" loading="lazy"></a>`).join('')}</div>` : '<p class="help">사진이 없습니다.</p>'}<div class="scroll"><table class="kv">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>${m.desc ? `<h3>매물설명</h3><p class="desc">${esc(m.desc)}</p>` : ''}<div class="acts"><button type="button" class="main no">닫기</button></div></div>`;
+  box.innerHTML = `<div><h2>${esc(F.full(p))}</h2>${p.title ? `<p><b>${esc(p.title)}</b></p>` : ''}${Photos.srcs(p).length ? `<div class="photos">${Photos.srcs(p).map((s, i) => (s.id ? `<button type="button" data-big="${s.id}">${Photos.img(s, `사진 ${i + 1}`)}</button>` : `<a href="${safe(s.u)}" target="_blank" rel="noopener">${Photos.img(s, `사진 ${i + 1}`)}</a>`)).join('')}</div>` : '<p class="help">사진이 없습니다.</p>'}<div class="scroll"><table class="kv">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>${m.desc ? `<h3>매물설명</h3><p class="desc">${esc(m.desc)}</p>` : ''}<div class="acts"><button type="button" class="main no">닫기</button></div></div>`;
   box.oninput = null; box.oncancel = null; box.querySelector('.no').onclick = () => box.close(); box.showModal(); box.scrollTop = 0;
 }
 
@@ -391,7 +395,8 @@ ${table(['코드', '이름', '프로그램 사용', '엑셀 바로 저장', '할
 <h2>사무소 정보</h2><p>${esc(DB.shop.name || '아직 넣지 않았습니다')} ${esc(DB.shop.tel || '')}</p><button type="button" data-act="shop">사무소 정보 수정</button>
 <h2>관리자 서버</h2>${conn ? `<p>연결되어 있습니다. 직원 PC에서는 아래 코드를 넣으면 됩니다.</p>${Gate.me.hosted ? `<p>${Gate.me.consent ? `물건, 고객, 계약 사본을 서버에 저장하고 있습니다. ${note?.error ? `<b>마지막 저장 실패: ${esc(note.error)}.</b>` : note?.at ? `마지막 저장: ${time(note.at)}` : '곧 처음 저장합니다.'} <button type="button" data-act="agreeOff">동의 거두고 사본 지우기</button>` : '물건, 고객, 계약은 이 PC에만 저장됩니다. <button type="button" data-act="agreeOn">서버에 사본 저장</button>'}</p>` : ''}<button type="button" data-act="code">직원용 연결 코드 복사</button> <button type="button" data-act="cut">연결 끊기</button>${(Gate.me.dev || (maker && !Gate.me.hosted)) && conn.token === mine ? ' <button type="button" data-act="serverFile">서버 파일 저장</button>' : ''}` : `<p>지금은 이 PC에서만 직원 코드가 통합니다. 다른 PC의 직원을 관리하고 메일을 받으려면 서버를 연결하세요. 서버에서는 관리자 비밀번호와 직원을 새로 등록합니다.</p><p><button type="button" class="main" data-act="join">서버 연결하기</button></p>${maker ? `<details><summary>직접 운영하는 서버 만들기 (개발자용)</summary><ol><li><button type="button" data-act="serverFile">서버 파일 저장</button>을 눌러 office.php를 받습니다. 연결 암호가 들어 있으니 다른 사람에게 주지 마세요.</li><li>호스팅어 hPanel에서 웹사이트의 파일 관리자를 열고 public_html 안에 office.php를 올립니다.</li><li>크롬에서 https://내도메인/office.php 를 한 번 열어 오류가 없는지 봅니다. 그 뒤로는 열 일이 없습니다.</li><li>그 주소로 <button type="button" data-act="link">연결하기</button></li></ol></details><details><summary>호스팅 없이 구글로 연결하기</summary><ol><li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Apps Script 새 프로젝트</a>를 관리자 구글 계정으로 엽니다.</li><li><button type="button" data-act="script">서버 코드 복사</button>한 내용을 붙여 넣고 저장합니다.</li><li>배포, 새 배포, 웹 앱을 고릅니다. 실행 계정은 ‘나’, 액세스 권한은 ‘모든 사용자’입니다.</li><li>나온 웹 앱 주소로 <button type="button" data-act="link">연결하기</button></li></ol></details>` : ''}`}
 
-${Share.box()}</section><section>${await Backup.html()}</section></div>${Gate.me.dev ? '<h2>업소 관리 (개발자)</h2><p class="help">이 서버를 쓰는 모든 업소입니다. 자료를 열면 그 업소의 사용 기록에도 남습니다.</p><div id="offices"><p class="help">불러오는 중입니다.</p></div>' : ''}`;
+${Share.box()}
+${Photos.drives()}</section><section>${await Backup.html()}</section></div>${Gate.me.dev ? '<h2>업소 관리 (개발자)</h2><p class="help">이 서버를 쓰는 모든 업소입니다. 자료를 열면 그 업소의 사용 기록에도 남습니다.</p><div id="offices"><p class="help">불러오는 중입니다.</p></div>' : ''}`;
   if (Gate.me.dev) await offices();
 }
 async function done(p, t) { const r = await p; if (r.error) say(r.error + '.'); else if (t) say(t); await admin(); }
@@ -416,7 +421,7 @@ async function adminAct(act, id, el) {
     if (!r) return;
     let t = await Gate.get('serverToken'); if (!t) { t = Gate.id() + Gate.id(); await Gate.set('serverToken', t); }
     const read = async f => (await fetch(f)).text(), bg = await read('background.js'), of = n => bg.match(new RegExp(`const ${n} = '([^']+)'`))[1]; // 승인 시트 주소는 한곳에만 적어 둔다
-    const php = Object.entries({ __TOKEN__: t, __MAIL__: r.mail, __CHECK_URL__: of('REPORT_URL'), __CHECK_TOKEN__: of('REPORT_TOKEN') }).reduce((s, [a, b]) => s.replace(a, () => b), await read('server/office.php.txt'));
+    const php = Object.entries({ __TOKEN__: t, __MAIL__: r.mail, __CHECK_URL__: of('REPORT_URL'), __CHECK_TOKEN__: of('REPORT_TOKEN'), __MOBILE__: btoa(unescape(encodeURIComponent(await read('server/mobile.html.txt')))) }).reduce((s, [a, b]) => s.replace(a, () => b), await read('server/office.php.txt'));
     Gate.save(new Blob([php], { type: 'application/octet-stream' }), 'office.php'); return say('office.php를 저장했습니다. 다운로드 폴더에서 확인해 주세요.');
   }
   if (act === 'link') { if (!Gate.LIVE) return say('데모에서는 서버를 연결할 수 없습니다.'); const r = await Gate.form('<h2>관리자 서버 연결</h2><label>서버 주소<input name="u" inputmode="url" required autocomplete="off" value="' + esc(await Gate.get('serverUrl') || Gate.SERVER) + '"></label>', async v => Gate.useServer(v('u').trim(), await Gate.get('serverToken')), true); if (r) location.reload(); return; }
@@ -479,7 +484,7 @@ async function offices() {
   const r = await Gate.call('offices'), box = $('#offices'); if (!box) return;
   if (r.error) { box.innerHTML = `<p class="help">${esc(r.error)}.</p>`; return; }
   OF = r.offices;
-  box.innerHTML = `<p>공적장부 인증키: 건축물대장 ${r.keys?.data ? '등록됨' : '<b>없음</b>'}, 토지·공시가격 ${r.keys?.land ? '등록됨' : '<b>없음</b>'} <button type="button" data-act="ofKeys">인증키 넣기</button></p><p><button type="button" class="main" data-act="ofAll">모든 업소 자료 한 번에 보기</button></p>` + table(['업소', '이메일', '연결한 날', '직원', '물건 / 고객 / 계약', '마지막 저장', '서버 사용', '할 일'], OF.map(o => `<tr><td><b>${esc(o.shop || '이름 없음')}</b>${o.mine ? ' (내 업소)' : ''}</td>${td(o.email)}${td(o.at ? new Date(o.at).toLocaleDateString('ko-KR') : '-')}<td class="r">${o.staff}</td>${td(o.consent ? many(o.n) : '동의 안 함')}${td(o.last ? time(o.last) : '-')}<td><input type="checkbox" data-act="ofUse" data-id="${esc(o.id)}" aria-label="${esc(o.shop || o.email)} 서버 사용"${o.use ? ' checked' : ''}${o.mine ? ' disabled' : ''}></td><td><div class="row">${btn('ofView', esc(o.id), '보기')}${o.mine ? '' : btn('ofDel', esc(o.id), '삭제')}</div></td></tr>`), '연결한 업소가 없습니다.');
+  box.innerHTML = `<p>공적장부 인증키: 건축물대장 ${r.keys?.data ? '등록됨' : '<b>없음</b>'}, 토지·공시가격 ${r.keys?.land ? '등록됨' : '<b>없음</b>'} <button type="button" data-act="ofKeys">인증키 넣기</button></p><p>구글 드라이브 연결 준비: ${r.keys?.google ? '완료' : '<b>아직</b>'} <button type="button" data-act="ofGoogle">구글 연결 준비</button></p><p><button type="button" class="main" data-act="ofAll">모든 업소 자료 한 번에 보기</button></p>` + table(['업소', '이메일', '연결한 날', '직원', '물건 / 고객 / 계약', '마지막 저장', '서버 사용', '할 일'], OF.map(o => `<tr><td><b>${esc(o.shop || '이름 없음')}</b>${o.mine ? ' (내 업소)' : ''}</td>${td(o.email)}${td(o.at ? new Date(o.at).toLocaleDateString('ko-KR') : '-')}<td class="r">${o.staff}</td>${td(o.consent ? many(o.n) : '동의 안 함')}${td(o.last ? time(o.last) : '-')}<td><input type="checkbox" data-act="ofUse" data-id="${esc(o.id)}" aria-label="${esc(o.shop || o.email)} 서버 사용"${o.use ? ' checked' : ''}${o.mine ? ' disabled' : ''}></td><td><div class="row">${btn('ofView', esc(o.id), '보기')}${o.mine ? '' : btn('ofDel', esc(o.id), '삭제')}</div></td></tr>`), '연결한 업소가 없습니다.');
 }
 // ---------- 개발자: 업소 자료의 모든 항목 보기와 엑셀 ----------
 const flat = (groups, first) => groups.flatMap(([h, fs], i) => fs.filter(f => f[2] !== 'rrn').map(([k, l, kind]) => [k, i < first ? l : `${h} ${l}`, kind]));
@@ -527,6 +532,11 @@ async function allOffices(el) {
   box.oninput = box.oncancel = null; box.querySelector('.no').onclick = () => box.close(); showData(box.querySelector('#copy'), sets.length ? sets : [{ shop: '', who: '', data: {} }], '모든 업소'); say(''); box.showModal(); box.scrollTop = 0;
 }
 async function officesAct(act, id, el) {
+  if (act === 'ofGoogle') {
+    const c = await Gate.get('conn');
+    if (!await Gate.form(`<h2>구글 드라이브 연결 준비</h2><p>한 번 넣으면 이 서버를 쓰는 모든 업소의 관리자가 자기 구글 드라이브를 연결할 수 있습니다.</p><ol><li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">구글 클라우드</a>에서 프로젝트를 만들고 Google Drive API를 ‘사용’으로 켭니다.</li><li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google 인증 플랫폼</a>에서 앱 이름과 이메일을 넣고, 대상은 ‘외부’로 고른 뒤 <b>앱을 게시</b>합니다. 게시하지 않으면 7일마다 연결이 끊깁니다.</li><li>클라이언트 만들기에서 ‘웹 애플리케이션’을 고르고, 승인된 리디렉션 URI에 아래 주소를 넣습니다.<br><b>${esc(c?.url || '')}</b></li><li>나온 ID와 보안 비밀번호를 여기에 붙여 넣습니다.</li></ol><label>클라이언트 ID<input name="i" required autocomplete="off"></label><label>클라이언트 보안 비밀번호<input name="s" type="password" required autocomplete="off"></label>`, v => Gate.call('ledgerKeys', { gid: v('i'), gsecret: v('s') }), true)) return;
+    const m = await Gate.call('me'); if (m.ok) Gate.me.driveReady = m.driveReady; await window.admin(); return say('저장했습니다. 이제 설정에서 구글 드라이브를 연결할 수 있습니다.');
+  }
   if (act === 'ofKeys') {
     if (!await Gate.form(`<h2>공적장부 인증키</h2><p>한 번 넣으면 이 서버를 쓰는 모든 업소가 함께 씁니다. 공공데이터포털 키는 서버에만 있고, 브이월드 키는 조회할 때 업소의 크롬으로 전달됩니다. 빈칸은 전에 넣은 키를 그대로 둡니다.</p><label>공공데이터포털 인증키 (건축HUB 건축물대장정보 서비스)<input name="d" type="password" autocomplete="off"></label><p><a href="https://www.data.go.kr/data/15134735/openapi.do" target="_blank" rel="noopener">공공데이터포털에서 활용신청</a></p><label>브이월드 인증키 (서비스 주소: jh1.nice314.com)<input name="l" type="password" autocomplete="off"></label><p><a href="https://www.vworld.kr/v4po_openapi_s001.do" target="_blank" rel="noopener">브이월드 오픈API에서 인증키 발급</a></p>`, async v => (v('d').trim() || v('l').trim() ? Gate.call('ledgerKeys', { data: v('d'), land: v('l') }) : { error: '인증키를 넣어 주세요' }), true)) return;
     await offices(); say('인증키를 저장했습니다. 확인하는 중입니다.');
@@ -550,6 +560,12 @@ async function officesAct(act, id, el) {
 }
 
 // ---------- 시작 ----------
+$('#phone').onclick = async () => {
+  const c = await Gate.get('conn'), url = c && `${c.url}?m#${c.token}`, m = Gate.me; if (!m.mobile) return say('관리자 서버가 아직 새 버전이 아니라 휴대폰을 연결할 수 없습니다.');
+  const r = await Gate.form(`<h2>휴대폰 연결</h2><p>휴대폰 카메라로 QR 코드를 찍어 열고, 직원 코드와 비밀번호로 로그인하세요.</p>${Qr.svg(url) || ''}<p>열린 화면에서 ‘홈 화면에 추가’를 누르면 앱처럼 쓸 수 있습니다.</p>${m.share ? '' : '<p><b>설정에서 ‘물건 함께 보기’를 켜야 휴대폰에서 물건을 볼 수 있습니다.</b></p>'}<p class="help">이 주소에는 사무소 연결 암호가 들어 있습니다. 우리 직원에게만 알려 주세요.</p><p><button type="button" id="phoneCopy">주소 복사</button></p>`, async () => ({ ok: true }));
+  return r;
+};
+document.addEventListener('click', async e => { if (e.target.id !== 'phoneCopy') return; const c = await Gate.get('conn'); await navigator.clipboard.writeText(`${c.url}?m#${c.token}`); e.target.textContent = '복사했습니다'; });
 $('#out').onclick = Gate.logout; $('#look').onclick = Look.open;
 $('#pw').onclick = async () => { if (await Gate.form(`<h2>비밀번호 변경</h2><label>지금 비밀번호<input name="o" type="password" required autocomplete="current-password"></label><label>새 비밀번호<input name="p" type="password" required autocomplete="new-password"></label><label>한 번 더<input name="q" type="password" required autocomplete="new-password"></label>`, async v => (v('p') !== v('q') ? { error: '두 비밀번호가 다릅니다' } : Gate.call('password', { old: v('o'), pw: v('p') })), true)) say('비밀번호를 바꿨습니다.'); };
 function demoData() {
@@ -572,7 +588,7 @@ function demoData() {
   if (Gate.LIVE) for (const k of Object.keys(DB)) DB[k] = (await Gate.get('biz_' + k)) || DB[k];
   $('#who').textContent = me.name;
   if (me.waiting) document.querySelector('[data-t=staff]').textContent = `직원관리 (요청 ${me.waiting})`;
-  $('#tabs').hidden = view.hidden = false; CallUI.start(); WorkUI.start(); await Share.start();
+  $('#tabs').hidden = view.hidden = false; CallUI.start(); WorkUI.start(); await Share.start(); Photos.start(); $('#phone').hidden = !me.hosted;
   await go('work');
   if (Gate.LIVE) { autoMap(); setInterval(autoMap, 60000); pushCopy(); setInterval(pushCopy, 20000); const t = await Gate.get('bkSay'); if (t) { await Gate.drop('bkSay'); say(t); } }
   // 예전에 동의한 업소: 새로 보관하는 자료는 따로 동의를 받은 뒤에만 보낸다
