@@ -7,7 +7,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px;padding:0 max(20px,4vw);background:var(-
 td .pic{position:relative;display:block;padding:0;border:0;width:84px;height:60px;border-radius:5px;overflow:hidden}.pic img{width:100%;height:100%;object-fit:cover;display:block}.pic span{position:absolute;right:0;bottom:0;padding:0 6px;background:#14181f;color:#fff;font-size:13px;font-weight:400}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:14px 0}.photos img{width:100%;height:140px;object-fit:cover;border-radius:5px;display:block}.kv th{width:170px;text-align:left}.desc{white-space:pre-wrap}
 .empty{padding:40px 0;color:var(--soft)}td .row{display:flex;flex-wrap:wrap;gap:6px}td button{padding:4px 10px;font-size:15px}#list td:not(:first-child):not(:has(small)){white-space:nowrap}#list td small{white-space:normal}td .row{flex-wrap:nowrap!important}.k .row{flex-wrap:wrap!important;width:270px}.k td{word-break:keep-all}.two .head{margin-top:26px}.two .head h2{margin:0}
-td.r{text-align:right;white-space:nowrap}
+td.r,th.r{text-align:right;white-space:nowrap}
 #msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);margin:0;padding:11px 18px;border-radius:6px;background:var(--ink);color:var(--bg);font-weight:700;z-index:9;max-width:92vw}#msg:empty{display:none}
 #edit{max-width:980px;max-height:92vh}#edit h2{margin-top:0}#edit h3{margin:24px 0 8px;font-size:18px;border-bottom:2px solid var(--link);padding-bottom:4px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}.grid .wide{grid-column:1/-1}textarea{display:block;width:100%;margin-top:4px;padding:9px 11px;border:1px solid var(--edge);border-radius:6px;font:inherit;font-weight:400;resize:vertical}
@@ -52,3 +52,13 @@ td.r{text-align:right;white-space:nowrap}
 
 /* 영수증 고르기, 양식 안내 */
 .tools p.warn{color:var(--err);font-weight:700}.rc{padding:14px 0}.rc>label{display:block}.rc .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.rc [data-what]{display:grid;justify-items:start;gap:2px;min-width:104px}.rc [data-what] small{font-weight:400}.rc [aria-pressed=true]{outline:3px solid var(--deep);font-weight:700}
+.rc h3{margin:16px 0 8px}
+
+/* 오늘 할 일, 직원관리 */
+.workday .state{font-size:18px;margin:0 0 12px}.workday .state b{font-size:24px;margin-right:8px}.marks{display:flex;flex-wrap:wrap;gap:8px}.marks button{min-height:48px;padding:10px 20px}
+.log{list-style:none;margin:14px 0;padding:0;border-top:1px solid var(--line)}.log li{padding:8px 0;border-bottom:1px solid var(--line)}.log time{display:inline-block;min-width:60px;font-weight:700;font-variant-numeric:tabular-nums}.log small{color:var(--soft)}
+.hand{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}.hand label{margin:0}
+.goals{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.goals li{display:grid;grid-template-columns:minmax(150px,1.4fr) minmax(60px,1fr) minmax(70px,auto) 132px;gap:8px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.goals li:first-child{grid-template-columns:1fr auto}.goals small{display:block;color:var(--soft)}.goals progress{width:100%;height:10px;accent-color:var(--deep)}.goals strong{text-align:right;font-variant-numeric:tabular-nums}.goals .ok b::after{content:' ✓';color:var(--ok)}
+.step{display:flex;gap:6px;align-items:center;justify-content:flex-end;white-space:nowrap}.step button{min-width:36px;padding:4px 0;font-size:18px}.score b{font-size:24px;margin-right:8px}
+#work .head{margin-top:32px}#work .head:first-child{margin-top:0}#work .head h2{margin:0}#work .head .row{display:flex;flex-wrap:wrap;gap:8px}#work select{width:auto;margin:0}#work td small{display:block;color:var(--soft)}#work .sum td{border-top:2px solid var(--line);font-weight:700}#work .gr{font-weight:700;white-space:nowrap}#work .gr[data-g="1"]{color:var(--ok)}#work .gr[data-g="5"]{color:var(--err)}#work+.two{margin-top:32px}
+@media(max-width:600px){.goals li{grid-template-columns:1fr auto}.goals progress{grid-column:1/-1;order:9}}

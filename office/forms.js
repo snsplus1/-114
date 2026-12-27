@@ -63,10 +63,12 @@ globalThis.Forms = (() => {
 
   // 영수증에 저절로 들어갈 값. 명목마다 계약의 금액과 날짜를 가져온다
   const PAID = { 계약금: ['down', 'date'], 중도금: ['mid', 'midDate'], 잔금: ['rest', 'restDate'], 월세: ['rent', ''], 중개보수: ['brokerFee', 'restDate'] };
-  const paid = (c, what) => ({ amount: String(n(c[PAID[what][0]]) || ''), date: c[PAID[what][1]] || '', from: names(c, 1), memo: '' });
+  // 영수인: 매매는 매도인, 전세와 월세는 임대인. 법인은 생년월일 대신 법인등록번호를 쓴다
+  const taker = c => { const a = side(c, 0); return { toName: names(c, 0), toCeo: corp(a) ? a.ceo || '' : '', toBirth: (corp(a) ? a.corp : a.birth) || '', toPhone: a.phone || '', toAddr: a.addr || '' }; };
+  const paid = (c, what) => ({ amount: String(n(c[PAID[what][0]]) || ''), date: c[PAID[what][1]] || '', from: names(c, 1), memo: '', ...taker(c) });
   function receipt(c, p, o, r = {}) {
     const [A] = sides(c), what = r.what || '계약금', fee = what === '중개보수', old = paid(c, what), val = r.amount ?? old.amount; r = { ...old, ...r };
-    const one = () => `<section class="half"><h1>영 수 증</h1><p class="to">${t(r.from)} 귀하</p><p class="big">${won(val)}</p><table>${row(['명목', `${esc(c.trade)} 계약의 ${esc(what)}`])}${row(['부동산의 표시', t(r.place || full(p))])}${r.memo ? row(['비고', t(r.memo)]) : ''}</table><p>위 금액을 정히 영수합니다.</p><p class="date">${day(r.date)}</p>${fee ? agent(o) : party(`영수인<br>(${A})`, { ...side(c, 0), name: names(c, 0) })}</section>`;
+    const one = () => `<section class="half"><h1>영 수 증</h1><p class="to">${t(r.from)} 귀하</p><p class="big">${won(val)}</p><table>${row(['명목', `${esc(c.trade)} 계약의 ${esc(what)}`])}${row(['부동산의 표시', t(r.place || full(p))])}${r.memo ? row(['비고', t(r.memo)]) : ''}</table><p>위 금액을 정히 영수합니다.</p><p class="date">${day(r.date)}</p>${fee ? agent(o) : party(`영수인<br>(${A})`, { ...side(c, 0), name: r.toName, ceo: r.toCeo, birth: r.toBirth, corp: r.toBirth, phone: r.toPhone, addr: r.toAddr })}</section>`;
     return one() + '<hr class="cut">' + one() + RIGHTS;
   }
   function privacy(who, o) {
