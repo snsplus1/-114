@@ -33,8 +33,18 @@ globalThis.MapSync = (() => {
   }
   const kept = p => p.owner || p.phone || p.memo || ['계약중', '거래완료'].includes(p.state) || p.map.exclusivity;
 
-  /* 지도의 모든 매물과 사진 주소를 받아 물건 목록에 반영한다. 바뀐 것만 상세를 다시 읽는다. */
-  async function pull(base, props, { full = false, log = () => {} } = {}) {
+  /* 다시 등록하면 매물번호가 바뀌므로 주소(번지까지), 거래와 금액, 면적이 같으면 같은 매물로 본다.
+     둘 다 적힌 층이나 동, 호가 서로 다르면 다른 매물이다. */
+  const place = a => { const t = text(a).trim().replace(/\s+/g, ' ').replace(/(\d)번지/, '$1').replace(/^([가-힣]{2,}?)(?:특별자치시|특별자치도|특별시|광역시|시|도) /, '$1 '), m = /^.*?[가-힣\d.]+(?:동|가|리|읍|면|로|길)\s*(?:산\s*)?\d+(?:-\d+)?(?!\d|-\d|가|동|길|로|번길|층|호)/.exec(t); return { lot: (m ? m[0] : t).replace(/\s/g, ''), rest: m ? t.slice(m[0].length) : '' }; };
+  const unit = (p, k, w) => text(p[k]).replace(/\D/g, '') || new RegExp(`(\\d+)${w}`).exec(place(p.addr).rest)?.[1] || '', story = p => /^(?:B|지하\s*)?\d+/i.exec(text(p.floor).split('/')[0].trim())?.[0].replace(/^지하\s*/, 'B').toUpperCase() || '';
+  const num = v => Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0, clash = (a, b) => a && b && a !== b;
+  const alike = (a, b) => a.trade === b.trade && num(a.price) === num(b.price) && num(a.rent) === num(b.rent) && !num(a.area) === !num(b.area) && Math.abs(num(a.area) - num(b.area)) < 0.1 && place(a.addr).lot === place(b.addr).lot
+    && !clash(story(a), story(b)) && !clash(unit(a, 'dong', '동'), unit(b, 'dong', '동')) && !clash(unit(a, 'ho', '호'), unit(b, 'ho', '호'));
+
+  /* 지도의 모든 매물과 사진 주소를 받아 물건 목록에 반영한다. 바뀐 것만 상세를 다시 읽는다.
+     pick이 없으면 지도와 똑같이 맞춘다. pick이 있으면 고른 출처의 새 매물만 더하고, 있던 매물은 지우거나 덮어쓰지 않는다.
+     srcs: 고르지 않은 출처라 넘긴 매물 { 지도 번호: 출처 }. 다음에 상세를 다시 읽지 않으려고 기억한다 */
+  async function pull(base, props, { full = false, log = () => {}, pick = null, srcs = {} } = {}) {
     const rows = new Map(); let total = null;
     for (let n = 1; n <= 60; n++) {
       const d = await json(base, `/api/products?limit=300&page=${n}`), before = rows.size;
@@ -44,8 +54,10 @@ globalThis.MapSync = (() => {
     }
     const old = new Map(props.filter(p => p.map).map(p => [p.map.no, p]));
     if (total === null || rows.size < total * 0.8 || (!rows.size && old.size)) throw new Error(`지도 목록을 일부만 읽었습니다(${rows.size}/${total ?? '?'}건). 물건은 그대로 두었습니다`);
-    const stat = { new: 0, changed: 0, same: 0, removed: 0, ended: 0, errors: 0 }, got = new Map(), todo = [];
-    for (const r of rows.values()) { const sig = JSON.stringify(r), o = old.get(r.no); if (o && o.map.sig === sig && !full) { got.set(r.no, o); stat.same++; } else todo.push([r, sig, o]); }
+    const stat = { new: 0, changed: 0, same: 0, removed: 0, ended: 0, errors: 0, skipped: 0, kept: 0 }, got = new Map(), todo = [];
+    if (pick) return add();
+    const gone = props.filter(p => p.map && !rows.has(p.map.no)), moved = new Map(); // 다시 등록해 번호만 바뀐 매물은 적어 둔 의뢰인, 메모를 이어 간다
+    for (const r of rows.values()) { const sig = JSON.stringify(r); let o = old.get(r.no); if (!o) { const l = toProp(r, sig, base), i = gone.findIndex(p => alike(p, l)); if (i >= 0) { o = gone.splice(i, 1)[0]; moved.set(o.map.no, r.no); } } if (o && o.map.no === r.no && o.map.sig === sig && !full) { got.set(r.no, o); stat.same++; } else todo.push([r, sig, o]); }
     let i = 0, done = 0;
     await Promise.all([0, 1, 2, 3].map(async () => {
       while (i < todo.length) {
@@ -62,12 +74,48 @@ globalThis.MapSync = (() => {
     }));
     const out = [];
     for (const p of props) {
+      const no = p.map && (moved.get(p.map.no) || p.map.no);
       if (!p.map) out.push(p);
-      else if (got.has(p.map.no)) { out.push(got.get(p.map.no)); got.delete(p.map.no); }
+      else if (got.has(no)) { out.push(got.get(no)); got.delete(no); }
       else if (kept(p)) { if (p.state === '광고중') { out.push({ ...p, state: '광고종료' }); stat.ended++; } else out.push(p); }
       else stat.removed++;
     }
     return { props: [...got.values(), ...out], stat, total: rows.size };
+
+    // 고른 출처의 새 매물만 더한다
+    async function add() {
+      const naver = new Set([...rows.values()].map(r => text(r.naver_id)).filter(Boolean)), list = [...props], at = new Map(list.map((p, i) => [p.map?.no, i])), fresh = [];
+      const what = r => { const l = toProp(r, '', base); return [l.trade, l.price, l.rent, l.area, l.addr, l.map.st].join('|'); };
+      const read = async (r, o) => { const d = await json(base, `/api/products/${encodeURIComponent(r.no)}`); if (d.no !== r.no) throw new Error('다른 매물'); return toProp({ ...r, ...d }, JSON.stringify(r), base, o); };
+      list.forEach((p, i) => { if (p.map && !rows.has(p.map.no) !== !!p.map.gone) { const { gone, ...m } = p.map; list[i] = { ...p, map: gone ? m : { ...m, gone: true } }; } }); // 지도에서 내려간 표시. 물건은 그대로 두고, 지울 수만 있게 한다
+      // 있던 매물과 같으면 건너뛴다. 매물번호가 바뀌었으면 번호만 새것으로 잇는다
+      const twin = (l, r) => {
+        const same = list.map((p, i) => [p, i]).filter(([p]) => alike(p, l)), hit = same.find(([p]) => p.map?.gone) || same[0]; if (!hit) return false;
+        const [p, i] = hit, id = text(r.naver_id), q = { ...p }; if (id && !naver.has(text(p.naver))) q.naver = id;
+        if (p.map?.gone) { const { gone, ...m } = p.map; q.map = { ...m, no: r.no, sig: JSON.stringify(r), naver_id: q.naver }; at.set(r.no, i); }
+        if (JSON.stringify(q) !== JSON.stringify(p)) list[i] = q;
+        stat.skipped++; return true;
+      };
+      for (const r of rows.values()) {
+        const i = at.get(r.no), o = list[i];
+        if (o) { if (!pick.includes(o.src) || what(JSON.parse(o.map.sig)) === what(r)) stat.same++; else todo.push([r, o]); } // 금액이나 상태가 바뀐 같은 번호의 매물만 고친다
+        else if (srcs[r.no] && !pick.includes(srcs[r.no])) stat.same++;
+        else todo.push([r]);
+      }
+      const work = todo.filter(([r, o]) => o || !(/^IE_/.test(r.no) || r.source_kind === 'ieseljang') || pick.includes('이실장')).filter(([r, o]) => o || !(srcs[r.no] || /^IE_/.test(r.no)) || !twin(toProp(r, '', base), r)), read1 = new Map();
+      let i = 0, done = 0;
+      await Promise.all([0, 1, 2, 3].map(async () => { while (i < work.length) { const [r, o] = work[i++]; try { read1.set(r.no, await read(r, o)); } catch { stat.errors++; } if (++done % 10 === 0 || done === work.length) log(`세븐지도에서 매물을 받는 중입니다. ${done}/${work.length}`); } }));
+      for (const [r, o] of work) {
+        const p = read1.get(r.no); if (!p) continue;
+        if (o) { list[at.get(r.no)] = p; stat.changed++; continue; }
+        if (!pick.includes(p.src)) { srcs[r.no] = p.src; continue; }
+        if (twin(p, r)) { srcs[r.no] = p.src; continue; }
+        list.push(p); fresh.push(p); stat.new++;
+      }
+      for (const no of Object.keys(srcs)) if (!rows.has(no)) delete srcs[no];
+      stat.kept = list.filter(p => p.map?.gone).length;
+      const n = new Set(fresh); return { props: [...fresh, ...list.filter(p => !n.has(p))], stat, total: rows.size };
+    }
   }
   const status = base => json(base, '/api/admin/ieseljang/status').then(s => ({ hours: Number(s.auto_hours) || 0, last: (s.last_ok || 0) * 1000, running: !!s.running, error: s.last_error || '', progress: s.progress || {} }));
   // 지도 서버가 새로 가져왔거나 주기가 지났으면 받을 때다
@@ -141,6 +189,8 @@ globalThis.MapSync = (() => {
     }, (row, e) => stat.errors.push(`${row.label || row.key}: ${e}`));
     if (r.complete) for (const [key, k] of Object.entries(links)) {
       if (r.keys.has(key)) continue;
+      // 다시 등록해 열쇠만 바뀐 매물은 내리지 않고 새 열쇠에 넘긴다. 서명을 비워 다음 업데이트 때 새 매물번호로 고친다
+      const heir = Object.entries(links).find(([q, l]) => q !== key && l.no === k.no && r.keys.has(q)); if (heir) { if (k.mine) Object.assign(heir[1], { mine: true, sig: '' }); delete links[key]; continue; }
       const x = all.find(y => y.no === k.no);
       if (k.mine && x) { if (x.exclusivity || x.contract_status || x.contract_completed) continue; const a = await post(base, `/api/listings/${encodeURIComponent(k.no)}`, undefined, 'DELETE'); if (a.error) { stat.errors.push(a.error); continue; } stat.removed++; }
       delete links[key];
@@ -148,5 +198,5 @@ globalThis.MapSync = (() => {
     log('');
     return stat;
   }
-  return { SITES, DAY, toProp, pull, push, record, twin, status, due, ieSync, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
+  return { SITES, DAY, toProp, pull, push, record, twin, status, due, ieSync, alike, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
 })();
