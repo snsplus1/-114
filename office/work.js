@@ -29,7 +29,7 @@ globalThis.Work = (() => {
     return o;
   }
   // 지금 누를 수 있는 것
-  const next = ev => { const k = (ev || []).at(-1)?.k; return k === LEAVE ? [] : k === '현장출근' ? ['현장퇴근'] : k === '현장퇴근' ? ['현장출근', '출근', '퇴근'] : k === '출근' || k === '재택근무' ? ['퇴근', '현장출근'] : STARTS; };
+  const next = ev => { const k = (ev || []).at(-1)?.k; return k === LEAVE ? [] : k === '현장출근' ? ['현장퇴근'] : k === '현장퇴근' ? ['현장출근', '출근', '퇴근'] : k === '출근' || k === '재택근무' ? ['퇴근', '현장퇴근', '현장출근'] : STARTS; };
   const sum = (list, f) => list.reduce((s, x) => s + f(x), 0);
   // 한 사람의 한 달. days: { 날짜: { ev, n } }, deals: [{ d, s }]
   function month(c, code, ym, today, days, deals, since = '') {

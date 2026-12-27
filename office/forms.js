@@ -68,8 +68,8 @@ globalThis.Forms = (() => {
   const paid = (c, what) => ({ amount: String(n(c[PAID[what][0]]) || ''), date: c[PAID[what][1]] || '', from: names(c, 1), memo: '', ...taker(c) });
   function receipt(c, p, o, r = {}) {
     const [A] = sides(c), what = r.what || '계약금', fee = what === '중개보수', old = paid(c, what), val = r.amount ?? old.amount; r = { ...old, ...r };
-    const one = () => `<section class="half"><h1>영 수 증</h1><p class="to">${t(r.from)} 귀하</p><p class="big">${won(val)}</p><table>${row(['명목', `${esc(c.trade)} 계약의 ${esc(what)}`])}${row(['부동산의 표시', t(r.place || full(p))])}${r.memo ? row(['비고', t(r.memo)]) : ''}</table><p>위 금액을 정히 영수합니다.</p><p class="date">${day(r.date)}</p>${fee ? agent(o) : party(`영수인<br>(${A})`, { ...side(c, 0), name: r.toName, ceo: r.toCeo, birth: r.toBirth, corp: r.toBirth, phone: r.toPhone, addr: r.toAddr })}</section>`;
-    return one() + '<hr class="cut">' + one() + RIGHTS;
+    const one = () => `<section class="half"><div><h1>영 수 증</h1><p class="to">${t(r.from)} 귀하</p><p class="big">${won(val)}</p><table>${row(['명목', `${esc(c.trade)} 계약의 ${esc(what)}`])}${row(['부동산의 표시', t(r.place || full(p))])}${r.memo ? row(['비고', t(r.memo)]) : ''}</table><p>위 금액을 정히 영수합니다.</p><p class="date">${day(r.date)}</p>${fee ? agent(o) : party(`영수인<br>(${A})`, { ...side(c, 0), name: r.toName, ceo: r.toCeo, birth: r.toBirth, corp: r.toBirth, phone: r.toPhone, addr: r.toAddr })}${RIGHTS}</div></section>`;
+    return one() + one();
   }
   function privacy(who, o) {
     const agree = x => `<p class="agree">${x} &nbsp; ☐ 동의함 &nbsp;&nbsp; ☐ 동의하지 않음</p>`;

@@ -1,8 +1,16 @@
 /* 좌표 → 구주소(지번), 도로명주소, 건물명. 네이버 화면의 지도 기능(geo_main.js)이 답하지 않을 때 쓴다.
-   매경 자동등록과 같은 순서로 네이버 지도 API(직접 넣은 키)와 카카오에 묻는다. 순위체크는 그다음에 서버의 브이월드 키로도 묻는다(app.js). */
+   개발자가 서버에 한 번 넣은 네이버 지도 키로 서버가 대신 묻는다. 사용자는 키를 넣지 않는다. 순위체크는 그다음에 서버의 브이월드 키로도 묻는다(app.js). */
 globalThis.Geo = (() => {
   const store = k => chrome.storage.local.get(k);
-  // 이 PC에 저장한 키, 없으면 이 폴더의 naver_key.txt(매경 자동등록과 같은 파일)
+  // 관리자 서버에 묻는다. 확장의 화면과 뒤에서 도는 쪽(background.js)이 함께 쓰므로 저장된 연결을 직접 읽는다
+  async function server(x, y) {
+    const { conn } = await store('conn'), { tok } = await chrome.storage.session.get('tok'); if (!conn || !tok) return { error: '네이버 지도 키 없음' };
+    try {
+      const r = await (await fetch(conn.url, { method: 'POST', body: JSON.stringify({ action: 'geo', x, y, tok, token: conn.token }) })).json();
+      return r.results ? fromNaver(r.results) : { error: /키/.test(r.error) ? r.error : '네이버 지도 키 없음' };
+    } catch { return { error: '관리자 서버에 연결하지 못했습니다' }; }
+  }
+  // 예전에 이 PC에 저장한 키, 없으면 이 폴더의 naver_key.txt(매경 자동등록과 같은 파일)
   async function ncpKey() {
     const o = await store(['n2mNcpId', 'n2mNcpSecret']);
     if (o.n2mNcpId && o.n2mNcpSecret) return { id: o.n2mNcpId, secret: o.n2mNcpSecret };
@@ -38,7 +46,8 @@ globalThis.Geo = (() => {
     return a?.main_address_no ? { mountain: a.mountain_yn === 'Y', bun: String(a.main_address_no), ji: ji(a.sub_address_no), si: a.region_1depth_name, gu: a.region_2depth_name, dong: a.region_3depth_name, road: b?.address_name || '', building: b?.building_name || '', via: '카카오' } : { error: '카카오에서 지번을 찾지 못했습니다' };
   }
   async function api(x, y) {
-    const n = await naver(x, y); if (n.bun) return n;
+    const s = await server(x, y); if (s.bun || !/키/.test(s.error)) return s;
+    const own = await naver(x, y), n = own.bun || own.error !== '네이버 지도 키 없음' ? own : s; if (n.bun) return n;
     const k = await kakao(x, y).catch(e => ({ error: String(e.message || e) }));
     return k.bun ? k : { error: [n.error, k.error].filter(Boolean).join(' / ') };
   }

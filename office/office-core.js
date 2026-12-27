@@ -56,7 +56,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
   if (!ses || ses.exp < now) return { error: '다시 로그인해 주세요', login: true };
   const code = ses.code, admin = isAdmin(code), me = admin ? { name: '관리자', use: true, excel: true } : store.staff[code];
   if (!me || !me.use) { delete store.sessions[req.tok]; return { error: '관리자가 사용을 막아 둔 코드입니다', login: true }; }
-  if (a === 'me') return { ok: true, code, name: me.name, admin, excel: !!me.excel, work: true, waiting: admin ? store.requests.filter((r) => r.state === '대기').length : 0 };
+  if (a === 'me') return { ok: true, code, name: me.name, admin, excel: !!me.excel, noDel: !!me.noDel, work: true, waiting: admin ? store.requests.filter((r) => r.state === '대기').length : 0 };
   if (a === 'logout') { delete store.sessions[req.tok]; return { ok: true }; }
   if (a === 'mail') return { ok: true, mail: { subject: String(req.subject || '').slice(0, 200), html: String(req.html || '') } };
   if (a === 'excel') { // 엑셀 저장. 비밀번호를 다시 확인하고, 권한이나 승인이 있을 때만 허락한다
@@ -98,7 +98,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
         if (e.t < t) return '시각의 순서가 맞지 않습니다'; t = e.t;
         if (e.k === '출근' || e.k === '재택근무') { if (st === 'in' || st === 'site') return '이미 근무 중입니다'; st = 'in'; }
         else if (e.k === '현장출근') { if (st === 'site') return '이미 현장에 있습니다'; st = 'site'; }
-        else if (e.k === '현장퇴근') { if (st !== 'site') return '현장출근 기록이 먼저 있어야 합니다'; st = 'back'; }
+        else if (e.k === '현장퇴근') { if (st !== 'site' && st !== 'in') return '출근이나 현장출근 기록이 먼저 있어야 합니다'; st = 'back'; }
         else if (e.k === '퇴근') { if (st !== 'in' && st !== 'back') return st === 'site' ? '현장퇴근을 먼저 눌러 주세요' : '출근 기록이 먼저 있어야 합니다'; st = ''; }
         else return '알 수 없는 기록입니다';
       }
@@ -130,6 +130,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
       const hand = !!req.t, k = String(req.k || ''); let d = day, t = hand ? String(req.t) : hm;
       if (hand && (!T.test(t) || t > hm)) return bad('지금보다 앞선 시각을 넣어 주세요');
       if (k === '휴가') return bad('휴가는 관리자가 넣습니다');
+      if (/^현장/.test(k)) return bad('현장출근과 현장퇴근은 휴대폰에서 사진을 찍어야 합니다. 관리자 서버를 연결하면 쓸 수 있습니다');
       if (!hand && /퇴근$/.test(k) && hm < '06:00' && !(mine(code)[day] || { ev: [] }).ev.length) { // 자정을 넘겨 일했으면 전날에 적는다
         const y = new Date(now + 9 * HOUR - 24 * HOUR).toISOString().slice(0, 10), last = ((mine(code)[y] || { ev: [] }).ev.slice(-1)[0] || {}).k;
         if (last && last !== '퇴근' && last !== '휴가') { d = y; t = `${24 + Number(hm.slice(0, 2))}${hm.slice(2)}`; }
@@ -165,17 +166,17 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
   // 여기부터는 관리자만. 로그인과 별도로 비밀번호를 다시 확인한 30분짜리 열쇠가 있어야 한다
   if (!admin) return bad('관리자만 할 수 있습니다');
   if (!ses.step) return { error: '관리자 비밀번호를 다시 확인해 주세요', step: true };
-  if (a === 'staff') return { ok: true, staff: Object.keys(store.staff).sort().map((c) => ({ code: c, name: store.staff[c].name, use: store.staff[c].use, excel: store.staff[c].excel })), requests: store.requests, logs: store.logs };
+  if (a === 'staff') return { ok: true, staff: Object.keys(store.staff).sort().map((c) => ({ code: c, name: store.staff[c].name, use: store.staff[c].use, excel: store.staff[c].excel, noDel: !!store.staff[c].noDel })), requests: store.requests, logs: store.logs };
   if (a === 'staffSave') {
     const c = String(req.code || '').trim(), old = Object.prototype.hasOwnProperty.call(store.staff, c) ? store.staff[c] : null, pw = String(req.pw || '');
     if (!/^[A-Za-z0-9가-힣_-]{2,20}$/.test(c) || isAdmin(c)) return bad('직원 코드는 한글, 영문, 숫자 2~20자로 정해 주세요');
     if (req.isNew && old) return bad('이미 있는 직원 코드입니다');
     if (!req.isNew && !old) return bad('없는 직원 코드입니다');
     if ((!old || pw) && pw.length < 6) return bad('직원 비밀번호는 6자 이상이어야 합니다');
-    store.staff[c] = Object.assign({ at: now }, old, pw ? make(pw) : {}, { name: String(req.name || c).slice(0, 30), use: !!req.use, excel: !!req.excel });
+    store.staff[c] = Object.assign({ at: now }, old, pw ? make(pw) : {}, { name: String(req.name || c).slice(0, 30), use: !!req.use, excel: !!req.excel }, req.noDel === undefined ? {} : { noDel: !!req.noDel });
     if (pw || !req.use) for (const k of Object.keys(store.sessions)) if (store.sessions[k].code === c) delete store.sessions[k];
     if (pw) delete store.fails[c];
-    log('관리자', `직원 ${c} ${old ? '수정' : '추가'} (사용 ${req.use ? '가능' : '막음'}, 엑셀 ${req.excel ? '바로 저장' : '승인 필요'})`);
+    log('관리자', `직원 ${c} ${old ? '수정' : '추가'} (사용 ${req.use ? '가능' : '막음'}, 엑셀 ${req.excel ? '바로 저장' : '승인 필요'}, 삭제 ${store.staff[c].noDel ? '못 함' : '가능'})`);
     return { ok: true };
   }
   if (a === 'staffDelete') {

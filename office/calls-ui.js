@@ -28,7 +28,7 @@ globalThis.CallUI = (() => {
     const digits = C.norm(find), rows = DB.calls.filter(c => (!state || c.dir === state) && (match(c) || (digits.length > 3 && C.norm(c.phone).includes(digits)))).sort((a, b) => C.stamp(b).localeCompare(C.stamp(a)));
     return table(['때', '구분', '이름', '경로', '통화 내용', '할 일'], rows.slice(0, MAX).map(c => {
       const who = C.client(DB.clients, c.phone);
-      return `<tr class="cr"><td>${esc(c.day.slice(5).replace('-', '/'))} ${esc(c.time)}<small>${esc(c.by)}</small></td><td>${esc(c.dir)}</td><td><b>${esc(c.anon ? '지운 고객' : who?.name || c.name || '이름 모름')}</b><small class="tel">${esc(c.phone)}</small></td>${td(c.src)}<td class="memo">${esc(c.memo)}${c.prop ? `<small>물건: ${esc(c.prop)}</small>` : ''}</td><td><div class="row">${c.anon ? '' : `${who || !C.norm(c.phone) ? '' : btn('callJoin', c.id, '고객 등록')}${btn('edit', c.id, '수정')}`}${btn('del', c.id, '삭제')}</div></td></tr>`;
+      return `<tr class="cr"><td>${esc(c.day.slice(5).replace('-', '/'))} ${esc(c.time)}<small>${esc(c.by)}</small></td><td>${esc(c.dir)}</td><td><b>${esc(c.anon ? '지운 고객' : who?.name || c.name || '이름 모름')}</b><small class="tel">${esc(c.phone)}</small></td>${td(c.src)}<td class="memo">${esc(c.memo)}${c.prop ? `<small>물건: ${esc(c.prop)}</small>` : ''}</td><td><div class="row">${c.anon ? '' : `${who || !C.norm(c.phone) ? '' : btn('callJoin', c.id, '고객 등록')}${btn('edit', c.id, '수정')}`}${dropBtn(c.id)}</div></td></tr>`;
     }), find || state ? '조건에 맞는 통화가 없습니다.' : '적은 통화가 없습니다. 위에서 첫 통화를 적어 보세요.') + (rows.length > MAX ? `<p class="help">최근 ${MAX}건만 보입니다. 전체 ${rows.length.toLocaleString('ko-KR')}건에서 찾으려면 찾기 칸을 쓰세요.</p>` : '');
   }
   const dayText = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;

@@ -25,11 +25,9 @@
   <fieldset><legend>거래구분과 등록 추천 기준</legend><div class="mins" id="trades"></div><p class="help">내 매물에는 없고 다른 업체가 이 수 이상 올린 매물을 알려줍니다.</p></fieldset>
   <label class="inline"><input type="checkbox" id="join" checked> 같은 건물, 같은 금액이면 한 물건으로 묶기</label>
   <p class="help">호실을 다르게 적어 따로 올라온 매물을 위도·경도와 금액으로 찾아 묶습니다. 아파트, 주상복합, 오피스텔, 빌라는 네이버가 묶은 그대로 씁니다.</p>
-  <details id="paceBox"><summary>읽는 속도와 주소 설정</summary>
+  <details id="paceBox"><summary>읽는 속도 설정</summary>
     <div class="pace"><label>쉬기 전에 읽을 개수<input id="every" type="number" min="10" max="1000" value="100"></label><label>쉬는 시간 최소(초)<input id="restMin" type="number" min="0" max="60" value="1"></label><label>쉬는 시간 최대(초)<input id="restMax" type="number" min="0" max="60" value="5"></label></div>
     <p class="help">정한 개수만큼 읽을 때마다 최소와 최대 사이에서 무작위로 쉽니다.</p>
-    <div class="pace two" id="keyBox"><label>네이버 지도 Client ID<input data-key="n2mNcpId" type="password" autocomplete="off"></label><label>Client Secret<input data-key="n2mNcpSecret" type="password" autocomplete="off"></label></div>
-    <p class="help" id="keyHelp"></p>
   </details>
   <div class="acts"><button class="main" id="start">네이버 매물 읽기</button><button type="button" id="stop" hidden>읽기 마치기</button><button type="button" id="clear">읽은 매물 지우기</button></div>
   <label class="inline"><input type="checkbox" id="auto"> 읽기를 마치면 결과를 메일로 보내기</label>

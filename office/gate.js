@@ -23,6 +23,8 @@ globalThis.Gate = (() => {
       return r;
     });
   }
+  // 로그인한 뒤에 관리자가 바꾼 것(드라이브 연결, 권한)을 다시 읽는다
+  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'maps', 'excel']) me[k] = r[k]; return r; }
   function dialog(html) {
     box ||= document.body.appendChild(Object.assign(document.createElement('dialog'), { className: 'gate' }));
     box.innerHTML = html;
@@ -69,7 +71,7 @@ globalThis.Gate = (() => {
   }
   /* 여러 업소가 함께 쓰는 서버에 이 업소를 연결한다. 업소마다 자기 암호(serverToken)가 있어 서로 볼 수 없고,
      서버가 사용자 시트의 승인을 확인한다. 주소는 넣지 않는다. */
-  const CONSENT = '<ul class="help"><li><b>저장하는 자료:</b> 물건(사진은 작은 사진만. 큰 사진은 관리자가 연결한 구글 드라이브에 저장), 고객(이름, 전화번호, 상담 내용), 계약(당사자와 대리인 정보, 금액, 특약), 저장한 특약, 네이버에서 마지막으로 읽은 매물 목록, 사무소 정보, 직원 코드와 사용 기록. 관리자가 켜면 직원의 출퇴근 시각, 할 일 건수, 매출 금액과 점수도 저장합니다.</li><li><b>볼 수 있는 사람:</b> 이 프로그램의 개발자인 주식회사 세븐텔비즈. 다른 중개업소는 볼 수 없습니다. 관리자가 ‘물건 함께 보기’를 켜면 이 사무소의 직원들도 물건(의뢰인 이름과 전화 포함)을 봅니다.</li><li><b>쓰는 목적:</b> 자료 보관과 프로그램 지원</li><li><b>그만두기:</b> 설정에서 언제든 동의를 거둘 수 있고, 그때 서버의 물건, 고객, 계약 사본을 모두 지웁니다.</li></ul><label class="inline"><input type="checkbox" name="agree" required> 위 내용에 동의하며, 고객에게 개인정보 처리위탁 사실을 알리겠습니다.</label>';
+  const CONSENT = '<ul class="help"><li><b>저장하는 자료:</b> 물건(사진은 작은 사진만. 큰 사진은 관리자가 연결한 구글 드라이브에 저장), 고객(이름, 전화번호, 상담 내용), 계약(당사자와 대리인 정보, 금액, 특약), 저장한 특약, 네이버에서 마지막으로 읽은 매물 목록, 사무소 정보, 직원 코드와 사용 기록. 관리자가 켜면 직원의 출퇴근 시각, 휴대폰으로 찍은 현장출퇴근 사진, 할 일 건수, 매출 금액과 점수, 알림을 받을 관리자 휴대폰의 알림 주소도 저장합니다.</li><li><b>지도와 주소 검색:</b> 지도를 보거나 소재지를 검색하면 그 주소를 네이버와 카카오에 묻습니다.</li><li><b>볼 수 있는 사람:</b> 이 프로그램의 개발자인 주식회사 세븐텔비즈. 다른 중개업소는 볼 수 없습니다. 관리자가 ‘물건 함께 보기’를 켜면 이 사무소의 직원들도 물건(의뢰인 이름과 전화 포함)을 봅니다.</li><li><b>쓰는 목적:</b> 자료 보관과 프로그램 지원</li><li><b>그만두기:</b> 설정에서 언제든 동의를 거둘 수 있고, 그때 서버의 물건, 고객, 계약 사본을 모두 지웁니다.</li></ul><label class="inline"><input type="checkbox" name="agree" required> 위 내용에 동의하며, 고객에게 개인정보 처리위탁 사실을 알리겠습니다.</label>';
   const device = async () => ((await get('n2mUsage')) || {}).deviceId || '';
   async function join() {
     let token = await get('serverToken'); if (!token) { token = id() + id(); await set('serverToken', token); }
@@ -145,7 +147,7 @@ globalThis.Gate = (() => {
   }
   // 직원·설정: 관리자로 로그인했어도 비밀번호를 다시 묻는다. 직원 PC에서도 관리자가 비밀번호를 넣으면 열린다
   async function unlock() {
-    const r = await form(`<h2>관리자 확인</h2><p>직원관리와 설정을 열려면 관리자 비밀번호가 필요합니다.</p><label>관리자 비밀번호<input name="p" type="password" autocomplete="off" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, async v => call('login', { code: '관리자', pw: v('p'), step: true }), true);
+    const r = await form(`<h2>관리자 확인</h2><p>직원관리, 손익관리, 설정을 열려면 관리자 비밀번호가 필요합니다.</p><label>관리자 비밀번호<input name="p" type="password" autocomplete="off" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, async v => call('login', { code: '관리자', pw: v('p'), step: true }), true);
     if (r?.tok) step = r.tok;
     return !!r?.tok;
   }
@@ -178,5 +180,5 @@ globalThis.Gate = (() => {
     go('excel', { tok: go('login', { code: 'staff01', pw: 'demo1234' }).tok, pw: 'demo1234', what: '전체 물건', rows: 11 });
     s.logs = []; mem.office = s; mem.tok = go('login', { code: '관리자', pw: 'demo1234' }).tok;
   }
-  return { LIVE, get, set, drop, id, call, ensure, unlock, lock, get unlocked() { return !!step; }, logout, excel, form, save, demo, useServer, address, SERVER, joinForm, CONSENT, consent, device, pushCopy, get me() { return me; } };
+  return { LIVE, get, set, drop, id, call, refresh, ensure, unlock, lock, get unlocked() { return !!step; }, logout, excel, form, save, demo, useServer, address, SERVER, joinForm, CONSENT, consent, device, pushCopy, get me() { return me; } };
 })();

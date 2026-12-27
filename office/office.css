@@ -68,3 +68,15 @@ td.r,th.r{text-align:right;white-space:nowrap}
 .photos button{padding:0;border:0;overflow:hidden}#phBig{width:auto;max-width:96vw;padding:12px}#phBig img{display:block;max-width:92vw;max-height:80vh;margin-bottom:10px}
 .qr{display:block;width:230px;margin:12px auto}
 .steps{padding-left:24px}.steps li{margin:0 0 20px}.steps p{margin:2px 0 8px}.steps .go{display:inline-block;padding:9px 16px;border-radius:6px;background:var(--deep);color:#fff;font-weight:700;text-decoration:none}.steps .go:hover{background:var(--deep2)}.copy{display:flex;gap:8px;align-items:center;margin:0 0 8px}.copy code{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--tint);font:15px/1.4 Consolas,monospace;overflow-wrap:anywhere}.copy button{white-space:nowrap}.now{padding:10px 14px;background:var(--tint);border-radius:6px}
+
+/* 영수증: A4를 똑같이 반으로 나누고, 내용을 각 반의 가운데에 두어 위아래 여백이 같다 */
+#paper.receipt{display:grid;grid-template-rows:1fr 1fr;height:auto;min-height:297mm;padding:0 18mm;box-sizing:border-box}
+#paper.receipt .half{display:grid;align-content:center;padding:8mm 0}#paper.receipt .half+.half{border-top:1px dashed #777}#paper.receipt .half h1{margin-top:0}
+@page receipt{size:A4;margin:0}
+@media print{#paper.receipt{page:receipt;width:210mm;max-width:none;min-height:296.6mm;margin:0;padding:0 18mm}}
+#edit .find{margin:0}.nmap{display:block;width:100%;height:320px;border:1px solid var(--line)}
+#addrBox{width:min(94vw,560px);height:min(86vh,640px);padding:14px;border:0;border-radius:8px}#addrBox[open]{display:flex;flex-direction:column;gap:8px}#addrBox h2{margin:0}#addrBox iframe{flex:1;width:100%;border:0;background:#fff}
+.biz .head{margin-top:36px}.biz .head:first-child{margin-top:0}.biz h2{margin:0}.biz>h2{margin:36px 0 8px}.biz .head .row{display:flex;flex-wrap:wrap;gap:8px}.biz .head input,.biz .head select{width:auto;margin:0}.biz .scroll{margin-top:12px}.biz td small{display:block}.biz tr.sum td{background:var(--tint);font-weight:700}
+.tot{display:flex;flex-wrap:wrap;gap:8px 48px;margin:14px 0}.tot dt{color:var(--soft)}.tot dd{margin:0;font-size:26px;font-weight:700}.minus{color:var(--err)}
+#phState{font-weight:700}.shot{margin-left:4px}
+.biz td button{white-space:nowrap}.biz td .row{flex-wrap:nowrap}.biz td:first-child{white-space:nowrap}

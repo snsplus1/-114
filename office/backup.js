@@ -29,6 +29,7 @@ globalThis.Backup = (() => {
     if (!isObj(src) || !['props', 'clients', 'contracts'].every(k => Array.isArray(src[k]))) throw Error('백업 파일이 아닙니다');
     const db = {}; for (const k of LISTS) if (Array.isArray(src[k])) db[k] = src[k].filter(isObj).map(x => (/^[\w-]{1,80}$/.test(x.id) ? x : { ...x, id: Gate.id() }));
     if (isObj(src.shop)) db.shop = src.shop;
+    if (isObj(src.books)) db.books = src.books;
     return { db, more: Object.fromEntries(MORE.filter(k => isObj(d.more) && k in d.more).map(k => [k, d.more[k]])), look: d.look, at: Number(d.at) || 0 };
   }
   const count = db => [db.props, db.clients, db.contracts, db.calls].map(x => (x || []).length);

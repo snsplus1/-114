@@ -8,6 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="세븐매물">
+<link rel="manifest" href="?manifest"><link rel="icon" href="?icon"><link rel="apple-touch-icon" href="?icon">
 <title>세븐매물관리</title>
 <style nonce="__NONCE__">
 :root{--ink:#14181f;--soft:#525a66;--line:#d9dde3;--edge:#8b939e;--deep:#1a4fb8;--tint:#edf1fa;--err:#b3141a}
@@ -33,13 +34,20 @@ small{color:var(--soft);font-weight:400;font-size:15px}.help{color:var(--soft);f
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}dl{display:grid;grid-template-columns:112px 1fr;margin:10px 0}dt,dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}dt{color:var(--soft)}dd{white-space:pre-wrap}
 .err{color:var(--err);font-weight:700}
 dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(--ink)}dialog::backdrop{background:#000a}#big{width:auto;max-width:98vw;padding:8px}#big img{display:block;max-width:94vw;max-height:80vh;margin-bottom:8px}
+.tabs{position:sticky;top:64px;z-index:2;display:flex;background:#fff;border-bottom:1px solid var(--line)}.tabs button{flex:1;border:0;border-radius:0;border-bottom:4px solid transparent}.tabs [aria-current]{border-color:var(--deep);color:var(--deep)}
+.marks{display:grid;gap:10px;margin:12px 0}.marks button{min-height:56px;font-size:18px}.log{list-style:none;margin:10px 0;padding:0}.log li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.log .see{padding:0;border:0;min-height:0;margin-left:auto}.log img{display:block;width:72px;height:54px;object-fit:cover;border-radius:5px;background:var(--tint)}
+.goals{list-style:none;margin:0;padding:0}.goals li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.goals small{display:block}.goals progress{grid-column:1/-1;width:100%;height:10px;accent-color:var(--deep)}.goals .step{display:flex;align-items:center;gap:10px}.goals .step button{width:52px;padding:0;font-size:22px}
+#alarm{position:sticky;top:0;z-index:4;padding:12px 16px;background:var(--ink);color:#fff}#alarm p{margin:0 0 8px;font-weight:700}#alarm button{margin-right:8px}
+#ask .shot{display:block;width:100%;max-height:50vh;object-fit:contain;background:var(--tint)}.frame{display:block;width:100%;height:320px;border:1px solid var(--line)}#addr{width:96vw;height:90vh;padding:10px}#addr[open]{display:flex;flex-direction:column;gap:8px}#addr iframe{flex:1;width:100%;border:0}
 </style>
 </head>
 <body>
 <header><h1>세븐매물관리</h1><button type="button" id="out" hidden>로그아웃</button></header>
+<div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="todo">오늘 할 일</button></nav>
 <main id="view"><p>불러오는 중입니다.</p></main>
 <p id="say" role="status"></p>
-<dialog id="big"></dialog><dialog id="ask"></dialog>
+<dialog id="big"></dialog><dialog id="ask"></dialog><dialog id="addr"></dialog>
+<script nonce="__NONCE__">/*__WORK__*/</script>
 <script nonce="__NONCE__">
 (() => {
   'use strict';
@@ -48,13 +56,15 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
   const STATES = ['광고중', '계약중', '거래완료', '보류', '광고종료'], TRADES = ['매매', '전세', '월세'];
   // PC 프로그램의 물건 등록과 같은 칸
   const FORM = [['상태와 금액', [['state', '상태', STATES], ['type', '물건종류', TYPES], ['trade', '거래구분', TRADES], ['price', '매매가 / 보증금(원)', 'won'], ['rent', '월세(원)', 'won'], ['fee', '관리비(원)', 'won']]],
-    ['위치', [['addr', '소재지 (지번까지)', 'must'], ['name', '건물·단지 이름'], ['dong', '동'], ['ho', '호'], ['floor', '해당층 / 전체층']]],
+    ['위치', [['addr', '소재지 (지번까지)', 'must'], ['road', '도로명주소'], ['name', '건물·단지 이름'], ['dong', '동'], ['ho', '호'], ['floor/0', '해당층'], ['floor/1', '전체층']]],
     ['계약서에 들어갈 내용', [['area', '전용면적(㎡)'], ['land', '토지 면적(㎡)'], ['right', '대지권 비율'], ['jimok', '지목'], ['struct', '건물 구조'], ['use', '건물 용도']]],
     ['의뢰인과 메모', [['owner', '의뢰인 이름'], ['phone', '의뢰인 전화', 'tel'], ['naver', '네이버 매물번호'], ['memo', '메모', 'area']]]];
   const MAX = 20, PH = /^p[a-z0-9]{12,40}$/, num = v => Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0, comma = v => (num(v) ? num(v).toLocaleString('ko-KR') : '');
   const short = v => { const m = num(v) / 10000, u = Math.floor(m / 10000), r = Math.round(m % 10000); return !m ? '' : `${u ? u + '억' : ''}${r ? `${u ? ' ' : ''}${r.toLocaleString('ko-KR')}만` : ''}` || `${num(v).toLocaleString('ko-KR')}원`; };
   const price = p => (p.trade === '월세' ? `${short(p.price) || 0} / ${short(p.rent) || 0}` : short(p.price));
   const full = p => [p.addr, p.name, p.dong && `${p.dong}동`.replace('동동', '동'), p.ho && `${p.ho}호`.replace('호호', '호')].filter(Boolean).join(' ');
+  // PC와 같이 ‘9/12’처럼 한 칸에 적는다
+  const gv = (p, k) => { const [n, i] = k.split('/'); return i === undefined ? p[n] ?? '' : (String(p[n] ?? '').split('/')[i] || '').trim(); }, floor = p => { const a = gv(p, 'floor/0'), b = gv(p, 'floor/1'); return a ? `${a}${b ? `/${b}` : ''}층` : b ? `전체 ${b}층` : ''; };
   const day = () => new Date().toLocaleDateString('sv'), rand = n => [...crypto.getRandomValues(new Uint8Array(n))];
   let sayAt = 0; const say = t => { $('#say').textContent = t; clearTimeout(sayAt); sayAt = setTimeout(() => { $('#say').textContent = ''; }, 5000); };
 
@@ -69,7 +79,7 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
 
   // ---------- 로그인 ----------
   function login(err = '') {
-    page = 'login'; $('#out').hidden = true;
+    page = 'login'; $('#out').hidden = $('#tabs').hidden = $('#alarm').hidden = true; seen = null;
     if (!localStorage.token) { view.innerHTML = '<h2>PC에서 연결해 주세요</h2><p>PC의 세븐매물관리프로그램 오른쪽 위에서 ‘휴대폰 연결’을 누르고, 나온 QR 코드를 휴대폰 카메라로 찍어 주세요.</p>'; return; }
     view.innerHTML = `<form><h2>로그인</h2><p>PC에서 쓰는 직원 코드와 비밀번호를 넣으세요.</p><label>직원 코드<input name="code" required autocomplete="username" autocapitalize="none"></label><label>비밀번호<input name="pw" type="password" required autocomplete="current-password"></label><p class="err" role="alert">${esc(err)}</p><button class="main">로그인</button><p class="help">이 휴대폰에서는 30일 동안 다시 묻지 않습니다. 휴대폰을 잃어버리면 관리자가 직원관리에서 그 코드의 사용을 막아 주세요.</p></form>`;
     view.querySelector('form').onsubmit = async e => { e.preventDefault(); const f = e.target, b = f.querySelector('button'); b.disabled = true; const r = await call('login', { code: f.code.value.trim(), pw: f.pw.value, keep: true }); if (r.error) { b.disabled = false; f.querySelector('.err').textContent = r.error + '.'; return; } localStorage.tok = r.tok; start(); };
@@ -78,7 +88,7 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
     if (!localStorage.token || !localStorage.tok) return login();
     const r = await call('me'); if (r.login) return;
     if (r.error) { view.innerHTML = `<p class="err">${esc(r.error)}.</p><button type="button" id="retry">다시 연결</button>`; $('#retry').onclick = start; return; }
-    me = r; $('#out').hidden = false; await sync(); if (me && page !== 'edit') list();
+    me = r; $('#out').hidden = $('#tabs').hidden = false; await sync(); if (me && page !== 'edit') list(); live(); if (me?.admin && localStorage.alarm && !me.push) turnOn(true).catch(() => {});
   }
 
   // ---------- 물건 주고받기 (PC의 share.js와 같은 규칙) ----------
@@ -97,7 +107,10 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
     return { error: '물건을 모두 받지 못했습니다' };
   }
   setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
-  async function tick() { if (document.hidden || !me || page !== 'list' || busy) return; const was = me.share, r = await sync(); if (page === 'list' && me && (r.seen || was !== me.share)) body(); }
+  let fresh1 = Date.now();
+  async function tick() {
+    if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name']) me[k] = r[k]; }
+    if (!me || page !== 'list') return; const was = me.share, r = await sync(); if (page === 'list' && me && (r.seen || was !== me.share)) body(); }
 
   // ---------- 사진 ----------
   const got = new Map(), want = new Map(); let timer = 0;
@@ -112,16 +125,17 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
     const r = await call('photoGet', { ids: [s.id], full: true }); put(r.photos?.[s.id] ? `<img src="data:image/jpeg;base64,${r.photos[s.id]}" alt="크게 본 사진">` : `<p>${esc(r.error || '사진을 불러오지 못했습니다')}.</p>`);
   }
   // 줄여서 다시 그리므로 촬영 위치는 남지 않는다
-  async function shrink(file) {
+  async function shrink(file, small = 260, q1 = .7) {
     const url = URL.createObjectURL(file), im = new Image(); try { im.src = url; await im.decode(); } catch { URL.revokeObjectURL(url); throw Error('사진으로 열 수 없는 파일입니다'); }
     const at = (max, q) => { const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
-    const r = { t: at(260, .7), f: at(1600, .8) }; URL.revokeObjectURL(url); return r;
+    let q = q1, t = at(small, q); while (t.length > 78000 && q > .2) t = at(small, q -= .1); const r = { t, f: at(1600, .8) }; URL.revokeObjectURL(url); return r;
   }
 
   // ---------- 목록과 보기 ----------
+  const mark = p => document.querySelectorAll('#tabs button').forEach(b => (b.dataset.p === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   function list() {
-    page = 'list'; fresh.clear();
-    view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div><div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
+    page = 'list'; mark('list'); fresh.clear();
+    $('#tabs').hidden = false; view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div><div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
     $('#q').oninput = e => { find = e.target.value; many = 60; body(); }; $('#s').onchange = e => { state = e.target.value; many = 60; body(); }; $('#add').onclick = () => edit(null); body(); scrollTo(0, top);
   }
   let many = 60, top = 0;
@@ -129,15 +143,15 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
     const el = $('#body'); if (!el) return; $('#add').parentNode.hidden = !me.share;
     if (!me.share) { el.innerHTML = `<h3>함께 보기가 꺼져 있습니다</h3><p>관리자가 PC 프로그램의 설정에서 ‘물건 함께 보기’를 켜면 여기에 물건이 나타납니다.</p>`; return; }
     const q = find.trim().toLowerCase(), l = [...rows.values()].filter(p => (state ? p.state === state : p.state !== '광고종료') && (!q || [full(p), p.title, p.owner, p.phone, p.memo, p.type, p.trade, p.naver].join(' ').toLowerCase().includes(q))).sort((a, b) => String(b.edited || '').localeCompare(String(a.edited || '')));
-    el.innerHTML = `<p class="help">${l.length.toLocaleString()}건</p>${l.length ? `<ul class="list">${l.slice(0, many).map(p => { const s = pics(p); return `<li><button type="button" data-id="${esc(p.id)}"><span class="pic">${s.length ? `${img(s[0], '')}<i>${s.length}장</i>` : '사진 없음'}</span><span><b>${esc(full(p))}</b><span class="won">${esc([p.trade, price(p)].filter(Boolean).join(' '))}</span><small>${esc([p.type, p.floor, p.state, p.by].filter(Boolean).join(' · '))}</small></span></button></li>`; }).join('')}</ul>${l.length > many ? '<p><button type="button" id="more">더 보기</button></p>' : ''}` : '<p>조건에 맞는 물건이 없습니다.</p>'}`;
+    el.innerHTML = `<p class="help">${l.length.toLocaleString()}건</p>${l.length ? `<ul class="list">${l.slice(0, many).map(p => { const s = pics(p); return `<li><button type="button" data-id="${esc(p.id)}"><span class="pic">${s.length ? `${img(s[0], '')}<i>${s.length}장</i>` : '사진 없음'}</span><span><b>${esc(full(p))}</b><span class="won">${esc([p.trade, price(p)].filter(Boolean).join(' '))}</span><small>${esc([p.type, floor(p), p.state, p.by].filter(Boolean).join(' · '))}</small></span></button></li>`; }).join('')}</ul>${l.length > many ? '<p><button type="button" id="more">더 보기</button></p>' : ''}` : '<p>조건에 맞는 물건이 없습니다.</p>'}`;
     el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'more') { many += 60; return body(); } top = scrollY; show(b.dataset.id); }; look();
   }
   const shots = (l, del) => `<div class="shots">${l.map((s, i) => `<figure><button type="button" class="see" data-see="${i}">${fresh.has(s.id) ? `<img src="${fresh.get(s.id).t}" alt="사진 ${i + 1} 크게 보기">` : img(s, `사진 ${i + 1} 크게 보기`)}</button>${del ? `<figcaption>${i ? `<button type="button" data-first="${i}">대표로</button>` : '<b>대표</b>'}<button type="button" data-del="${i}" aria-label="사진 ${i + 1} 빼기">빼기</button></figcaption>` : ''}</figure>`).join('')}</div>`;
   function show(id) {
-    const p = rows.get(id); if (!p) return list(); page = 'show'; const s = pics(p), tel = String(p.phone || '').replace(/[^\d+]/g, '');
-    const kv = FORM.flatMap(g => g[1]).filter(([k]) => p[k] && !(k === 'rent' && p.trade !== '월세')).map(([k, t, w]) => [t, w === 'won' ? comma(p[k]) + '원' : k === 'area' || k === 'land' ? `${p[k]} (${(num(p[k]) / 3.305785).toFixed(1)}평)` : p[k]]);
-    view.innerHTML = `<div class="row"><button type="button" id="back">목록</button>${tel ? `<a class="btn" href="tel:${tel}">의뢰인 전화</a>` : ''}</div><h2>${esc(full(p))}</h2><p><b>${esc([p.type, p.trade, price(p)].filter(Boolean).join(' '))}</b></p>${s.length ? shots(s) : '<p class="help">사진이 없습니다.</p>'}<dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl><div class="row"><button type="button" id="del">삭제</button></div><div class="foot"><button type="button" class="main" id="fix">수정, 사진 추가</button></div>`;
-    $('#back').onclick = list; $('#fix').onclick = () => edit(id); $('#del').onclick = () => remove(p); view.querySelectorAll('[data-see]').forEach(b => { b.onclick = () => big(s[b.dataset.see]); }); look(); scrollTo(0, 0);
+    const p = rows.get(id); if (!p) return list(); page = 'show'; $('#tabs').hidden = false; const s = pics(p), tel = String(p.phone || '').replace(/[^\d+]/g, '');
+    const kv = FORM.flatMap(g => g[1]).filter(([k]) => gv(p, k) && !(k === 'rent' && p.trade !== '월세')).map(([k, t, w]) => [t, w === 'won' ? comma(p[k]) + '원' : k === 'area' || k === 'land' ? `${p[k]} (${(num(p[k]) / 3.305785).toFixed(1)}평)` : gv(p, k)]);
+    view.innerHTML = `<div class="row"><button type="button" id="back">목록</button>${tel ? `<a class="btn" href="tel:${tel}">의뢰인 전화</a>` : ''}</div><h2>${esc(full(p))}</h2><p><b>${esc([p.type, p.trade, price(p)].filter(Boolean).join(' '))}</b></p>${s.length ? shots(s) : '<p class="help">사진이 없습니다.</p>'}<dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${me.maps ? `<h3>위치</h3><iframe class="frame" src="${location.pathname}?map#${encodeURIComponent(p.addr || '')}" title="네이버 지도"></iframe>` : ''}<div class="row"><a class="btn" href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도로 보기</a>${me.noDel ? '' : '<button type="button" id="del">삭제</button>'}</div><div class="foot"><button type="button" class="main" id="fix">수정, 사진 추가</button></div>`;
+    $('#back').onclick = list; $('#fix').onclick = () => edit(id); if (!me.noDel) $('#del').onclick = () => remove(p); view.querySelectorAll('[data-see]').forEach(b => { b.onclick = () => big(s[b.dataset.see]); }); look(); scrollTo(0, 0);
   }
   const sure = (h, t, ok) => new Promise(done => { const d = $('#ask'); d.innerHTML = `<h2>${h}</h2><p>${t}</p><div class="row"><button type="button" class="main">${ok}</button><button type="button">닫기</button></div>`; const [y, n] = d.querySelectorAll('button'); y.onclick = () => { d.close(); done(true); }; n.onclick = () => { d.close(); done(false); }; d.oncancel = () => done(false); d.showModal(); });
   async function remove(p) {
@@ -148,17 +162,18 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
   // ---------- 등록과 수정 ----------
   const fresh = new Map();
   function edit(id) {
-    const old = id ? rows.get(id) : null, p = old || { state: '광고중', type: '아파트', trade: '매매' }; if (id && !old) return list(); page = 'edit'; fresh.clear();
+    const old = id ? rows.get(id) : null, p = old || { state: '광고중', type: '아파트', trade: '매매' }; if (id && !old) return list(); page = 'edit'; $('#tabs').hidden = true; fresh.clear();
     const was = (Array.isArray(p.photos) ? p.photos : []).filter(x => PH.test(x)); let ph = [...was], wait = 0;
-    const field = ([k, t, w]) => { const v = p[k] ?? ''; return `<label>${t}${Array.isArray(w) ? `<select name="${k}">${(w.includes(v) || !v ? w : [v, ...w]).map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : w === 'area' ? `<textarea name="${k}" rows="4">${esc(v)}</textarea>` : `<input name="${k}" value="${esc(w === 'won' ? comma(v) : v)}"${w === 'won' ? ' inputmode="numeric" data-won' : w === 'tel' ? ' type="tel"' : ''}${w === 'must' ? ' required' : ''} autocomplete="off">${w === 'won' ? `<small>${esc(short(v))}</small>` : ''}`}</label>`; };
+    const field = ([k, t, w]) => { const v = gv(p, k); return `<label>${t}${Array.isArray(w) ? `<select name="${k}">${(w.includes(v) || !v ? w : [v, ...w]).map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : w === 'area' ? `<textarea name="${k}" rows="4">${esc(v)}</textarea>` : `<input name="${k}" value="${esc(w === 'won' ? comma(v) : v)}"${w === 'won' ? ' inputmode="numeric" data-won' : w === 'tel' ? ' type="tel"' : ''}${w === 'must' ? ' required' : ''} autocomplete="off">${w === 'won' ? `<small>${esc(short(v))}</small>` : ''}`}</label>${k === 'addr' ? '<div class="row"><button type="button" id="seek">소재지 검색</button></div>' : ''}`; };
     view.innerHTML = `<form><h2>${id ? '물건 수정' : '물건 등록'}</h2><h3>사진</h3>${me.drive ? `<div class="row"><button type="button" id="cam">사진 찍기</button><button type="button" id="alb">앨범에서 고르기</button></div><input type="file" id="f1" accept="image/*" capture="environment" hidden><input type="file" id="f2" accept="image/*" multiple hidden>` : '<p class="help">관리자가 PC 프로그램의 설정에서 구글 드라이브를 연결하면 사진을 올릴 수 있습니다.</p>'}<div id="ph"></div>${FORM.map(([h, f]) => `<h3>${h}</h3>${f.map(field).join('')}`).join('')}<div class="foot"><button type="button" id="no">닫기</button><button class="main" id="ok">저장</button></div></form>`;
     const f = view.querySelector('form'), paint = () => { $('#ph').innerHTML = `${shots(ph.map(x => ({ id: x })), true)}${wait ? `<p role="status">사진 ${wait}장을 준비하고 있습니다.</p>` : ''}`; look(); };
     const add = async files => { for (const x of [...files]) { if (ph.length >= MAX) { say(`사진은 ${MAX}장까지 넣을 수 있습니다.`); break; } wait++; paint(); try { const r = await shrink(x), n = 'p' + Date.now().toString(36) + rand(8).map(b => (b % 36).toString(36)).join(''); if (page !== 'edit') return; fresh.set(n, r); ph.push(n); } catch (e) { say(e.message + '.'); } finally { wait--; if (page === 'edit' && f.isConnected) paint(); } } };
     if (me.drive) { $('#cam').onclick = () => $('#f1').click(); $('#alb').onclick = () => $('#f2').click(); for (const i of ['#f1', '#f2']) $(i).onchange = async e => { const l = [...e.target.files]; e.target.value = ''; await add(l); }; }
     $('#ph').onclick = e => { const b = e.target.closest('button'); if (!b) return; const { see, first, del } = b.dataset; if (see) return void big({ id: ph[see] }); if (first) ph.unshift(...ph.splice(+first, 1)); else ph.splice(+del, 1); paint(); };
+    $('#seek').onclick = () => findAddr(r => { const set = (k, v) => { if (v) f.elements.namedItem(k).value = v; }; set('addr', r.jibun || r.road); set('road', r.road); set('name', r.name); });
     f.oninput = e => { if ('won' in e.target.dataset) { e.target.value = comma(e.target.value); e.target.nextElementSibling.textContent = short(e.target.value); } };
     const dirty = () => JSON.stringify(ph) !== JSON.stringify(was) || Object.keys(diff()).length;
-    const diff = () => { const o = {}; for (const [k, , w] of FORM.flatMap(g => g[1])) { const v = f.elements.namedItem(k).value.trim(), n = w === 'won' ? num(v) || '' : v; if (String(n) !== String(p[k] ?? '')) o[k] = n; } return o; };
+    const diff = () => { const o = {}; const fl = [0, 1].map(i => f.elements.namedItem('floor/' + i).value.trim().replace(/\s*층$/, '')); if (fl.some((x, i) => x !== gv(p, 'floor/' + i))) o.floor = fl[1] ? fl.join('/') : fl[0]; for (const [k, , w] of FORM.flatMap(g => g[1])) { if (k.includes('/')) continue; const v = f.elements.namedItem(k).value.trim(), n = w === 'won' ? num(v) || '' : v; if (String(n) !== String(p[k] ?? '')) o[k] = n; } return o; };
     $('#no').onclick = async () => { if (busy) return; if (dirty() && !await sure('저장하지 않고 닫을까요?', '적은 내용과 고른 사진이 사라집니다.', '저장하지 않기')) return; id ? show(id) : list(); };
     const key = id || rand(16).map(b => b.toString(16).padStart(2, '0')).join('');
     f.onsubmit = async e => {
@@ -166,7 +181,7 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
       const ok = $('#ok'), stop = t => { busy = false; if (ok.isConnected) { ok.disabled = false; ok.textContent = '저장'; } say(t + '.'); }; busy = true; ok.disabled = true;
       const set = diff(), news = ph.filter(x => fresh.has(x) && !fresh.get(x).up), label = full(Object.fromEntries(['addr', 'name', 'dong', 'ho'].map(k => [k, f.elements.namedItem(k).value.trim()])));
       for (const [i, x] of news.entries()) { ok.textContent = `사진 ${i + 1}/${news.length} 올리는 중`; const r = fresh.get(x), a = await call('photoPut', { id: x, t: r.t.split(',')[1], f: r.f.split(',')[1], name: `${label} ${ph.indexOf(x) + 1}` }); if (!me) { busy = false; return; } if (a.error) return stop(`저장하지 못했습니다. ${a.error}`); r.up = true; got.set(x, r.t); }
-      const all = id ? {} : Object.fromEntries(FORM.flatMap(g => g[1]).map(([k]) => [k, ''])); // 새 물건은 PC와 같은 칸을 모두 만든다
+      const all = id ? {} : Object.fromEntries(FORM.flatMap(g => g[1]).map(([k]) => [k.split('/')[0], ''])); // 새 물건은 PC와 같은 칸을 모두 만든다
       const v = { ...all, ...(id ? {} : { state: p.state, type: p.type, trade: p.trade, src: '직접 등록', by: me.name }), ...set, edited: day() }, c = { id: key, set: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, JSON.stringify(x)])) };
       if (JSON.stringify(ph) !== JSON.stringify(was)) { c.set.photos = JSON.stringify(ph); if (id) c.ph = { add: ph.filter(x => !was.includes(x)), rem: was.filter(x => !ph.includes(x)) }; } if (!id) c.n = 1;
       ok.textContent = '저장하는 중'; const r = await sync([c]); if (!me) { busy = false; return; } if (r.error) return stop(`저장하지 못했습니다. ${r.error}`);
@@ -174,8 +189,72 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
     };
     paint(); scrollTo(0, 0);
   }
+  function findAddr(done) {
+    const d = $('#addr'); d.innerHTML = `<div class="row"><b>소재지 검색</b><button type="button">닫기</button></div><iframe src="${location.pathname}?addr" title="주소 검색"></iframe>`;
+    const got = e => { if (e.source !== d.querySelector('iframe')?.contentWindow || e.data?.seven !== 'addr') return; const t = k => String(e.data[k] || '').slice(0, 200).trim(); done({ jibun: t('jibun'), road: t('road'), name: t('name') }); d.close(); };
+    addEventListener('message', got); d.onclose = () => { removeEventListener('message', got); d.innerHTML = ''; }; d.querySelector('button').onclick = () => d.close(); d.showModal();
+  }
+
+  // ---------- 오늘 할 일 ----------
+  const W = globalThis.Work, O = W.obj, hm = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 16), unit = (k, v) => (k === 'sales' ? `${num(v).toLocaleString('ko-KR')}원` : `${v}건`);
+  const events = ev => `<ol class="log">${ev.map(e => `<li><span><b>${esc(e.t)}</b> ${esc(e.k)}${e.h ? ' <small>직접 입력</small>' : ''}</span>${PH.test(e.ph || '') ? `<button type="button" class="see" data-ph="${e.ph}">${img({ id: e.ph }, `${esc(e.k)} 사진 크게 보기`)}</button>` : ''}</li>`).join('')}</ol>`;
+  let work = null;
+  async function todo() {
+    page = 'todo'; mark('todo'); fresh.clear(); if (!work) view.innerHTML = '<p>불러오는 중입니다.</p>'; const r = await call('work'); if (page !== 'todo' || !me) return;
+    if (r.error) { view.innerHTML = `<p class="err">${esc(r.error)}.</p>`; return; } work = r; r.days = O(r.days); paintTodo(); live();
+  }
+  function paintTodo() {
+    const d = work, t = O(d.days[d.day]), ev = t.ev || [], s = W.dayOf(ev, hm()), m = d.day.slice(0, 7), c = W.cfgOf(d.cfg, m), deals = W.unique(d.deals), born = d.at ? new Date(d.at + 9 * 3600000).toISOString().slice(0, 10) : '', r = W.month(c, me.code, m, d.day, d.days, deals, [d.since || '', born].sort().pop());
+    if (!d.on) { view.innerHTML = '<h2>오늘 할 일</h2><p>관리자가 PC 프로그램의 직원관리에서 할 일과 근태 기록을 켜면 쓸 수 있습니다.</p>'; return; }
+    const goal = ([k, label]) => { const daily = c.unit[k] === '하루', g = W.goalOf(c, me.code, k), n = num(O(t.n)[k]), hand = k === 'list' || k === 'visit', mine = deals.filter(x => x.d === d.day), done = !daily ? r.done[k] : hand ? n : k === 'deal' ? mine.length : mine.reduce((a, x) => a + x.s, 0);
+      return `<li><div><b>${label}</b><small>${daily ? '오늘' : '이번 달'} ${unit(k, done)} / 목표 ${g ? unit(k, g) : '없음'}</small></div>${hand ? `<span class="step"><button type="button" data-n="-1" data-k="${k}" aria-label="${label} 하나 빼기"${n ? '' : ' disabled'}>−</button><b>${n}</b><button type="button" data-n="1" data-k="${k}" aria-label="${label} 하나 더하기">+</button></span>` : '<span></span>'}<progress max="1" value="${g ? Math.min(1, done / g) : 0}" aria-label="${label} 달성"></progress></li>`; };
+    view.innerHTML = `<h2>내 근태</h2><p><b>${s.state}</b>${s.first ? ` ${s.first}부터, 오늘 ${W.hours(s.work)}` : ''}</p><div class="marks">${W.next(ev).map((k, i) => `<button type="button"${i ? '' : ' class="main"'} data-mark="${k}">${k}${k.startsWith('현장') ? ' (사진 찍기)' : ''}</button>`).join('')}</div>${ev.length ? events(ev) : ''}<p class="help">현장에서 바로 퇴근할 때는 ‘현장퇴근’을 누르세요. 사진은 관리자가 봅니다.</p>
+<h3>오늘 할 일</h3><ul class="goals">${W.ITEMS.map(goal).join('')}</ul><p class="help">이번 달 점수는 ${r.score}점입니다. 계약과 매출은 PC의 계약관리에서 저절로 셉니다.</p>${me.admin ? '<h3>직원 오늘 근태</h3><div id="staff"><p>불러오는 중입니다.</p></div><h3>근태 알림</h3><div id="push"></div>' : ''}<input type="file" id="cam1" accept="image/*" capture="environment" hidden>`;
+    view.querySelectorAll('[data-ph]').forEach(b => { b.onclick = () => big({ id: b.dataset.ph }); }); look();
+    view.querySelectorAll('[data-mark]').forEach(b => { b.onclick = () => stamp(b.dataset.mark, b); });
+    view.querySelectorAll('[data-n]').forEach(b => { b.onclick = async () => { b.disabled = true; const x = await call('workCount', { [b.dataset.k]: Math.max(0, num(O(O(work.days[work.day]).n)[b.dataset.k]) + +b.dataset.n) }); if (!me) return; if (x.error) { say(x.error + '.'); b.disabled = false; return; } if (x.day !== work.day) return todo(); work.days[x.day] = x.row; paintTodo(); }; });
+    if (me.admin) { staffs(); alarmBox(); }
+  }
+  async function stamp(k, b) {
+    if (!k.startsWith('현장')) { b.disabled = true; const r = await call('workMark', { k }); if (!me) return; if (r.error) { b.disabled = false; return say(r.error + '.'); } say(`${k} 시각 ${r.row.ev.at(-1)?.t || ''}을 기록했습니다.`); return todo(); }
+    const i = $('#cam1'); i.onchange = async () => { const file = i.files[0]; i.value = ''; if (file) try { snap(k, await shrink(file, 480, .6)); } catch (e) { say(e.message + '.'); } }; i.click();
+  }
+  // 찍은 사진을 확인하고 보낸다. 끊겨서 다시 눌러도 같은 사진을 쓴다
+  function snap(k, p) {
+    const d = $('#ask'), id = 'p' + Date.now().toString(36) + rand(8).map(b => (b % 36).toString(36)).join(''); d.innerHTML = `<h2>${k}</h2><img class="shot" src="${p.f}" alt="찍은 사진"><p class="err" role="alert"></p><div class="row"><button type="button" class="main">${k} 기록하기</button><button type="button">다시 찍기</button></div>`;
+    const [ok, no] = d.querySelectorAll('button'), err = d.querySelector('.err'); d.oncancel = e => { if (busy) e.preventDefault(); }; no.onclick = () => { d.close(); $('#cam1')?.click(); };
+    ok.onclick = async () => {
+      busy = true; ok.disabled = no.disabled = true; ok.textContent = '사진을 올리는 중입니다'; err.textContent = '';
+      let r = await call('photoPut', { work: true, id, t: p.t.split(',')[1], f: p.f.split(',')[1], name: `${day()} ${hm().replace(':', '')} ${k}` }); if (me && !r.error) r = await call('workMark', { k, ph: id }); busy = false; if (!me) return d.close();
+      if (r.error) { ok.disabled = no.disabled = false; ok.textContent = `${k} 기록하기`; err.textContent = r.error + '.'; return; } got.set(id, p.t); d.close(); say(`${k}을 기록했습니다.`); todo();
+    }; d.showModal();
+  }
+
+  // ---------- 관리자: 직원 근태와 알림 ----------
+  let seen = null, team = null;
+  async function live() {
+    if (!me?.admin) return; const r = await call('workLive'); if (!r.people || !me) return; team = r; const now = new Set(r.people.flatMap(p => p.ev.map(e => `${r.day} ${p.code} ${e.t} ${e.k}`))), news = seen ? r.people.flatMap(p => p.ev.filter(e => !seen.has(`${r.day} ${p.code} ${e.t} ${e.k}`)).map(e => `${p.name} ${e.k} ${e.t}`)) : [];
+    seen = new Set([...(seen || []), ...now]); if (page === 'todo' && !busy) staffs(); if (!news.length) return;
+    const a = $('#alarm'); a.innerHTML = `${news.map(x => `<p>${esc(x)}</p>`).join('')}<button type="button">보기</button><button type="button">닫기</button>`; const [y, n] = a.querySelectorAll('button'); y.onclick = () => { a.hidden = true; if (page !== 'edit') todo(); }; n.onclick = () => { a.hidden = true; }; a.hidden = false; navigator.vibrate?.(300);
+  }
+  function staffs() { const el = $('#staff'); if (!el || !team) return; el.innerHTML = team.people.length ? team.people.map(p => { const s = W.dayOf(p.ev, team.now); return `<p><b>${esc(p.name)}</b> ${s.state}${s.first ? `, 오늘 ${W.hours(s.work)}` : ''}</p>${p.ev.length ? events(p.ev) : ''}`; }).join('') : '<p>등록한 직원이 없습니다.</p>'; el.querySelectorAll('[data-ph]').forEach(b => { b.onclick = () => big({ id: b.dataset.ph }); }); look(); }
+  const can = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  function alarmBox() {
+    const el = $('#push'); if (!el) return;
+    if (!can()) { el.innerHTML = '<p>이 화면에서는 알림을 켤 수 없습니다. 아이폰은 ‘공유’의 ‘홈 화면에 추가’로 만든 아이콘으로 열고, 안드로이드는 크롬으로 여세요.</p>'; return; }
+    el.innerHTML = me.push ? '<p><b>켜져 있습니다.</b> 직원이 근태를 누르면 화면이 꺼져 있어도 알려 드립니다.</p><div class="row"><button type="button" id="p1">시험 알림 보내기</button><button type="button" id="p0">알림 끄기</button></div>' : '<p>켜면 직원이 근태를 누를 때 이 휴대폰으로 알려 드립니다.</p><div class="row"><button type="button" class="main" id="p2">알림 켜기</button></div>';
+    const on = (id, f) => { const b = $(id); if (b) b.onclick = async () => { b.disabled = true; try { say(await f()); } catch (e) { say(e.message + '.'); } if (me) alarmBox(); }; };
+    on('#p2', () => turnOn()); on('#p1', async () => { const r = await call('pushTest'); if (r.error) throw Error(r.error); return '시험 알림을 보냈습니다.'; }); on('#p0', async () => { const r = await call('pushOff'); if (r.error) throw Error(r.error); me.push = false; localStorage.removeItem('alarm'); return '알림을 껐습니다.'; });
+  }
+  async function turnOn(quiet) {
+    if (quiet ? Notification.permission !== 'granted' : await Notification.requestPermission() !== 'granted') throw Error('휴대폰 설정에서 이 화면의 알림을 허용해 주세요');
+    const k = await call('pushKey'); if (k.error) throw Error(k.error); await navigator.serviceWorker.register('?sw', { scope: location.pathname }); const reg = await navigator.serviceWorker.ready, key = Uint8Array.from(atob(k.key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    let s = await reg.pushManager.getSubscription(); if (s && !quiet) { await s.unsubscribe(); s = null; } s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); const j = s.toJSON(), r = await call('pushSet', { e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth }); if (r.error) throw Error(r.error);
+    me.push = true; localStorage.alarm = '1'; return '알림을 켰습니다.';
+  }
+  $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; p === 'todo' ? todo() : list(); };
   addEventListener('beforeunload', e => { if (page === 'edit' && (busy || fresh.size)) e.preventDefault(); });
-  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); epoch = ''; rev = 0; login(); };
+  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); work = null; epoch = ''; rev = 0; login(); };
   start();
 })();
 </script>

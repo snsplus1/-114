@@ -62,21 +62,30 @@ globalThis.Photos = (() => {
     d.innerHTML = '<p>사진을 불러오는 중입니다.</p><button type="button">닫기</button>'; d.showModal();
     const r = await get(id).catch(() => null); let u = r?.f, err = '';
     if (!u && Gate.me?.drive !== undefined) { const x = await Gate.call('photoGet', { ids: [id], full: true }); if (x.photos?.[id]) u = 'data:image/jpeg;base64,' + x.photos[id]; else err = x.error || ''; }
-    d.querySelector('p').outerHTML = u ? `<img src="${u}" alt="크게 본 사진">` : `<p>큰 사진을 불러오지 못했습니다. ${esc(err || '관리자 구글 드라이브에서 지웠거나 아직 올라가지 않았습니다')}.</p>`;
+    d.querySelector('p').outerHTML = u ? `<img src="${u}" alt="크게 본 사진">` : `<p>큰 사진을 불러오지 못했습니다. ${esc(err || '사진을 등록한 PC에서 아직 올리지 않았습니다')}.</p>`;
   }
 
   // ---------- 드라이브로 보내기 ----------
-  let sending = false;
+  let sending = false, checked = 0, left = 0; const sent = new Set();
+  // 다른 PC에서 올린 사진은 나중에 도착하므로 아직 못 받은 자리는 다시 묻는다
+  const again = () => { const l = [...document.querySelectorAll('img[data-photo]:not([src])')].filter(x => x.getClientRects().length); if (l.length) load(l); };
+  const tell = () => { const el = document.querySelector('#phState'); if (el) { el.innerHTML = state(); el.hidden = !el.innerHTML; } };
+  const state = () => (!left ? '' : !Gate.me?.drive ? `사진 ${left}장이 이 PC에만 있습니다. 관리자가 설정에서 구글 드라이브를 연결하면 저절로 올라갑니다.` : note ? `사진 ${left}장을 아직 올리지 못했습니다. ${esc(note)}. 30초마다 다시 보냅니다.` : `사진 ${left}장을 올리고 있습니다. 끝날 때까지 이 화면을 열어 두세요.`);
   async function sync() {
-    const k = Gate.LIVE && Gate.me?.hosted && Gate.me.drive; if (!k || sending) return; sending = true;
+    if (!Gate.LIVE || !Gate.me?.hosted || Gate.me.drive === undefined || sending) return; sending = true;
     try {
+      // 직원이 로그인한 뒤에 관리자가 드라이브를 연결했을 수 있다
+      if (Date.now() - checked > (Gate.me.drive ? 300000 : 25000)) { checked = Date.now(); await Gate.refresh(); }
+      const k = Gate.me.drive; again(); left = 0;
+      for (const id of new Set(DB.props.flatMap(p => p.photos || []))) { if (sent.has(k + id)) continue; const r = await get(id).catch(() => null); if (r?.f && (!k || r.up !== k)) left++; else if (k && r?.up === k) sent.add(k + id); }
+      tell(); if (!k || !left) return;
       for (const p of DB.props) for (const [i, id] of (p.photos || []).entries()) {
         const r = await get(id).catch(() => null); if (!r?.f || r.up === k) continue;
         const x = await Gate.call('photoPut', { id, t: r.t.split(',')[1], f: r.f.split(',')[1], name: `${F.full(p)} ${i + 1}` });
-        if (x.error) { note = x.error; if (x.drive === '') Gate.me.drive = ''; return; }
-        note = ''; await put({ ...r, up: k });
+        if (x.error) { note = x.error; if (x.drive === '') Gate.me.drive = ''; if (/읽지 못했/.test(x.error)) continue; return; }
+        note = ''; await put({ ...r, up: k }); sent.add(k + id); left = Math.max(0, left - 1); tell();
       }
-    } catch (e) { note = e.message; } finally { sending = false; }
+    } catch (e) { note = e.message; } finally { sending = false; tell(); }
   }
   let note = '';
   // 물건에서 뺀 사진. 함께 보기를 켰으면 서버가 물건을 고칠 때 스스로 치운다
@@ -88,7 +97,7 @@ globalThis.Photos = (() => {
 
   // ---------- 설정 ----------
   const drives = () => { const m = Gate.me, b = (a, t, main) => `<button type="button"${main ? ' class="main"' : ''} data-act="${a}">${t}</button>`;
-    return `<h2>사진 보관 (구글 드라이브)</h2>${!m.hosted ? '<p>서버를 연결하면 물건 사진을 관리자 구글 드라이브에 저장하고 직원과 함께 볼 수 있습니다. 지금은 이 PC에만 저장합니다.</p>' : m.drive === undefined ? '<p>관리자 서버가 아직 새 버전이 아닙니다. 프로그램 관리자가 서버 파일을 새로 올리면 쓸 수 있습니다.</p>' : !m.consent ? '<p>먼저 자료 보관에 동의해야 연결할 수 있습니다.</p>' : m.drive ? `<p><b>작동 중입니다.</b> 사진은 드라이브의 ‘세븐매물사진’ 폴더에 저장합니다.</p>${note ? `<p><b class="err">마지막 오류: ${esc(note)}.</b></p>` : ''}<p>${b('driveOn', '다시 연결')} ${b('driveOff', '연결 끊기')}</p>` : m.driveReady ? `<p>직원이 올리는 물건 사진을 관리자 구글 드라이브에 저장합니다. 연결하기 전에는 사진이 이 PC에만 저장됩니다.</p><p>${b('driveOn', '구글 드라이브 연결', 1)}${m.dev ? ` ${b('ofGoogle', '준비 방법 다시 보기')}` : ''}</p>` : m.dev ? `<p>처음 한 번 구글에 프로그램을 등록해야 합니다.</p><p>${b('ofGoogle', '구글 연결 준비하기', 1)}</p>` : '<p>프로그램 관리자가 구글 연결을 준비하면 쓸 수 있습니다.</p>'}`; };
+    return `<h2>사진 보관 (구글 드라이브)</h2>${!m.hosted ? '<p>서버를 연결하면 물건 사진을 관리자 구글 드라이브에 저장하고 직원과 함께 볼 수 있습니다. 지금은 이 PC에만 저장합니다.</p>' : m.drive === undefined ? '<p>관리자 서버가 아직 새 버전이 아닙니다. 프로그램 관리자가 서버 파일을 새로 올리면 쓸 수 있습니다.</p>' : !m.consent ? '<p>먼저 자료 보관에 동의해야 연결할 수 있습니다.</p>' : m.drive ? `<p><b>작동 중입니다.</b> 사진은 드라이브의 ‘세븐매물사진’ 폴더 안에 직원 이름 폴더로 나누어 저장합니다.</p>${note ? `<p><b class="err">마지막 오류: ${esc(note)}.</b></p>` : ''}<p>${b('driveOn', '다시 연결')} ${b('driveOff', '연결 끊기')}</p>` : m.driveReady ? `<p>직원이 올리는 물건 사진을 관리자 구글 드라이브에 저장합니다. 연결하기 전에는 사진이 이 PC에만 저장됩니다.</p><p>${b('driveOn', '구글 드라이브 연결', 1)}${m.dev ? ` ${b('ofGoogle', '준비 방법 다시 보기')}` : ''}</p>` : m.dev ? `<p>처음 한 번 구글에 프로그램을 등록해야 합니다.</p><p>${b('ofGoogle', '구글 연결 준비하기', 1)}</p>` : '<p>프로그램 관리자가 구글 연결을 준비하면 쓸 수 있습니다.</p>'}`; };
   async function act(a) {
     if (a === 'driveOff') { if (await Gate.form('<h2>구글 드라이브 연결을 끊을까요?</h2><p>드라이브의 사진은 그대로 남지만 프로그램에서 큰 사진을 볼 수 없고, 새 사진은 등록한 PC에만 저장됩니다.</p>', () => Gate.call('driveCut'), true)) { Gate.me.drive = ''; await window.admin(); say('연결을 끊었습니다.'); } return; }
     const r = await Gate.form('<h2>구글 드라이브 연결</h2><ul class="help"><li>새 창에서 <b>사진을 저장할 구글 계정</b>을 고르고 허용해 주세요.</li><li>이 프로그램이 만든 ‘세븐매물사진’ 폴더와 사진만 다룹니다. 드라이브의 다른 파일은 볼 수 없습니다.</li><li>직원이 올린 사진도 이 계정의 용량을 씁니다. 직원은 구글 로그인이 필요 없습니다.</li><li>연결을 유지하도록 접속 허가를 서버(주식회사 세븐텔비즈 운영)에 암호화해 보관합니다. 언제든 끊을 수 있습니다.</li></ul>', () => Gate.call('driveLink'), true);
@@ -102,5 +111,5 @@ globalThis.Photos = (() => {
     document.addEventListener('click', e => { const b = e.target.closest('[data-big]'); if (b) show(b.dataset.big); });
     clean().catch(() => {}); if (!Gate.LIVE) return; sync(); setInterval(sync, 30000);
   }
-  return { MAX, RX, shrink, box, bind, done, srcs, img, sync, forget, pack, unpack, drives, act, start, put, get };
+  return { state: () => `<p id="phState" class="help"${state() ? '' : ' hidden'}>${state()}</p>`, MAX, RX, shrink, box, bind, done, srcs, img, sync, forget, pack, unpack, drives, act, start, put, get };
 })();

@@ -167,7 +167,7 @@ async function saveRank() {
 let vkey = null;
 async function vworld(x, y) {
   if (vkey === null) { const r = Gate.me?.hosted ? await Gate.call('ledger', { pnu: '1114010300100310000', ho: '' }) : {}; vkey = r.land || ''; }
-  return vkey ? Ledger.place(vkey, x, y) : { error: '네이버 지도 키나 서버의 브이월드 키가 필요합니다' };
+  return vkey ? Ledger.place(vkey, x, y) : { error: '주소 확인은 관리자 서버에 연결하면 쓸 수 있습니다' };
 }
 /* 읽은 물건의 좌표를 구주소, 도로명주소, 건물명으로 바꾼다. 네이버 화면의 지도 기능에 먼저 묻고,
    답하지 않은 곳은 매경 자동등록처럼 네이버 지도 API(키가 있을 때), 그다음 브이월드에 묻는다. */
@@ -219,9 +219,6 @@ async function send() {
 $('#send').onclick = send;
 $('#mailX').onclick = () => $('#mailView').close();
 
-// 네이버 지도 키: 이 PC에만 저장하고 다시 보여 주지 않는다
-async function keyHelp() { $('#keyHelp').textContent = `주소를 찾지 못할 때만 넣으세요. 네이버 클라우드 Maps(Reverse Geocoding) 키이고 이 PC에만 저장합니다. ${(await Geo.ncpKey()).id ? '지금은 키가 있습니다.' : '지금은 키가 없어 서버의 브이월드 키를 씁니다.'}`; }
-$('#keyBox').addEventListener('change', async e => { const v = e.target.value.trim(); if (!v) return; await Gate.set(e.target.dataset.key, v); e.target.value = ''; e.target.placeholder = '저장했습니다'; keyHelp(); });
 
 // ---------- 시작 ----------
 function useDemo() { state = C.merge(C.empty(), RANK_DEMO.batch); Object.assign(state.geo, RANK_DEMO.geo); own = RANK_DEMO.own; show(); }
@@ -232,8 +229,8 @@ $('#out').onclick = Gate.logout;
   const me = await Gate.ensure();
   $('#who').textContent = me.name + (me.waiting ? ` · 승인 요청 ${me.waiting}건` : '');
   $('#main').hidden = false;
-  if (!LIVE) { $('#demoNote').hidden = false; $('#keyBox').hidden = $('#keyHelp').hidden = true; $('#out').hidden = true; $('#start').textContent = '예시 매물 읽기'; $('#send').textContent = '메일 미리보기'; useSettings(RANK_DEMO.settings); return useDemo(); }
-  useSettings((await Gate.get('settings')) || {}); keyHelp();
+  if (!LIVE) { $('#demoNote').hidden = false; $('#out').hidden = true; $('#start').textContent = '예시 매물 읽기'; $('#send').textContent = '메일 미리보기'; useSettings(RANK_DEMO.settings); return useDemo(); }
+  useSettings((await Gate.get('settings')) || {});
   const old = await chrome.storage.session.get(['state', 'own', 'reading']);
   if (old.state) { state = { ...C.empty(), ...old.state }; own = old.own || null; }
   if (old.reading) { reading = true; $('#stop').hidden = false; say('읽는 중입니다. 목록을 끝까지 읽으면 자동으로 마칩니다.'); }
