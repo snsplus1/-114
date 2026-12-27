@@ -5,6 +5,7 @@
  * 업소마다 자료 파일이 따로 있어 다른 업소의 연결 암호로는 열 수 없습니다. 개발자(이 파일을 만든 PC의 관리자)만 모든 업소를 봅니다.
  *   office-list-….php  등록된 업소 목록      office-data-….php  직원 코드, 엑셀 승인, 사용 기록
  *   office-copy-….php  동의한 업소의 물건, 고객, 계약 사본 (암호화)
+ *   office-share-….php  직원들이 함께 보는 물건 목록 (암호화)
  *   office-work-….php  직원별 근태, 할 일, 매출 기록
  * 위 파일들과 이 파일의 TOKEN은 지우거나 바꾸지 마세요. 바꾸면 사본을 열 수 없습니다.
  */
@@ -347,7 +348,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if (!$me || empty($me['use'])) { unset($store['sessions'][$tok]); return ['error' => '관리자가 사용을 막아 둔 코드입니다', 'login' => true]; }
 
     if ($a === 'me') return ['ok' => true, 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => !empty(read_file($list)['keys']),
+        'hosted' => true, 'work' => true, 'share' => !empty($store['share']['on']), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => !empty(read_file($list)['keys']),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'logout') { unset($store['sessions'][$tok]); return ['ok' => true]; }
     if ($a === 'copy') { // 이 PC의 물건, 고객, 계약 사본
@@ -382,7 +383,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if (!$admin) return $bad('관리자만 할 수 있습니다');
         $ok = !empty($req['ok']);
         $store['consent'] = ['ok' => $ok, 'at' => $now];
-        if (!$ok) { copy_wipe($oid); $store['copies'] = []; }
+        if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); }
         $log($code, $ok ? '자료 보관에 동의했습니다' : '자료 보관 동의를 거두고 서버 사본을 모두 지웠습니다');
         return ['ok' => true];
     }
@@ -426,6 +427,11 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         return ['ok' => true];
     }
 
+    if ($a === 'share') {
+        if (empty($store['share']['on'])) return ['ok' => true, 'off' => true];
+        return share($store, $req, $now, $oid, $code, $admin);
+    }
+
     if (strncmp($a, 'work', 4) === 0) {
         $staff = $store['staff'];
         return edit_file(path('work', $oid), function (array &$w) use ($req, $now, $a, $code, $admin, $ses, $staff, $log): array {
@@ -440,6 +446,15 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $codes = array_map('strval', array_keys($store['staff']));
         sort($codes, SORT_STRING);
         return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel']], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+    }
+    if ($a === 'shareSet') { // 물건 함께 보기. 켤 때마다 새로 시작한다
+        $on = !empty($req['on']);
+        if ($on && empty($store['consent']['ok'])) return $bad('먼저 자료 보관에 동의해 주세요');
+        if ($on === !empty($store['share']['on'])) return ['ok' => true];
+        $store['share'] = $on ? ['on' => true, 'epoch' => $id(), 'rev' => 0] : ['on' => false];
+        @unlink(path('share', $oid));
+        $log('관리자', '물건 함께 보기 ' . ($on ? '켜기' : '끄기'));
+        return ['ok' => true];
     }
     if ($a === 'staffSave') {
         $c = trim(str($req, 'code'));
@@ -479,6 +494,87 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     }
     if ($dev) return developer($store, $req, $oid, $list, $log);
     return $bad('알 수 없는 요청');
+}
+
+/* 한 업소의 직원들이 함께 쓰는 물건 목록. 프로그램의 share.js와 짝이다.
+   파일: { epoch, rev, rows: { 물건: { r: 고친 순번, c: 등록한 코드, v: { 칸: JSON 글자 } } 또는 { r, x: 1 } } }
+   바뀐 칸만 받아 합치고, since 뒤에 바뀐 물건을 순번대로 돌려준다. handle이 업소 파일을 잠근 동안에만 불린다 */
+function share(array &$store, array $req, int $now, string $oid, string $code, bool $admin): array
+{
+    $epoch = $store['share']['epoch'];
+    if (str($req, 'epoch') !== $epoch) return ['ok' => true, 'reset' => true, 'epoch' => $epoch];
+    $since = (int) str($req, 'since');
+    $changes = array_slice(is_array($req['changes'] ?? null) ? $req['changes'] : [], 0, 200);
+    if (!$changes && $since === $store['share']['rev']) return ['ok' => true, 'epoch' => $epoch, 'rev' => $since, 'rows' => []];
+    $file = path('share', $oid);
+    $d = ['epoch' => $epoch, 'rev' => 0, 'rows' => []];
+    if (is_file($file)) {
+        $d = secret_open(substr((string) file_get_contents($file), strlen(GUARD)));
+        if (($d['epoch'] ?? '') !== $epoch) return ['error' => '함께 보는 물건 파일을 열지 못했습니다. 설정에서 함께 보기를 껐다가 다시 켜 주세요'];
+    }
+    if ($d['rev'] < $store['share']['rev'] || $d['rev'] < $since) { // 서버 파일이 없어졌거나 옛것으로 돌아갔다. 각 PC의 물건으로 다시 모은다
+        $store['share'] = ['on' => true, 'epoch' => bin2hex(random_bytes(16)), 'rev' => 0];
+        @unlink($file);
+        return ['ok' => true, 'reset' => true, 'epoch' => $store['share']['epoch']];
+    }
+    // 칸 이름과 값이 맞는 것만 남긴다
+    $fields = function ($set): array {
+        $o = [];
+        foreach (is_array($set) ? $set : [] as $k => $v) if (preg_match('/^(?!__)\w{1,40}$/D', (string) $k) && is_string($v) && $v !== '') $o[$k] = $v;
+        return $o;
+    };
+    $touched = [];
+    $denied = 0;
+    $was = $d['rev'];
+    foreach ($changes as $c) {
+        $i = str($c, 'id');
+        if (!preg_match('/^[\w-]{1,80}$/D', $i)) continue;
+        $row = $d['rows'][$i] ?? null;
+        $touched[$i] = true;
+        if (!empty($c['x'])) {
+            if (!$row || !empty($row['x'])) continue;
+            if (!$admin && $row['c'] !== $code && !isset($row['v']['map'])) { $denied++; continue; } // 세븐지도에서 내려간 매물은 누구의 PC에서나 빠진다
+            $d['rows'][$i] = ['r' => ++$d['rev'], 'x' => 1];
+            continue;
+        }
+        if ($row && !empty($row['x'])) continue; // 지운 물건은 되살리지 않는다
+        $set = $fields($c['set'] ?? null);
+        if (!$row) {
+            if (empty($c['n'])) continue;
+            if (count($d['rows']) >= 20000) return ['error' => '함께 볼 수 있는 물건은 20,000건까지입니다'];
+            $row = ['c' => $code, 'v' => []];
+            $next = $set;
+        } elseif (!empty($c['n'])) { // 두 PC에 이미 있던 같은 물건: 빈칸만 채우고 메모는 이어 붙인다
+            $next = $row['v'];
+            foreach ($set as $k => $v) if (in_array($next[$k] ?? '""', ['""', 'null', '[]'], true)) $next[$k] = $v;
+            $m = json_decode($row['v']['memo'] ?? '""', true);
+            $n = json_decode($set['memo'] ?? '""', true);
+            if (is_string($m) && is_string($n) && $m !== '' && $n !== '' && strpos($m, $n) === false) $next['memo'] = json_encode(strpos($n, $m) === false ? "$m\n$n" : $n, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } else {
+            $next = $set + $row['v'];
+            foreach (is_array($c['del'] ?? null) ? $c['del'] : [] as $k) if (is_string($k)) unset($next[$k]);
+        }
+        if (array_sum(array_map('strlen', $next)) > 800000) return ['error' => '물건 한 건의 내용이 너무 깁니다'];
+        if ($row['v'] && !array_diff_assoc($next, $row['v']) && !array_diff_assoc($row['v'], $next)) continue;
+        $d['rows'][$i] = ['r' => ++$d['rev'], 'c' => $row['c'], 'v' => $next];
+    }
+    if ($d['rev'] !== $was) {
+        $json = json_encode($d);
+        if ($json === false || strlen($json) > 60000000) return ['error' => '함께 보는 물건의 내용이 너무 많습니다'];
+        write_file($file, secret_seal($d));
+    }
+    $store['share']['rev'] = $d['rev'];
+    // 돌려줄 것: 이번에 손댄 물건은 늘 넣고, 나머지는 순번대로 300건씩
+    $new = [];
+    foreach ($d['rows'] as $i => $row) if ($row['r'] > $since) $new[(string) $i] = $row['r'];
+    asort($new);
+    $page = array_slice($new, 0, 300, true);
+    $rows = [];
+    foreach ($page + $touched as $i => $x) {
+        $row = $d['rows'][$i] ?? ['x' => 1];
+        $rows[] = ['id' => (string) $i] + (empty($row['x']) ? ['v' => (object) $row['v']] : ['x' => 1]);
+    }
+    return ['ok' => true, 'epoch' => $epoch, 'rev' => count($new) > count($page) ? end($page) : $d['rev'], 'more' => count($new) > count($page), 'denied' => $denied, 'rows' => $rows];
 }
 
 // 출근에서 퇴근까지의 순서가 맞는지 본다. 문제가 없으면 빈 글자
@@ -713,6 +809,7 @@ function developer(array &$own, array $req, string $oid, string $list, callable 
         @unlink(path('data', $id));
         @unlink(path('data', $id) . '.lock');
         @unlink(path('work', $id));
+        @unlink(path('share', $id));
         @unlink(path('work', $id) . '.lock');
         $log('개발자', $all[$id]['email'] . ' 업소의 서버 자료 삭제');
         return ['ok' => true];

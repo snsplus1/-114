@@ -60,7 +60,7 @@ globalThis.Backup = (() => {
   // ---------- 복구 ----------
   async function restore(raw) {
     const d = read(raw); await snapshot(await collect(), '복구 직전');
-    for (const k of Object.keys(d.db)) { DB[k] = d.db[k]; await persist(k); }
+    for (const k of Object.keys(d.db)) { DB[k] = k === 'props' ? Share.restored(d.db[k]) : d.db[k]; await persist(k); }
     for (const [k, v] of Object.entries(d.more)) await Gate.set(k, v);
     if (d.look) Look.set(d.look);
     chan?.postMessage('reload'); return count(d.db);
