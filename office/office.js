@@ -533,9 +533,17 @@ async function allOffices(el) {
 }
 async function officesAct(act, id, el) {
   if (act === 'ofGoogle') {
-    const c = await Gate.get('conn');
-    if (!await Gate.form(`<h2>구글 드라이브 연결 준비</h2><p>한 번 넣으면 이 서버를 쓰는 모든 업소의 관리자가 자기 구글 드라이브를 연결할 수 있습니다.</p><ol><li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">구글 클라우드</a>에서 프로젝트를 만들고 Google Drive API를 ‘사용’으로 켭니다.</li><li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google 인증 플랫폼</a>에서 앱 이름과 이메일을 넣고, 대상은 ‘외부’로 고른 뒤 <b>앱을 게시</b>합니다. 게시하지 않으면 7일마다 연결이 끊깁니다.</li><li>클라이언트 만들기에서 ‘웹 애플리케이션’을 고르고, 승인된 리디렉션 URI에 아래 주소를 넣습니다.<br><b>${esc(c?.url || '')}</b></li><li>나온 ID와 보안 비밀번호를 여기에 붙여 넣습니다.</li></ol><label>클라이언트 ID<input name="i" required autocomplete="off"></label><label>클라이언트 보안 비밀번호<input name="s" type="password" required autocomplete="off"></label>`, v => Gate.call('ledgerKeys', { gid: v('i'), gsecret: v('s') }), true)) return;
-    const m = await Gate.call('me'); if (m.ok) Gate.me.driveReady = m.driveReady; await window.admin(); return say('저장했습니다. 이제 설정에서 구글 드라이브를 연결할 수 있습니다.');
+    // 이 PC가 임시 주소로 연결되어 있어도 다른 업소는 정식 주소로 오므로 둘 다 등록하게 한다
+    const c = await Gate.get('conn'), back = [...new Set([Gate.SERVER, c?.url].filter(Boolean))], m0 = Gate.me, go = (u, t) => `<a class="go" href="${u}" target="_blank" rel="noopener">${t}</a>`, copy = t => `<span class="copy"><code>${esc(t)}</code><button type="button" data-copy="${esc(t)}">복사</button></span>`;
+    if (!await Gate.form(`<h2>구글 드라이브 연결 준비</h2><p>처음 한 번만 하면 됩니다. 버튼을 누르면 구글의 해당 화면이 새 탭으로 열립니다.</p>
+<p class="now">구글 열쇠: <b>${m0.driveReady ? '등록됨' : '아직 없음'}</b><br>내 구글 드라이브: <b>${m0.drive ? '연결됨' : '아직 연결 안 됨'}</b></p>
+<ol class="steps"><li><b>드라이브 기능 켜기</b><p>파란 ‘사용’ 버튼을 누릅니다. ‘관리’가 보이면 이미 켜진 것입니다.</p>${go('https://console.cloud.google.com/apis/library/drive.googleapis.com', '드라이브 기능 화면 열기')}</li>
+<li><b>앱 이름 넣기</b><p>‘시작하기’를 누르고 앱 이름과 내 이메일을 넣습니다. 대상은 ‘외부’를 고릅니다.</p>${copy('세븐매물관리프로그램')}${go('https://console.cloud.google.com/auth/overview', '앱 정보 화면 열기')}</li>
+<li><b>내 구글 계정 추가하기</b><p>‘테스트 사용자’에 사진을 저장할 구글 계정을 추가합니다. 이 상태에서는 7일마다 다시 연결해야 하며, ‘앱 게시’를 마치면 끊기지 않습니다.</p>${go('https://console.cloud.google.com/auth/audience', '대상 화면 열기')}</li>
+<li><b>열쇠 만들기</b><p>‘클라이언트 만들기’에서 ‘웹 애플리케이션’을 고릅니다. 아래 주소를 <b>‘승인된 리디렉션 URI’</b>에 ${back.length > 1 ? '하나씩 모두 ' : ''}넣고 저장합니다. 그 위의 ‘JavaScript 원본’ 칸은 비워 둡니다.</p>${back.map(copy).join('')}${go('https://console.cloud.google.com/auth/clients', '클라이언트 화면 열기')}</li>
+<li><b>열쇠 붙여 넣기</b><p>구글에서 나온 두 값을 아래에 넣습니다. 보안 비밀번호는 다른 사람에게 보내지 마세요.</p></li></ol>
+<label>클라이언트 ID<input name="i" required autocomplete="off" placeholder="….apps.googleusercontent.com"></label><label>클라이언트 보안 비밀번호<input name="s" type="password" required autocomplete="off"></label>`, v => Gate.call('ledgerKeys', { gid: v('i'), gsecret: v('s') }), true)) return;
+    const m = await Gate.call('me'); if (m.ok) Gate.me.driveReady = m.driveReady; await window.admin(); return say('저장했습니다. 이제 ‘사진 보관’에서 구글 드라이브 연결을 누르세요.');
   }
   if (act === 'ofKeys') {
     if (!await Gate.form(`<h2>공적장부 인증키</h2><p>한 번 넣으면 이 서버를 쓰는 모든 업소가 함께 씁니다. 공공데이터포털 키는 서버에만 있고, 브이월드 키는 조회할 때 업소의 크롬으로 전달됩니다. 빈칸은 전에 넣은 키를 그대로 둡니다.</p><label>공공데이터포털 인증키 (건축HUB 건축물대장정보 서비스)<input name="d" type="password" autocomplete="off"></label><p><a href="https://www.data.go.kr/data/15134735/openapi.do" target="_blank" rel="noopener">공공데이터포털에서 활용신청</a></p><label>브이월드 인증키 (서비스 주소: jh1.nice314.com)<input name="l" type="password" autocomplete="off"></label><p><a href="https://www.vworld.kr/v4po_openapi_s001.do" target="_blank" rel="noopener">브이월드 오픈API에서 인증키 발급</a></p>`, async v => (v('d').trim() || v('l').trim() ? Gate.call('ledgerKeys', { data: v('d'), land: v('l') }) : { error: '인증키를 넣어 주세요' }), true)) return;
@@ -565,6 +573,7 @@ $('#phone').onclick = async () => {
   const r = await Gate.form(`<h2>휴대폰 연결</h2><p>휴대폰 카메라로 QR 코드를 찍어 열고, 직원 코드와 비밀번호로 로그인하세요.</p>${Qr.svg(url) || ''}<p>열린 화면에서 ‘홈 화면에 추가’를 누르면 앱처럼 쓸 수 있습니다.</p>${m.share ? '' : '<p><b>설정에서 ‘물건 함께 보기’를 켜야 휴대폰에서 물건을 볼 수 있습니다.</b></p>'}<p class="help">이 주소에는 사무소 연결 암호가 들어 있습니다. 우리 직원에게만 알려 주세요.</p><p><button type="button" id="phoneCopy">주소 복사</button></p>`, async () => ({ ok: true }));
   return r;
 };
+document.addEventListener('click', async e => { const b = e.target.closest?.('[data-copy]'); if (!b) return; await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '복사함'; });
 document.addEventListener('click', async e => { if (e.target.id !== 'phoneCopy') return; const c = await Gate.get('conn'); await navigator.clipboard.writeText(`${c.url}?m#${c.token}`); e.target.textContent = '복사했습니다'; });
 $('#out').onclick = Gate.logout; $('#look').onclick = Look.open;
 $('#pw').onclick = async () => { if (await Gate.form(`<h2>비밀번호 변경</h2><label>지금 비밀번호<input name="o" type="password" required autocomplete="current-password"></label><label>새 비밀번호<input name="p" type="password" required autocomplete="new-password"></label><label>한 번 더<input name="q" type="password" required autocomplete="new-password"></label>`, async v => (v('p') !== v('q') ? { error: '두 비밀번호가 다릅니다' } : Gate.call('password', { old: v('o'), pw: v('p') })), true)) say('비밀번호를 바꿨습니다.'); };
