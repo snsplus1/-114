@@ -19,7 +19,15 @@ async function homeOf(h) {
 async function choose() {
   let h;
   try { h = await showDirectoryPicker({ id: 'seven', mode: 'readwrite', startIn: 'downloads' }); }
-  catch (e) { if (e.name === 'AbortError') return false; throw new Error('폴더를 열지 못했습니다: ' + e.message); }
+  catch (e) {
+    if (e.name === 'AbortError') { // 취소했거나, 크롬이 폴더 사용을 허용받지 못했다. 옆 패널에서 안 되면 새 탭에서 다시 고르게 한다.
+      if (root) return false;
+      const tab = !!await chrome.tabs.getCurrent();
+      $('openTab').hidden = tab;
+      throw new Error('폴더를 고르지 못했습니다. [세븐프로그램] 폴더를 한 번 눌러 [폴더 선택]을 누르고, 크롬이 물으면 [허용]을 눌러 주세요.' + (tab ? ' 그래도 안 되면 이 화면을 찍어 관리자에게 보내 주세요.' : ' 그렇게 했는데도 이 글이 나오면 위의 [새 탭에서 고르기]를 눌러 주세요.'));
+    }
+    throw new Error('폴더를 열지 못했습니다: ' + e.message);
+  }
   if (await jsonAt(h, 'manifest.json')) throw new Error(`프로그램이 들어 있는 폴더입니다. 한 단계 위의 [세븐프로그램] 폴더를 골라 주세요.`);
   h = await homeOf(h);
   const moved = root && !await root.isSameEntry(h);
@@ -109,6 +117,7 @@ $('howClose').onclick = closeHow;
 $('openExt').onclick = () => chrome.tabs.create({ url: 'chrome://extensions' });
 
 async function draw() {
+  root ||= await loadRoot().catch(() => null) || null; // 새 탭에서 고른 폴더를 옆 패널도 바로 쓴다
   const s = await state(), all = await chrome.management.getAll(), rows = [];
   if (shown && !s.wait[shown]) { const p = list.find(x => x.id === shown); closeHow(); say(`${eul(p?.name || '프로그램')} 크롬에 추가했습니다. 오른쪽 위 퍼즐 모양을 눌러 프로그램을 여세요.`); }
   for (const p of list) {
@@ -155,6 +164,7 @@ async function other() { user = {}; list = []; closeHow(); await chrome.storage.
 $('loginForm').onsubmit = e => { e.preventDefault(); work(login($('email').value.trim()))(); };
 $('refresh').onclick = work(refresh);
 $('choose').onclick = work(choose);
+$('openTab').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('panel.html') });
 $('ver').textContent = `업데이터 ${me.version}`;
 chrome.storage.onChanged.addListener(() => { if (!busy) draw(); });
 for (const e of ['onInstalled', 'onUninstalled', 'onEnabled', 'onDisabled']) chrome.management[e].addListener(() => { if (!busy) setTimeout(draw, 300); });
