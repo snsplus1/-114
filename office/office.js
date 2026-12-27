@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s), esc = RankCore.esc, F = Forms, view = $('#view');
-const DB = { props: [], clients: [], contracts: [], shop: {}, clauses: [] };
+const DB = { props: [], clients: [], contracts: [], shop: {}, clauses: [], calls: [] };
 const say = t => { const m = $('#msg'); m.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => { m.textContent = ''; }, 6000); };
-const persist = async k => { await Gate.set('biz_' + k, DB[k]); if (Gate.me?.consent) await Gate.set('copyDirty', Date.now()); };
+const persist = async k => { await Gate.set('biz_' + k, DB[k]); if (['calls', 'clients'].includes(k)) CallUI.count(); if (k !== 'calls' && Gate.me?.consent) await Gate.set('copyDirty', Date.now()); };
 const office1 = () => ({ ...DB.shop, hosted: !!Gate.me?.consent }); // 서버에 사본을 두면 동의서에도 알린다
 /* 서버에 둘 사본. 지도에서 다시 받을 수 있는 원본은 빼고 상세 설명만 넣는다.
    저장한 특약과 네이버에서 읽은 매물은 그 내용까지 동의했을 때만 shop.extra에 넣는다. 서버는 shop을 그대로 보관하므로 서버 파일을 바꾸지 않아도 된다 */
@@ -152,13 +152,14 @@ const V = {
     list: () => table(['사진', '소재지', '출처', '종류·거래', '금액', '면적', '의뢰인', '상태', '할 일'], shown('props').map(p => `<tr class="pr"><td>${pic(p)}</td><td class="ad"><b>${esc(F.full(p))}</b>${p.title ? `<small>${esc(p.title.slice(0, 60))}</small>` : ''}${p.memo ? `<small>${esc(p.memo.slice(0, 60))}</small>` : ''}</td>${td(p.src || '직접 등록')}<td>${esc(p.type)} ${esc(p.trade)}</td><td class="r">${esc(price(p))}</td><td>${py(p.area)}</td><td class="tel">${esc(p.owner)}<small class="tel">${esc(p.phone)}</small></td>${td(p.state)}<td><div class="row">${btn('view', p.id, '보기')}${btn('contract', p.id, '계약서')}${btn('edit', p.id, '수정')}${p.map && p.state !== '광고종료' ? '' : btn('del', p.id, '삭제')}</div></td></tr>`), find || state || src ? '조건에 맞는 물건이 없습니다.' : '등록한 물건이 없습니다. 물건을 등록하면 바로 계약서를 쓸 수 있습니다.') },
   clients: { top: () => bar(CLIENT[0][1][3][2], '고객 등록', '', '모든 등급'),
     list: () => table(['이름', '구분', '찾는 조건', '다음 연락', '개인정보 동의', '고객등급', '할 일'], shown('clients').map(c => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></td>${td(c.kind)}<td>${esc([c.area, c.type, want(c), c.budget].filter(Boolean).join(' · '))}<small>${esc((c.memo || '').slice(0, 60))}</small></td>${td(c.next)}${td(c.agreed || '받지 않음')}<td class="grade" data-g="${esc(c.state)}">${esc(c.state)}</td><td><div class="row">${btn('privacy', c.id, '동의서')}${btn('edit', c.id, '수정')}${btn('del', c.id, '삭제')}</div></td></tr>`), find || state ? '조건에 맞는 고객이 없습니다.' : '등록한 고객이 없습니다.') },
-  contracts: { top: () => bar(['작성중', '계약완료', '잔금완료', '해제'], '계약 작성'),
+  contracts: { top: () => bar(['작성중', '계약완료', '잔금완료', '해제'], '계약 작성', '<button type="button" data-act="receipt">영수증 쓰기</button>'),
     list: () => table(['계약일', '물건', '거래', '금액', '당사자', '잔금일', '상태', '서류와 할 일'], shown('contracts').map(c => `<tr class="k"><td class="r">${esc(c.date)}</td><td><b>${esc(F.full(c.prop))}</b></td>${td(c.trade)}<td class="r">${esc(price(c))}</td><td>${esc(F.names(c, 0))}<small>${esc(F.names(c, 1))}</small>${c.agents?.length ? '<small>공동중개</small>' : ''}</td>${td(c.restDate)}${td(c.state)}<td><div class="row">${btn('paper', c.id, '계약서')}${btn('explain', c.id, '확인설명서')}${btn('fixed', c.id, `확정일자${c.fixed?.length ? ` ${c.fixed.length}` : ''}`)}${btn('receipt', c.id, '영수증')}${btn('agree', c.id, '동의서')}${btn('proxy', c.id, '위임장')}${btn('edit', c.id, '수정')}${btn('del', c.id, '삭제')}</div></td></tr>`), find || state ? '조건에 맞는 계약이 없습니다.' : '작성한 계약이 없습니다. 물건관리에서 ‘계약서 쓰기’를 눌러도 됩니다.') },
 };
+V.calls = CallUI;
 function draw() {
   if (tab === 'admin') return admin();
   if (!$('#list')) view.innerHTML = V[tab].top();
-  $('#list').innerHTML = V[tab].list();
+  $('#list').innerHTML = V[tab].list(); V[tab].side?.();
 }
 async function go(t) {
   if (t === 'admin') { if (!Gate.unlocked && !await Gate.unlock()) return; } else Gate.lock();
@@ -195,16 +196,39 @@ async function editContract(c, title) {
   else if (F.n(r.down) + F.n(r.mid) + F.n(r.rest) !== F.n(r.price)) say('저장했습니다. 계약금, 중도금, 잔금의 합이 총액과 다르니 확인해 주세요.');
 }
 let sheet = null;
-function paper(html) { shut(); $('#paper').className = ''; $('#paper').contentEditable = 'true'; $('#paperNote').textContent = '글자를 눌러 바로 고칠 수 있습니다. 여기서 고친 내용은 출력에만 쓰이고 저장되지 않습니다.'; $('#paper').innerHTML = html; $('#paperBox').hidden = false; $('#paperBox').scrollTop = 0; $('#print').focus(); }
+const note = (t, warn) => { const el = $('#paperNote'); el.textContent = t; el.classList.toggle('warn', !!warn); };
+/* 영수증: 계약과 명목을 고르면 계약금, 중도금, 잔금의 금액과 날짜를 계약에서 불러온다.
+   여기서 고친 것만 c.receipts[명목]에 { 칸: [값, 그때의 계약 값] }으로 저장해, 계약이 바뀌면 새 값을 쓴다 */
+function receipts(c, what = '계약금') {
+  const old = c.receipt; if (old && !c.receipts) { const w = old.what || '계약금', b = F.paid(c, w); c.receipts = { [w]: Object.fromEntries(Object.keys(b).filter(k => old[k] && String(old[k]) !== b[k]).map(k => [k, [String(old[k]), b[k]]])) }; what = w; }
+  const kinds = Object.keys(F.PAID).filter(w => w !== '월세' || c.trade === '월세'), place = Sheets.merge(Sheets.base(c, c.prop || {}, DB.shop, 'contract').v, c.deed).addr, now = () => Sheets.merge(F.paid(c, what), c.receipts?.[what]);
+  const show = () => { const r = now(); $('#paper').innerHTML = F.receipt(c, c.prop || {}, DB.shop, { ...r, what, place }); note(F.n(r.amount) ? '계약에서 금액과 날짜를 불러왔습니다. 위 칸에서 고치면 저장됩니다. 종이의 글자를 직접 고친 것은 출력에만 쓰입니다.' : `계약에 적힌 ${what} 금액이 없습니다. 금액을 적거나 다른 명목을 고르세요.`, !F.n(r.amount)); };
+  paper(''); const box = $('#paperSide'), r = now();
+  box.innerHTML = `<div class="rc"><label>계약<select name="c">${DB.contracts.map(x => `<option value="${esc(x.id)}"${x === c ? ' selected' : ''}>${esc([x.date, F.full(x.prop || {}), x.trade, F.names(x, 1)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>
+    <div class="row" role="group" aria-label="명목">${kinds.map(w => { const a = F.n(Sheets.merge(F.paid(c, w), c.receipts?.[w]).amount); return `<button type="button" data-what="${w}" aria-pressed="${w === what}">${w}<small>${a ? `${comma(a)}원` : '없음'}</small></button>`; }).join('')}</div>
+    <div class="grid"><label>금액(원)<input name="amount" inputmode="numeric" value="${comma(r.amount)}"></label><label>받은 날<input name="date" type="date" value="${esc(r.date)}"></label><label>돈을 낸 사람<input name="from" list="payers" value="${esc(r.from)}"><datalist id="payers">${[1, 0].map(i => `<option value="${esc(F.names(c, i))}">`).join('')}</datalist></label><label>비고<input name="memo" value="${esc(r.memo)}"></label></div></div>`;
+  box.querySelector('[name=c]').onchange = e => receipts(byId('contracts', e.target.value), what);
+  box.querySelectorAll('[data-what]').forEach(b => { b.onclick = () => { receipts(c, b.dataset.what); $(`#paperSide [data-what="${b.dataset.what}"]`).focus({ preventScroll: true }); }; });
+  box.querySelector('.grid').oninput = e => {
+    const k = e.target.name, base = F.paid(c, what); if (k === 'amount') e.target.value = comma(e.target.value);
+    const v = k === 'amount' ? String(F.n(e.target.value) || '') : e.target.value.trim(), s = (c.receipts ||= {})[what] ||= {};
+    if (v === base[k]) delete s[k]; else s[k] = [v, base[k]];
+    if (k === 'amount') box.querySelector(`[data-what="${what}"] small`).textContent = v ? `${comma(v)}원` : '없음';
+    show();
+  };
+  box.querySelector('.grid').onchange = () => persist('contracts').catch(x => note(`저장하지 못했습니다: ${x.message}`, true));
+  show();
+}
+function paper(html) { shut(); $('#paper').className = ''; $('#paper').contentEditable = 'true'; $('#paperNote').classList.remove('warn'); $('#paperNote').textContent = '글자를 눌러 바로 고칠 수 있습니다. 여기서 고친 내용은 출력에만 쓰이고 저장되지 않습니다.'; $('#paper').innerHTML = html; $('#paperBox').hidden = false; $('#paperBox').scrollTop = 0; $('#print').focus(); }
 // 양식 위에 바로 적는 계약서와 확인·설명서. save가 없으면 보기만 한다
 const shut = () => { document.activeElement?.blur?.(); sheet?.close(); sheet = null; $('#paperSide').innerHTML = ''; };
 function openSheet(c, what, shop, save, side = '') {
   shut(); const el = $('#paper'); el.contentEditable = 'false'; el.className = 'sheets'; $('#paperBox').hidden = false;
-  $('#paperNote').textContent = !save ? '보기 전용입니다.' : what === 'contract' ? '빈칸을 눌러 적으세요. 저절로 저장됩니다. 금액, 날짜, 당사자, 특약은 ‘계약 수정’에서 고칩니다.' : '빈칸을 눌러 적고, [ ]를 눌러 표시하세요. 저절로 저장됩니다.';
-  $('#paperSide').innerHTML = side; sheet = Sheets.open(el, { c, p: c.prop || {}, shop, what, save, ids: save && IDS.get(c.id) }); $('#paperBox').scrollTop = 0; return sheet;
+  $('#paperNote').classList.remove('warn'); $('#paperNote').textContent = !save ? '보기 전용입니다.' : what === 'contract' ? '고칠 곳을 눌러 바로 적으세요. 저절로 저장되고 계약 내용도 함께 바뀝니다.' : '고칠 곳을 눌러 바로 적고, [ ]를 눌러 표시하세요. 저절로 저장되고, 당사자와 계약일은 계약 내용도 함께 바뀝니다.';
+  $('#paperSide').innerHTML = side; sheet = Sheets.open(el, { c, p: c.prop || {}, shop, what, save, ids: save && (IDS.get(c.id) || IDS.set(c.id, {}).get(c.id)), note }); $('#paperBox').scrollTop = 0; return sheet;
 }
 $('#print').onclick = () => { document.activeElement?.blur?.(); setTimeout(print, 80); };
-$('#closePaper').onclick = () => { shut(); $('#paperBox').hidden = true; $('#paper').innerHTML = ''; };
+$('#closePaper').onclick = () => { shut(); $('#paperBox').hidden = true; $('#paper').innerHTML = ''; if (tab === 'contracts') draw(); };
 async function propExcel() {
   let rows = shown('props').map(p => ({ ...p, address: p.addr }));
   if ($('#near').checked) rows = RankCore.route(rows);
@@ -217,6 +241,7 @@ view.addEventListener('click', async e => {
   const { act, id } = b.dataset, x = id && tab !== 'admin' ? byId(tab, id) : null;
   try {
     if (tab === 'admin') return await adminAct(act, id, b);
+    if (tab === 'calls') return await CallUI.act(b);
     if (act === 'excel') return await propExcel();
     if (act === 'mapSync') return await syncDialog();
     if (act === 'mapSet') return await mapSetup();
@@ -235,11 +260,12 @@ view.addEventListener('click', async e => {
       return void ledgerBox(x);
     }
     if (act === 'fixed') return await fixedDates(x);
-    if (act === 'receipt') {
-      const r = await edit('영수증 작성', [['영수 내용', [['what', '명목', ['계약금', '중도금', '잔금', '월세', '중개보수']], ['amount', '금액(원)', 'won', '비우면 계약 내용의 금액을 씁니다'], ['date', '받은 날', 'date'], ['from', '돈을 낸 사람'], ['memo', '비고', 'wide']]]], { what: '계약금', date: today(), from: F.names(x, 1), ...x.receipt });
-      if (!r) return; x.receipt = r; await persist('contracts'); return paper(F.receipt(x, x.prop, DB.shop));
+    if (act === 'receipt') { const c = x || shown('contracts')[0] || DB.contracts[0]; return c ? receipts(c) : say('먼저 계약을 작성해 주세요.'); }
+    if (act === 'del' && tab === 'clients') {
+      const n = CallUI.linked(x); await remove('clients', id, x.name, n ? `연결된 통화 ${n}건에서도 이름, 전화, 내용을 지우고 날짜와 경로만 통계용으로 남깁니다. ` : '');
+      if (n && !byId('clients', id)) await CallUI.forget(x); return;
     }
-    if (act === 'del') return await remove(tab, id, tab === 'clients' ? x.name : F.full(x.prop || x), tab === 'contracts' ? '거래계약서는 5년 동안 보존해야 합니다. 출력본이 있는지 확인하세요. ' : '');
+    if (act === 'del') return await remove(tab, id, F.full(x.prop || x), tab === 'contracts' ? '거래계약서는 5년 동안 보존해야 합니다. 출력본이 있는지 확인하세요. ' : '');
     if (act === 'add' && tab === 'contracts') return await newContract();
     if (tab === 'contracts') return await editContract(x, '계약 수정');
     const n = tab === 'props' ? { state: '광고중', src: '직접 등록', type: '아파트', trade: '매매' } : { state: '상담중', kind: '매수' };
@@ -515,6 +541,7 @@ async function officesAct(act, id, el) {
 $('#out').onclick = Gate.logout; $('#look').onclick = Look.open;
 $('#pw').onclick = async () => { if (await Gate.form(`<h2>비밀번호 변경</h2><label>지금 비밀번호<input name="o" type="password" required autocomplete="current-password"></label><label>새 비밀번호<input name="p" type="password" required autocomplete="new-password"></label><label>한 번 더<input name="q" type="password" required autocomplete="new-password"></label>`, async v => (v('p') !== v('q') ? { error: '두 비밀번호가 다릅니다' } : Gate.call('password', { old: v('o'), pw: v('p') })), true)) say('비밀번호를 바꿨습니다.'); };
 function demoData() {
+  DB.calls = CallUI.demo();
   DB.shop = { name: '예시공인중개사사무소', owner: '예시대표', reg: '00000-0000-00000', tel: '02-0000-0000', addr: '서울특별시 성동구 예시동 1' };
   DB.props = [
     { id: 'p1', state: '광고중', type: '사무실', trade: '월세', price: 100000000, rent: 6500000, fee: 800000, addr: '서울특별시 성동구 예시동 31-1', name: '예시타워', ho: '901', floor: '9/12', area: '198', land: '820', jimok: '대', struct: '철근콘크리트', use: '업무시설', owner: '예시임대', phone: '010-0000-0001', memo: '주차 2대, 즉시 입주' },
@@ -533,7 +560,7 @@ function demoData() {
   if (Gate.LIVE) for (const k of Object.keys(DB)) DB[k] = (await Gate.get('biz_' + k)) || DB[k];
   $('#who').textContent = me.name;
   if (me.waiting) document.querySelector('[data-t=admin]').textContent = `직원·설정 (요청 ${me.waiting})`;
-  $('#tabs').hidden = view.hidden = false;
+  $('#tabs').hidden = view.hidden = false; CallUI.start();
   await go('props');
   if (Gate.LIVE) { autoMap(); setInterval(autoMap, 60000); pushCopy(); setInterval(pushCopy, 20000); const t = await Gate.get('bkSay'); if (t) { await Gate.drop('bkSay'); say(t); } }
   // 예전에 동의한 업소: 새로 보관하는 자료는 따로 동의를 받은 뒤에만 보낸다

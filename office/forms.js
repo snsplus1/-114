@@ -13,6 +13,18 @@ globalThis.Forms = (() => {
     }
     return out;
   }
+  // 적은 금액 읽기: 120000000, 1억 2,000만, 일억이천만 원 → 120000000. 비었으면 0, 읽지 못하면 null
+  function amount(v) {
+    let s = String(v ?? '').replace(/[\s,₩]|^금|원?정?$/g, ''); if (!s) return 0;
+    s = s.replace(/[영일이삼사오육칠팔구]/g, d => '영일이삼사오육칠팔구'.indexOf(d));
+    const part = t => { // 만 아래 네 자리: 2천5백, 천이백, 1.5
+      if (/^\d+(\.\d+)?$/.test(t)) return +t; const m = /^(?:(\d*)천)?(?:(\d*)백)?(?:(\d*)십)?(\d*)$/.exec(t); if (!t || !m) return NaN;
+      return [1000, 100, 10].reduce((x, u, i) => x + (m[i + 1] === undefined ? 0 : (m[i + 1] === '' ? 1 : +m[i + 1]) * u), 0) + +(m[4] || 0); };
+    let out = 0;
+    for (const [u, k] of [['조', 1e12], ['억', 1e8], ['만', 1e4]]) { const i = s.indexOf(u); if (i < 0) continue; out += (i ? part(s.slice(0, i)) : 1) * k; s = s.slice(i + 1); }
+    if (s) out += part(s);
+    return Number.isSafeInteger(out = Math.round(out * 1e4) / 1e4) ? out : null;
+  }
   const won = v => (n(v) ? `금 ${han(v)}원정 (₩${n(v).toLocaleString('ko-KR')})` : '금 <u class="b"></u>원정 (₩<u class="b"></u>)');
   const day = v => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ''); return m ? `${m[1]}년 ${+m[2]}월 ${+m[3]}일` : '<u class="s"></u>년 <u class="s"></u>월 <u class="s"></u>일'; };
   const t = v => (String(v ?? '').trim() ? esc(v).replace(/\n/g, '<br>') : '&nbsp;');
@@ -49,9 +61,12 @@ globalThis.Forms = (() => {
   const agent = (o, both) => `<table class="p"><tr><th rowspan="${both ? 4 : 3}">개업공인<br>중개사</th><th>사무소 소재지</th><td colspan="3">${t(o.addr)}</td></tr><tr><th>사무소 명칭</th><td>${t(o.name)}</td><th>등록번호</th><td>${t(o.reg)}</td></tr><tr><th>대표자</th><td>${t(o.owner)} <span class="seal">(서명 및 날인)</span></td><th>전화</th><td>${t(o.tel)}</td></tr>${both ? `<tr><th>소속공인중개사</th><td colspan="3">${t(o.sub)} <span class="seal">(서명 및 날인)</span></td></tr>` : ''}</table>`;
   const property = p => `<table class="prop">${row(['소재지', t(full(p)), 5])}<tr><th>토지</th><td>지목 ${t(p.jimok)}</td><th>면적</th><td>${t(p.land)}㎡</td><th>대지권</th><td>${t(p.right)}</td></tr><tr><th>건물</th><td>구조 ${t(p.struct)}</td><th>면적</th><td>${t(p.area)}㎡</td><th>용도</th><td>${t(p.use || p.type)}</td></tr></table>`;
 
-  function receipt(c, p, o) {
-    const [A, B] = sides(c), r = c.receipt || {}, fee = r.what === '중개보수', what = r.what || '계약금', val = n(r.amount) || { 계약금: n(c.down), 중도금: n(c.mid), 잔금: n(c.rest), 월세: n(c.rent), 중개보수: n(c.brokerFee) }[what];
-    const one = () => `<section class="half"><h1>영 수 증</h1><p class="to">${t(r.from || names(c, 1))} 귀하</p><p class="big">${won(val)}</p><table>${row(['명목', `${esc(c.trade)} 계약의 ${esc(what)}`])}${row(['부동산의 표시', t(full(p))])}${r.memo ? row(['비고', t(r.memo)]) : ''}</table><p>위 금액을 정히 영수합니다.</p><p class="date">${day(r.date || c.date)}</p>${fee ? agent(o) : party(`영수인<br>(${A})`, { ...side(c, 0), name: names(c, 0) })}</section>`;
+  // 영수증에 저절로 들어갈 값. 명목마다 계약의 금액과 날짜를 가져온다
+  const PAID = { 계약금: ['down', 'date'], 중도금: ['mid', 'midDate'], 잔금: ['rest', 'restDate'], 월세: ['rent', ''], 중개보수: ['brokerFee', 'restDate'] };
+  const paid = (c, what) => ({ amount: String(n(c[PAID[what][0]]) || ''), date: c[PAID[what][1]] || '', from: names(c, 1), memo: '' });
+  function receipt(c, p, o, r = {}) {
+    const [A] = sides(c), what = r.what || '계약금', fee = what === '중개보수', old = paid(c, what), val = r.amount ?? old.amount; r = { ...old, ...r };
+    const one = () => `<section class="half"><h1>영 수 증</h1><p class="to">${t(r.from)} 귀하</p><p class="big">${won(val)}</p><table>${row(['명목', `${esc(c.trade)} 계약의 ${esc(what)}`])}${row(['부동산의 표시', t(r.place || full(p))])}${r.memo ? row(['비고', t(r.memo)]) : ''}</table><p>위 금액을 정히 영수합니다.</p><p class="date">${day(r.date)}</p>${fee ? agent(o) : party(`영수인<br>(${A})`, { ...side(c, 0), name: names(c, 0) })}</section>`;
     return one() + '<hr class="cut">' + one() + RIGHTS;
   }
   function privacy(who, o) {
@@ -70,5 +85,5 @@ ${o.hosted ? '<p class="note"><b>처리위탁 안내:</b> 사무소는 세븐매
     const P = side(c, i), g = P.agent || {}, papers = corp(P) ? ['위임인의 법인인감증명서 1통', '법인등기사항증명서 1통', '사업자등록증 사본 1통', '수임인의 신분증 사본 1통'] : ['위임인의 인감증명서 1통', '수임인의 신분증 사본 1통'];
     return `<div class="proxy"><h1>위 임 장</h1><h2>1. 부동산의 표시</h2>${property(p)}<h2>2. 위임인 (${sides(c)[i]})</h2>${party('위임인', { ...P, by: '본인' }, '(인감 날인)')}<h2>3. 수임인 (대리인)</h2><table class="p"><tr><th>성명</th><td>${t(g.name)}</td><th>생년월일</th><td>${t(g.birth)}</td></tr><tr><th>주소</th><td colspan="3">${t(g.addr)}</td></tr><tr><th>전화</th><td>${t(g.phone)}</td><th>위임인과의 관계</th><td>${t(g.rel)}</td></tr></table><h2>4. 위임하는 내용</h2><div class="memo">${t(g.power || powers(c, i))}</div><p>위임인은 위 수임인을 대리인으로 정하고, 위 부동산에 관한 위 권한을 위임합니다. 여기에 적지 않은 권한은 위임하지 않습니다.</p><p class="date">${day(g.date || c.date)}</p><p class="big">위임인 ${t(corp(P) ? `${P.name || ''} 대표자 ${P.ceo || ''}` : P.name)} (인)</p><h2>붙이는 서류</h2><p>${papers.map((x, k) => `${k + 1}. ${x}`).join('<br>')}</p>${RIGHTS}</div>`;
   }
-  return { rrn, parties, names, party, agent, proxy, powers, persons, corp, deputy, han, won, n, kind, sides, full, day, receipt, privacy };
+  return { rrn, parties, names, party, agent, proxy, powers, persons, corp, deputy, han, amount, won, PAID, paid, n, kind, sides, full, day, receipt, privacy };
 })();

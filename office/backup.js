@@ -3,7 +3,7 @@
    2) 다운로드 폴더의 암호 걸린 파일: 비밀번호를 정하면 같은 주기로 저절로. 확장을 지우거나 PC가 바뀌었을 때 쓴다. */
 globalThis.Backup = (() => {
   const DAY = 86400000, KEEP = 10, EVERY = { 0: '하지 않음', 1: '매일', 3: '3일마다', 7: '매주', 14: '2주마다', 30: '매월(30일마다)' };
-  const LISTS = ['props', 'clients', 'contracts', 'clauses'], MORE = ['settings', 'biz_map', 'biz_links']; // 접속 암호와 인증키는 넣지 않는다
+  const LISTS = ['props', 'clients', 'contracts', 'clauses', 'calls'], MORE = ['settings', 'biz_map', 'biz_links']; // 접속 암호와 인증키는 넣지 않는다
   const cfg = async () => ({ every: 1, last: 0, file: false, list: [], ...await Gate.get('bk') }), put = async v => Gate.set('bk', { ...await cfg(), ...v });
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -31,7 +31,7 @@ globalThis.Backup = (() => {
     if (isObj(src.shop)) db.shop = src.shop;
     return { db, more: Object.fromEntries(MORE.filter(k => isObj(d.more) && k in d.more).map(k => [k, d.more[k]])), look: d.look, at: Number(d.at) || 0 };
   }
-  const count = db => [db.props, db.clients, db.contracts].map(x => (x || []).length);
+  const count = db => [db.props, db.clients, db.contracts, db.calls].map(x => (x || []).length);
 
   // ---------- 저장 ----------
   async function snapshot(data, why) {
@@ -69,10 +69,10 @@ globalThis.Backup = (() => {
   const chan = Gate.LIVE && globalThis.BroadcastChannel ? new BroadcastChannel('backup') : null; if (chan) chan.onmessage = () => location.reload();
 
   // ---------- 화면 (직원·설정) ----------
-  const when = t => (t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음'), sum = n => `물건 ${n[0]}, 고객 ${n[1]}, 계약 ${n[2]}`;
+  const when = t => (t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음'), sum = n => `물건 ${n[0]}, 고객 ${n[1]}, 계약 ${n[2]}, 통화 ${n[3] || 0}`;
   async function html() {
     const c = await cfg();
-    return `<h2>백업과 복구</h2><p>물건, 고객, 계약, 저장한 특약, 사무소 정보와 설정을 함께 저장합니다.</p><dl class="bk"><dt>백업 주기</dt><dd>${EVERY[c.every]}</dd><dt>마지막 백업</dt><dd>${when(c.last)}</dd><dt>백업 파일</dt><dd>${c.error ? `<b class="err">${esc(c.error)}</b>` : c.file ? `다운로드 폴더의 ‘중개업백업’에 저장 (${when(c.fileAt)})` : '저절로 저장하지 않음'}</dd></dl>
+    return `<h2>백업과 복구</h2><p>물건, 고객, 계약, 통화, 저장한 특약, 사무소 정보와 설정을 함께 저장합니다.</p><dl class="bk"><dt>백업 주기</dt><dd>${EVERY[c.every]}</dd><dt>마지막 백업</dt><dd>${when(c.last)}</dd><dt>백업 파일</dt><dd>${c.error ? `<b class="err">${esc(c.error)}</b>` : c.file ? `다운로드 폴더의 ‘중개업백업’에 저장 (${when(c.fileAt)})` : '저절로 저장하지 않음'}</dd></dl>
 <div class="row"><button type="button" class="main" data-act="bkNow">지금 백업</button><button type="button" data-act="bkSet">주기 설정</button><button type="button" data-act="backup">파일로 저장</button><button type="button" data-act="restore">파일에서 복구</button></div>${c.file ? '' : '<p class="help">아래 보관본은 이 PC의 크롬 안에 있어 확장을 지우면 함께 사라집니다. ‘주기 설정’에서 파일 저장을 켜 두세요.</p>'}
 ${c.list.length ? `<div class="scroll"><table><thead><tr><th scope="col">보관한 때</th><th scope="col">내용</th><th scope="col">복구</th></tr></thead><tbody>${c.list.map(x => `<tr><td>${when(x.at)}<small>${esc(x.why)}</small></td><td>${sum(x.n)}</td><td><button type="button" data-act="bkBack" data-id="${x.at}">복구</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
   }
