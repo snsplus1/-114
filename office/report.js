@@ -1,7 +1,7 @@
 /* 매물 보고서. 네이버 부동산 매경 자동등록 프로그램의 보고서와 같은 모양으로 그리고 PNG나 PDF로 저장한다.
    의뢰인, 전화, 메모, 동과 호수는 넣지 않는다. 제목과 설명은 물건에(rpTitle, rpDesc), 색과 업소 사진은 이 PC에(biz_report) 저장한다. */
 globalThis.Report = (() => {
-  const MAX = 6, { THEMES, NOTE, num, price, unit, rows, city } = Paper;
+  const MAX = 6, { THEMES, NOTE, num, price, unit, rows, city, FROM, same } = Paper;
   // 그림 파일을 만들 때 함께 넣어야 하므로 모양을 글자로 둔다
   const CSS = `.rsheet{--c:#2f63e6;--tint:#eef3ff;--line:#c9d7fb;--phone:#e03131;width:800px;box-sizing:border-box;padding:30px 30px 24px;background:#fff;color:#222;font:13px/1.5 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;text-align:left}
 .rsheet *{box-sizing:border-box}.rsheet .head{display:flex;justify-content:space-between;align-items:baseline;margin:0;padding:0 0 10px;border-bottom:3px solid var(--c)}.rsheet .name{font-size:17px;font-weight:800;color:var(--c)}.rsheet .name span{color:#333;font-weight:600}.rsheet .meta{font-size:11.5px;color:#666}
@@ -17,7 +17,7 @@ globalThis.Report = (() => {
   let P = null, set = null, all = [], on = [], data = new Map(), map = '', turn = 0;
   const q = s => document.querySelector('#rpBox ' + s), key = s => s.id || s.u, tell = t => { q('#rpMsg').textContent = t; };
   const WHO = [['name', '업소명'], ['owner', '대표 공인중개사'], ['reg', '등록번호'], ['tel', '전화번호']], shop = () => Object.fromEntries(WHO.map(([k]) => [k, set.shop[k] || DB.shop[k] || '']));
-  const keep = () => Gate.set('biz_report', set);
+  const keep = () => Gate.set('biz_report', set), other = p => !!p.office && !same(DB.shop, p.office); // 네이버에서 읽은 다른 업소의 매물
   function close() { document.body.classList.remove('rp'); const el = document.querySelector('#rpBox'); if (el) { el.remove(); } P = null; turn++; removeEventListener('keydown', esc1); }
   const esc1 = e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) close(); };
   async function open(p) {
@@ -25,8 +25,8 @@ globalThis.Report = (() => {
     P = p; all = Photos.srcs(p); on = all.slice(0, set.n); data = new Map(); map = '';
     const el = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'rpBox' })); el.setAttribute('role', 'region'); el.setAttribute('aria-label', '매물 보고서');
     el.innerHTML = `<style>${CSS}</style><div class="tools"><p id="rpMsg" role="status"></p><button type="button" class="main" data-r="png">이미지로 저장 (PNG)</button><button type="button" data-r="print">PDF 저장, 인쇄</button><button type="button" data-r="close">닫기</button></div>
-<div class="rpSide"><div class="row"><b>색상</b>${Object.entries(THEMES).map(([k, t]) => `<label class="inline"><input type="radio" name="rpColor" value="${k}"${k === set.color ? ' checked' : ''}> ${t[0]}</label>`).join('')}</div>
-<div class="row"><b>사진</b><select id="rpN" aria-label="사진 장수">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select>장 <span class="help">${all.length ? '아래 사진을 눌러 넣고 뺍니다.' : '이 물건에 등록한 사진이 없습니다.'}</span></div><div class="rpPick">${all.map((s, i) => `<button type="button" data-pick="${i}" aria-label="사진 ${i + 1}">${Photos.img(s, '')}</button>`).join('')}</div>
+<div class="rpSide">${p.office ? `<p><b>광고한 업소:</b> ${esc([p.office.name || '알 수 없음', p.office.owner, p.office.tel].filter(Boolean).join(', '))}</p>${other(p) ? '<p class="help">다른 업소의 매물입니다. 이 줄은 보고서에 나오지 않습니다. 사진에 우리 업소 이름을 넣지 않으며, 사진과 매물을 손님에게 보내기 전에 그 업소의 허락을 받으세요.</p>' : ''}` : ''}<div class="row"><b>색상</b>${Object.entries(THEMES).map(([k, t]) => `<label class="inline"><input type="radio" name="rpColor" value="${k}"${k === set.color ? ' checked' : ''}> ${t[0]}</label>`).join('')}</div>
+<div class="row"><b>사진</b><select id="rpN" aria-label="사진 장수">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select>장 <span class="help">${all.length ? '아래 사진을 눌러 넣고 뺍니다.' : p.office ? '네이버에서 사진을 찾지 못했습니다.' : '이 물건에 등록한 사진이 없습니다.'}</span></div><div class="rpPick">${all.map((s, i) => `<button type="button" data-pick="${i}" aria-label="사진 ${i + 1}">${Photos.img(s, '')}</button>`).join('')}</div>
 <label>제목<input id="rpTitle" value="${esc(p.rpTitle ?? p.title ?? '')}" placeholder="${esc(p.name || '예: 역에서 3분, 채광 좋은 사무실')}"></label><label>매물 설명<textarea id="rpDesc" rows="4" placeholder="손님에게 보일 내용만 적으세요. 의뢰인과 메모는 보고서에 들어가지 않습니다.">${esc(p.rpDesc ?? p.map?.desc ?? '')}</textarea></label>
 <div class="row"><label class="inline"><input type="checkbox" id="rpOn"${set.desc ? ' checked' : ''}> 설명 넣기</label><span id="rpItems" class="row"></span></div>
 <div class="row"><b>업소 사진</b><button type="button" data-r="photo">사진 고르기</button><button type="button" data-r="unphoto">빼기</button><input type="file" id="rpFile" accept="image/*" hidden></div>
@@ -41,7 +41,7 @@ globalThis.Report = (() => {
 <div class="badge">${esc([p.type, p.trade].filter(Boolean).join(' · '))}</div><h1 ${e}></h1><div class="addr" ${e}>주소: ${esc(city(p.addr))}</div>
 <div class="top"><div class="map">${map ? `<img src="${map}" alt="위치 지도">` : ''}</div><div class="info"><div class="price" ${e}>${esc(price(p))}${unit(p) ? `<div class="unit">${esc(unit(p))}</div>` : ''}</div><table>${rows(p).map(([k, v]) => `<tr><td>${esc(k)}</td><td ${e}>${esc(v)}</td></tr>`).join('')}</table></div></div>
 <div class="photos"></div><div class="tags${tags.length ? '' : ' hide'}">${tags.map(t => `<span class="tag" ${e}>${esc(t)}</span>`).join('')}</div><div class="descRow"><div class="desc" ${e}></div><div class="ophoto"></div></div>
-<div class="foot"><div><b>${esc(name)}</b><div class="sub">${esc([s.owner && `대표 공인중개사 ${s.owner}`, s.reg && `등록번호 ${s.reg}`].filter(Boolean).join(' · '))}</div></div><div class="tel">${s.tel ? `☎ ${esc(s.tel)}` : ''}</div></div><div class="note">${NOTE}</div>`;
+<div class="foot"><div><b>${esc(name)}</b><div class="sub">${esc([s.owner && `대표 공인중개사 ${s.owner}`, s.reg && `등록번호 ${s.reg}`].filter(Boolean).join(' · '))}</div></div><div class="tel">${s.tel ? `☎ ${esc(s.tel)}` : ''}</div></div><div class="note">${other(p) ? FROM : ''}${NOTE}</div>`;
     paint(); words(); photos();
   }
   function paint() { const [, c, tint, line, phone] = THEMES[set.color], st = q('#rpSheet').style; st.setProperty('--c', c); st.setProperty('--tint', tint); st.setProperty('--line', line); st.setProperty('--phone', phone); }
@@ -52,7 +52,7 @@ globalThis.Report = (() => {
     q('.ophoto').innerHTML = set.photo ? `<img src="${set.photo}" alt="업소 사진">` : ''; q('.ophoto').classList.toggle('hide', !set.photo); q('.descRow').classList.toggle('hide', no && !set.photo); q('[data-r=unphoto]').hidden = !set.photo;
     q('#rpItems').innerHTML = set.desc ? items.map(x => `<button type="button" data-item="${esc(x)}" aria-pressed="${!set.hide.includes(x)}">${esc(x)}</button>`).join('') : '';
   }
-  function photos() { const n = esc(shop().name || '업소명'), l = on.filter(s => data.get(key(s))), el = q('.photos'); el.className = `photos n${l.length}${l.length ? '' : ' hide'}`; el.innerHTML = l.map((s, i) => `<div class="ph"><img src="${data.get(key(s))}" alt="매물 사진 ${i + 1}"><div class="wm">${n}</div></div>`).join(''); }
+  function photos() { const n = esc(shop().name || '업소명'), l = on.filter(s => data.get(key(s))), el = q('.photos'); el.className = `photos n${l.length}${l.length ? '' : ' hide'}`; el.innerHTML = l.map((s, i) => `<div class="ph"><img src="${data.get(key(s))}" alt="매물 사진 ${i + 1}">${other(P) ? '' : `<div class="wm">${n}</div>`}</div>`).join(''); }
   function pick() { q('#rpN').value = String(Math.max(1, on.length)); q('#rpN').disabled = !all.length; document.querySelectorAll('#rpBox [data-pick]').forEach(b => b.setAttribute('aria-pressed', on.includes(all[b.dataset.pick]))); }
   // 사진은 글자(data URL)로 바꿔야 그림 파일에 들어간다. 문제가 있으면 안내 글을 돌려준다
   async function load(s) {

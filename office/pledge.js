@@ -32,6 +32,6 @@ globalThis.Pledge = (() => {
     el.innerHTML = `<h2>내 서류</h2>${r.need.length ? `<p><b>서명할 서류가 ${r.need.length}건 있습니다.</b> 화면 위쪽의 ‘휴대폰 연결’로 휴대폰을 연결해 서명해 주세요.</p>` : ''}${r.done.map(d => `<div class="row"><span>${esc(d.title)} (${when(d.at)} 서명)</span>${see(d, '보기')}</div>`).join('')}`;
   }
   // 휴대폰의 보고서와 서약서에 넣을 사무소 정보
-  async function shop() { const me = Gate.me, s = Object.fromEntries(['name', 'owner', 'reg', 'tel'].map(k => [k, String(DB.shop[k] || '')])); if (!Gate.LIVE || !me.hosted || !me.admin || me.boss || !me.consent || old() || !s.name || JSON.stringify(me.shop) === JSON.stringify(s)) return; const r = await Gate.call('shopSave', s); if (r.ok) me.shop = s; }
+  async function shop() { const me = Gate.me, s = Object.fromEntries(['name', 'owner', 'reg', 'tel', 'addr', 'sub'].map(k => [k, String(DB.shop[k] || '')])); if (!Gate.LIVE || !me.hosted || !me.admin || me.boss || !me.consent || old() || !s.name || JSON.stringify(me.shop) === JSON.stringify(s)) return; const r = await Gate.call('shopSave', s); if (r.ok) me.shop = s; }
   return { read, cell, rest, fields, values, act, mine, shop };
 })();

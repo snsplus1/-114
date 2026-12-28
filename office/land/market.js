@@ -1,5 +1,6 @@
 // 부동산서브와 부동산뱅크에서 서비스 중인 내 매물을 읽는다. 로그인은 사용자가 직접 하고, 두 사이트에 저장이나 수정 요청은 보내지 않는다.
 // 읽는 방법은 쇼츠 자동화, 자동 포스팅 확장과 같다. (bank.js, extract.js, list.js는 그대로 가져왔다)
+import './naver.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function waitFor(fn, timeout, step = 400) { const end = Date.now() + timeout; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return null; await sleep(step); } }
 
@@ -75,15 +76,6 @@ function serveRows() {
     return { naver, key: `sv:${naver}`, place: head.map(l => l.match(ADDR)?.[0]).find(Boolean) || '', sig: `serve|${head.join('|')}`, label: head.slice(0, 3).join(' '), on: /서비스중/.test(cells.at(-1)?.innerText || '') };
   }).filter(r => r.naver && r.on);
 }
-let regions = null;
-async function region(L) {
-  regions ??= await (await fetch(chrome.runtime.getURL('land/regions.json'))).json();
-  const code = String(L.cortarNo || ''), r = regions[code.slice(0, 5)], dong = r?.[1][code.slice(5, 10)];
-  if (dong) Object.assign(L, { city: r[0], gu: '', dongArea: dong });
-}
-const SCRIPTS = [{ id: 'nbl-hook', js: ['land/hook.js', 'geo_main.js'], world: 'MAIN' }, { id: 'nbl-read', js: ['land/common.js', 'land/extract.js', 'land/list.js'], world: 'ISOLATED' }]
-  .map(x => ({ ...x, matches: ['https://*.land.naver.com/*', 'https://land.naver.com/*'], runAt: 'document_start', persistAcrossSessions: false }));
-
 async function serve(known, onItem, onError, log, quiet) {
   const site = await openSite(SERVE, log, quiet), rows = new Map(); let total = 0;
   try {
@@ -99,33 +91,17 @@ async function serve(known, onItem, onError, log, quiet) {
   } finally { site.close(); }
   const todo = [...rows.values()].filter(r => !known(r));
   if (todo.length) {
-    const ids = SCRIPTS.map(x => x.id);
-    await chrome.scripting.unregisterContentScripts({ ids }).catch(() => {});
-    await chrome.scripting.registerContentScripts(SCRIPTS);
-    const tab = (await chrome.tabs.create({ url: 'about:blank', active: !quiet })).id;
-    const ask = msg => chrome.tabs.sendMessage(tab, msg, { frameId: 0 }).catch(async () => { await chrome.tabs.get(tab).catch(() => { throw new Error('네이버 부동산 탭이 닫혔습니다'); }); return null; });
+    const naver = await NaverLand.open(quiet ? 'quiet' : 'tab');
     try {
       let n = 0;
       for (const row of todo) {
         log(`부동산서브 매물을 지도에 올리는 중입니다. ${++n}/${todo.length}`);
         try {
-          await chrome.tabs.update(tab, { url: `https://fin.land.naver.com/articles/${row.naver}` });
-          await sleep(1200);
-          const read = async () => { const r = await ask({ type: 'NBL_EXTRACT' }), x = r?.ok && r.listing; return x && String(x.articleNo) === row.naver && x.offerGbn && (x.dealPrice || x.deposit || x.rent) ? x : null; };
-          let L = await waitFor(read, 20000, 800);
-          if (!L) throw new Error('네이버에서 상세를 읽지 못했습니다');
-          // 사진은 글보다 늦게 온다. 사진 보기를 한 번 열고, 수가 더 늘지 않을 때까지 기다린다
-          for (let k = 0, same = 0, opened = false; k < 40 && same < (L.hasPhotos && (L.photos || []).length < 2 ? 12 : 5); k++) {
-            await sleep(500);
-            const now = await read(); if (!now) continue;
-            same = (now.photos || []).length > (L.photos || []).length ? 0 : same + 1; L = now;
-            if (!opened && same === 4) { opened = await ask({ type: 'NBL_GALLERY' }); if (opened) same = 0; }
-          }
-          await region(L);
+          const L = await naver.get(row.naver);
           await onItem(row, { listing: L, images: L.photos || [], options: L.facilities || [], office: L.office, lot: L.addressHidden ? '' : L.jibun });
         } catch (e) { if (/탭이 닫/.test(e.message)) throw e; onError(row, e.message); }
       }
-    } finally { chrome.tabs.remove(tab).catch(() => {}); chrome.scripting.unregisterContentScripts({ ids }).catch(() => {}); }
+    } finally { naver.close(); }
   }
   return { keys: new Set(rows.keys()), complete: total > 0 && rows.size >= total };
 }

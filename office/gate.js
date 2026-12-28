@@ -24,7 +24,7 @@ globalThis.Gate = (() => {
     });
   }
   // 로그인한 뒤에 관리자가 바꾼 것(드라이브 연결, 권한)을 다시 읽는다
-  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'maps', 'excel', 'admin', 'boss']) me[k] = r[k]; return r; }
+  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'paper', 'maps', 'deals', 'excel', 'admin', 'boss']) me[k] = r[k]; return r; }
   function dialog(html) {
     box ||= document.body.appendChild(Object.assign(document.createElement('dialog'), { className: 'gate' }));
     box.innerHTML = html;
@@ -179,7 +179,7 @@ globalThis.Gate = (() => {
     const s = {}, t = Date.now(), env = { now: t, id }, go = (action, d = {}) => officeHandle(s, { action, ...d }, env);
     go('setup', { pw: 'demo1234' }); const a = go('login', { code: '관리자', pw: 'demo1234', step: true }).tok;
     go('staffSave', { tok: a, isNew: true, code: 'staff01', name: '예시직원', pw: 'demo1234', use: true, excel: false });
-    go('staffSave', { tok: a, isNew: true, code: 'staff02', name: '예시실장', pw: 'demo1234', use: true, excel: true });
+    go('staffSave', { tok: a, isNew: true, code: 'staff02', name: '예시실장', pw: 'demo1234', use: true, excel: true, paper: true });
     go('excel', { tok: go('login', { code: 'staff01', pw: 'demo1234' }).tok, pw: 'demo1234', what: '전체 물건', rows: 11 });
     s.logs = []; mem.office = s; mem.tok = go('login', { code: '관리자', pw: 'demo1234' }).tok;
   }

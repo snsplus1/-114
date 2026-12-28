@@ -1,5 +1,5 @@
 // 사용자 등록과 승인 확인, 좌표 → 주소. 다른 세븐프로그램과 같은 사용자 시트를 쓴다.
-importScripts('geo.js', 'calls.js');
+importScripts('geo.js', 'calls.js', 'land/common.js', 'land/naver.js', 'relay.js');
 // 아이콘을 누르면 브라우저 오른쪽에 패널을 연다.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 // 아이콘에 오늘 할 전화 수를 보인다. 통화나 고객이 바뀔 때와 30분마다 다시 센다.
@@ -8,7 +8,7 @@ async function badge() {
   await chrome.action.setBadgeBackgroundColor({ color: '#b3141a' }); await chrome.action.setBadgeText({ text: n ? String(n) : '' });
 }
 chrome.alarms.get('badge').then(a => a || chrome.alarms.create('badge', { periodInMinutes: 30 }));
-chrome.alarms.onAlarm.addListener(badge); chrome.runtime.onStartup.addListener(badge);
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'badge') badge(); }); chrome.runtime.onStartup.addListener(badge);
 chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.biz_calls || c.biz_clients)) badge(); });
 badge();
 

@@ -97,3 +97,47 @@ globalThis.Share = (() => {
   }
   return { pack, unpack, plan, apply, rebase, gone, soon, sync, start, restored, html, box, act, get on() { return on(); } };
 })();
+
+/* 내 계약을 내 휴대폰과 맞춘다. 같은 직원 코드로 쓰는 PC와 휴대폰끼리만 오가고 다른 직원과 관리자에게는 가지 않는다. 합치는 규칙은 물건과 같다.
+   이 PC에 남길 것(biz_deals): 직원 코드마다 { epoch, rev, base, gone } */
+globalThis.Deals = (() => {
+  const S = Share, able = () => can() && on, can = () => Gate.LIVE && Gate.me?.hosted && !!Gate.me.deals;
+  // 계약을 적거나 서류를 보는 동안에는 자료를 바꾸지 않는다
+  const using = () => !!document.querySelector('dialog[open]') || !document.querySelector('#paperBox').hidden;
+  const all = async () => (await Gate.get('biz_deals')) || {}, me = () => Gate.me.code;
+  const save = async st => { const d = await all(), g = d[me()]?.gone || []; await Gate.set('biz_deals', { ...d, [me()]: { ...st, on, gone: g.filter(id => !st.sent?.includes(id)), sent: undefined } }); };
+  let timer = 0, note = '', bus = null, on = false; // on: 이 PC에서 이 직원 코드가 켰는지
+  const html = () => `<div id="dealNote">${text()}</div>`, tell = () => { const el = document.querySelector('#dealNote'); if (el) el.innerHTML = text(); };
+  const text = () => (can() ? `<p class="help">${esc(note || (on ? '내 계약을 휴대폰과 맞추고 있습니다.' : '휴대폰에서 쓴 계약을 이 PC에서도 보려면 켜세요.'))} <button type="button" data-act="${on ? 'dealOff' : 'dealOn'}">휴대폰과 맞추기 ${on ? '끄기' : '켜기'}</button></p>` : '');
+  async function act(a) {
+    if (a === 'dealOn' && !await Gate.form(`<h2>휴대폰과 계약 맞추기</h2><p>${esc(Gate.me.name)}(${esc(Gate.me.code)})이 담당하는 이 PC의 계약을 서버에 올리고, 휴대폰에서 쓴 계약을 이 PC로 받습니다. 서버에는 암호로 바꾸어 두며, 다른 직원의 휴대폰에는 보이지 않습니다.</p><p><b>이 PC를 함께 쓰는 사람은 여기로 받은 계약을 볼 수 있습니다.</b> 자기 PC에서만 켜세요.</p>`, async () => ({ ok: true }), true)) return;
+    on = a === 'dealOn'; note = ''; const d = await all(); await Gate.set('biz_deals', { ...d, [me()]: { epoch: '', rev: 0, base: {}, gone: [], ...d[me()], on } }); tell(); if (on) { await sync(); tell(); }
+  }
+  async function gone(id, but) { const d = await all(); let hit = false; for (const [k, x] of Object.entries(d)) if (k !== but && x.base?.[id]) { x.gone = [...new Set([...(x.gone || []), id])]; hit = true; } if (hit) await Gate.set('biz_deals', d); }
+  function soon() { bus?.postMessage(1); if (able()) { clearTimeout(timer); timer = setTimeout(sync, 1500); } }
+  const sync = () => navigator.locks.request('deals', { ifAvailable: true }, async l => { if (!l || !able() || using()) return; try { await run(); } catch (e) { note = `휴대폰과 계약을 맞추지 못했습니다: ${e.message}.`; } tell(); }).catch(() => {});
+  async function run() {
+    let changed = false;
+    for (let i = 0; i < 100; i++) {
+      const code = me(), st = (await all())[code] || { epoch: '', rev: 0, base: {}, gone: [] }, g = st.gone || [];
+      const mine = c => c.staff === code || (!c.staff && c.by === Gate.me.name) || !!st.base[c.id], ch = S.plan(DB.contracts.filter(mine), st.base, g);
+      const r = await Gate.call('dealSync', { epoch: st.epoch, since: st.rev, changes: ch }); if (r.error) throw Error(r.error);
+      if (r.off) { Gate.me.deals = false; note = ''; return; }
+      if (using() || me() !== code) return; // 그사이 계약을 열었다. 다음에 다시 받는다
+      if (r.reset) { await save({ epoch: r.epoch, rev: 0, base: {}, sent: g }); continue; }
+      const now = ((await all())[code]?.gone || []), left = now.filter(id => !ch.some(c => c.x && c.id === id)), x = S.apply(DB.contracts, st.base, r.rows, ch, left);
+      if (x.props.length !== DB.contracts.length || x.props.some((c, n) => c !== DB.contracts[n])) { DB.contracts = x.props; await Gate.set('biz_contracts', DB.contracts); changed = true; }
+      for (const x of r.rows) if (x.x) await gone(x.id, code); // 이 PC를 함께 쓰는 다른 코드에서도 지운다
+      if (r.rows.length || ch.length || r.rev !== st.rev) await save({ epoch: r.epoch, rev: r.rev, base: x.base, sent: ch.filter(c => c.x).map(c => c.id) });
+      if (!r.more && !S.plan(DB.contracts.filter(c => mine(c) || x.base[c.id]), x.base, left).length) break;
+    }
+    note = '';
+    if (changed) { bus?.postMessage(1); if (Gate.me.consent) await Gate.set('copyDirty', Date.now()); WorkUI.sync().catch(() => {}); paint(); }
+  }
+  const paint = () => { const el = document.querySelector('#list'); if (tab === 'contracts' && el) el.innerHTML = V.contracts.list(); };
+  async function start() {
+    on = !!(await all())[me()]?.on; tell(); bus = new BroadcastChannel('biz_contracts'); bus.onmessage = async () => { if (using()) return; DB.contracts = (await Gate.get('biz_contracts')) || []; paint(); }; // 같은 PC의 다른 탭
+    if (!Gate.LIVE) return; sync(); setInterval(() => { if (!document.hidden) sync(); }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  }
+  return { html, act, gone, soon, sync, start, get on() { return able(); } };
+})();
