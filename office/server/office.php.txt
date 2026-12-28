@@ -482,7 +482,7 @@ function pledge(array &$store, array $req, int $now, string $oid, string $a, str
         if ($live($x)) return $bad('일하고 있는 직원의 서약서는 지울 수 없습니다');
         @unlink(pledge_path($oid, $i));
         unset($store['pledges'][$i]);
-        $log('관리자', "{$x['n']} 직원의 " . PLEDGES[$x['k']] . '를 지웠습니다');
+        $log($code, "{$x['n']} 직원의 " . PLEDGES[$x['k']] . '를 지웠습니다');
         return ['ok' => true];
     }
     return $bad('알 수 없는 요청');
@@ -600,8 +600,10 @@ function push_send(string $oid, string $title, string $text, string $only = ''):
     if (!$k || !function_exists('curl_multi_init')) return 0;
     $m = curl_multi_init();
     $hs = [];
-    foreach (read_file(path('data', $oid))['sessions'] ?? [] as $tok => $s) {
-        if (empty($s['push']) || $s['code'] !== '관리자' || $s['exp'] < microtime(true) * 1000 || ($only !== '' && $only !== (string) $tok)) continue;
+    $all = read_file(path('data', $oid));
+    foreach ($all['sessions'] ?? [] as $tok => $s) {
+        $x = $all['staff'][$s['code']] ?? [];
+        if (empty($s['push']) || ($s['code'] !== '관리자' && (empty($x['boss']) || empty($x['use']))) || $s['exp'] < microtime(true) * 1000 || ($only !== '' && $only !== (string) $tok)) continue;
         $body = push_seal($s['push'], (string) json_encode(['t' => $title, 'b' => $text], JSON_UNESCAPED_UNICODE));
         if ($body === '') continue;
         $h = curl_init($s['push']['e']);
@@ -856,7 +858,9 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     foreach (['staff', 'sessions', 'requests', 'logs', 'fails', 'copies'] as $k) if (!isset($store[$k]) || !is_array($store[$k])) $store[$k] = [];
     $bad = fn(string $e): array => ['error' => $e];
     $id = fn(): string => bin2hex(random_bytes(16));
-    $isAdmin = fn(string $c): bool => $c === '관리자';
+    $isAdmin = fn(string $c): bool => $c === '관리자'; // 대표 관리자
+    // 관리자 권한을 받은 직원. 자기 코드와 비밀번호를 그대로 쓴다
+    $boss = fn(string $c): bool => !empty($store['staff'][$c]['boss']) && !empty($store['staff'][$c]['use']);
     $log = function (string $who, string $what) use (&$store, $now): void {
         array_unshift($store['logs'], ['at' => $now, 'who' => $who, 'what' => $what]);
         $store['logs'] = array_slice($store['logs'], 0, 100);
@@ -896,7 +900,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         foreach ($store['sessions'] as $k => $s) if ($s['exp'] < $now) unset($store['sessions'][$k]);
         $step = !empty($req['step']);
         $tok = 't' . $id() . $id();
-        $store['sessions'][$tok] = $step && $isAdmin($code) ? ['code' => $code, 'exp' => $now + HOUR / 2, 'step' => true] : ['code' => $code, 'exp' => $now + (!empty($req['keep']) ? 30 * 24 : 12) * HOUR] + (!empty($req['keep']) ? ['phone' => true] : []); // 휴대폰은 30일
+        $store['sessions'][$tok] = $step && ($isAdmin($code) || $boss($code)) ? ['code' => $code, 'exp' => $now + HOUR / 2, 'step' => true] : ['code' => $code, 'exp' => $now + (!empty($req['keep']) ? 30 * 24 : 12) * HOUR] + (!empty($req['keep']) ? ['phone' => true] : []); // 휴대폰은 30일
         $log($code, $step ? '직원관리·설정 열기' : '로그인');
         return ['ok' => true, 'tok' => $tok];
     }
@@ -906,18 +910,20 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     $ses = $tok !== '' ? ($store['sessions'][$tok] ?? null) : null;
     if (!$ses || $ses['exp'] < $now) return ['error' => '다시 로그인해 주세요', 'login' => true];
     $code = $ses['code'];
-    $admin = $isAdmin($code);
-    $me = $admin ? ['name' => '관리자', 'use' => true, 'excel' => true] : ($store['staff'][$code] ?? null);
+    $owner = $isAdmin($code);
+    $admin = $owner || $boss($code);
+    $me = $owner ? ['name' => '관리자', 'use' => true, 'excel' => true] : ($store['staff'][$code] ?? null);
+    if ($me && $admin) $me = ['excel' => true, 'noDel' => false] + $me;
     if (!$me || empty($me['use'])) { unset($store['sessions'][$tok]); return ['error' => '관리자가 사용을 막아 둔 코드입니다', 'login' => true]; }
 
     $phone = !empty($ses['phone']);
     if ($a === 'me' && $phone) $store['sessions'][$tok]['exp'] = $now + 30 * 24 * HOUR; // 쓰는 동안은 다시 묻지 않는다
     if ($a === 'me') $keys = secret_open(read_file($list)['keys'] ?? '');
-    if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => $store['shop'] ?? null, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $admin, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
+    if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'boss' => $admin && !$owner, 'excel' => !empty($me['excel']),
+        'hosted' => true, 'work' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => $store['shop'] ?? null, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'shopSave') { // 휴대폰의 보고서와 서약서에 넣을 사무소 정보
-        if (!$admin || empty($store['consent']['ok'])) return $bad('관리자만 할 수 있습니다');
+        if (!$owner || empty($store['consent']['ok'])) return $bad('대표 관리자만 할 수 있습니다');
         $store['shop'] = ['name' => cut(str($req, 'name'), 60), 'owner' => cut(str($req, 'owner'), 30), 'reg' => cut(str($req, 'reg'), 40), 'tel' => cut(str($req, 'tel'), 40)];
         return ['ok' => true];
     }
@@ -975,7 +981,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         return ['ok' => true];
     }
     if ($a === 'consent') {
-        if (!$admin) return $bad('관리자만 할 수 있습니다');
+        if (!$owner) return $bad('대표 관리자만 할 수 있습니다');
         $ok = !empty($req['ok']);
         $store['consent'] = ['ok' => $ok, 'at' => $now];
         if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); photo_wipe($oid); pledge_wipe($oid); unset($store['drive'], $store['pledges'], $store['shop']); }
@@ -1016,7 +1022,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if ($no !== '') return $bad($no);
         if (size($pw) < $min) return $bad("새 비밀번호는 {$min}자 이상이어야 합니다");
         $hash = password_hash($pw, PASSWORD_DEFAULT);
-        if ($admin) $store['admin'] = ['hash' => $hash]; else $store['staff'][$code]['hash'] = $hash;
+        if ($owner) $store['admin'] = ['hash' => $hash]; else $store['staff'][$code]['hash'] = $hash;
         $kick($code, $tok);
         $log($code, '비밀번호를 바꿨습니다');
         return ['ok' => true];
@@ -1074,7 +1080,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'staff') {
         $codes = array_map('strval', array_keys($store['staff']));
         sort($codes, SORT_STRING);
-        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'boss' => !empty($store['staff'][$c]['boss']), 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
     }
     if ($a === 'driveLink') {
         $k = google_keys();
@@ -1087,7 +1093,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'driveCut') {
         $t = secret_open($store['drive']['refresh'] ?? '')['t'] ?? '';
         unset($store['drive']);
-        $log('관리자', '구글 드라이브 연결을 끊었습니다');
+        $log($code, '구글 드라이브 연결을 끊었습니다');
         return ['ok' => true] + ($t !== '' ? ['revoke' => $t] : []);
     }
     if ($a === 'shareSet') { // 물건 함께 보기. 켤 때마다 새로 시작한다
@@ -1096,7 +1102,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if ($on === !empty($store['share']['on'])) return ['ok' => true];
         $store['share'] = $on ? ['on' => true, 'epoch' => $id(), 'rev' => 0] : ['on' => false];
         @unlink(path('share', $oid));
-        $log('관리자', '물건 함께 보기 ' . ($on ? '켜기' : '끄기'));
+        $log($code, '물건 함께 보기 ' . ($on ? '켜기' : '끄기'));
         return ['ok' => true];
     }
     if ($a === 'staffSave') {
@@ -1107,7 +1113,10 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if (!preg_match('/^[A-Za-z0-9가-힣_-]{2,20}$/uD', $c) || $isAdmin($c)) return $bad('직원 코드는 한글, 영문, 숫자 2~20자로 정해 주세요');
         if ($isNew && $old) return $bad('이미 있는 직원 코드입니다');
         if (!$isNew && !$old) return $bad('없는 직원 코드입니다');
-        if ((!$old || $pw !== '') && size($pw) < 6) return $bad('직원 비밀번호는 6자 이상이어야 합니다');
+        $was = !empty($old['boss']);
+        $up = isset($req['boss']) ? !empty($req['boss']) : $was;
+        if (!$owner && ($was || $up)) return $bad('관리자 권한이 있는 직원은 대표 관리자만 바꿀 수 있습니다');
+        if ((!$old || $pw !== '') && size($pw) < ($up ? 8 : 6)) return $bad($up ? '관리자 권한이 있는 직원의 비밀번호는 8자 이상이어야 합니다' : '직원 비밀번호는 6자 이상이어야 합니다');
         $use = !empty($req['use']);
         $excel = !empty($req['excel']);
         $noDel = isset($req['noDel']) ? !empty($req['noDel']) : !empty($old['noDel']); // 예전 프로그램은 이 칸을 보내지 않는다
@@ -1118,18 +1127,19 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
             $job = in_array(str($req, 'job'), ['free', 'work'], true) ? str($req, 'job') : '';
             if ($docs && $job === '') return $bad('서약서를 받으려면 계약 형태를 골라 주세요');
         }
-        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'docs' => $docs, 'job' => $job];
-        if ($pw !== '' || !$use) $kick($c);
+        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'docs' => $docs, 'job' => $job];
+        if ($pw !== '' || !$use || $was !== $up) $kick($c); // 권한이 바뀌면 다시 로그인한다
         if ($pw !== '') unset($store['fails'][$c]);
-        $log('관리자', "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ')');
+        $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ($up ? ', 관리자 권한' : '') . ')');
         return ['ok' => true];
     }
     if ($a === 'staffDelete') {
         $c = str($req, 'code');
+        if (!$owner && !empty($store['staff'][$c]['boss'])) return $bad('관리자 권한이 있는 직원은 대표 관리자만 지울 수 있습니다');
         unset($store['staff'][$c], $store['drive']['sub'][$c]);
         $kick($c);
         $store['requests'] = array_values(array_filter($store['requests'], fn($q) => $q['code'] !== $c));
-        $log('관리자', "직원 {$c} 삭제");
+        $log($code, "직원 {$c} 삭제");
         return ['ok' => true];
     }
     if ($a === 'decide') {
@@ -1138,12 +1148,12 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
             $state = !empty($req['ok']) ? '승인' : '거절';
             $store['requests'][$i]['state'] = $state;
             $store['requests'][$i]['decided'] = $now;
-            $log('관리자', "{$q['name']} 엑셀 요청 {$state}: {$q['what']} {$q['rows']}건");
+            $log($code, "{$q['name']} 엑셀 요청 {$state}: {$q['what']} {$q['rows']}건");
             return ['ok' => true];
         }
         return $bad('이미 처리한 요청입니다');
     }
-    if ($dev) return developer($store, $req, $oid, $list, $log);
+    if ($dev && $owner) return developer($store, $req, $oid, $list, $log);
     return $bad('알 수 없는 요청');
 }
 
@@ -1295,7 +1305,7 @@ function work(array &$w, array $req, int $now, string $a, string $code, bool $ad
         foreach ($w['grades'] as $k => $g) if (isset($g[$code])) $grades[$k] = $g[$code];
         foreach ($w['deals'] as $k => $l) $deals[$k] = array_values(array_filter($l, fn($x) => (string) $x['c'] === $code));
         foreach ($w['days'] as $d => $r) if (isset($r[$code])) $days[$d] = $face($r[$code]);
-        return $head + ['cfg' => (object) $cfg, 'days' => (object) $days, 'deals' => (object) $deals, 'grades' => (object) $grades, 'at' => $admin ? 0 : ($staff[$code]['at'] ?? 0)];
+        return $head + ['cfg' => (object) $cfg, 'days' => (object) $days, 'deals' => (object) $deals, 'grades' => (object) $grades, 'at' => $staff[$code]['at'] ?? 0];
     }
     if ($a === 'workLive') { // 관리자 휴대폰: 오늘 직원들의 근태
         if (!$admin || !$phone) return $bad('관리자 휴대폰에서만 볼 수 있습니다');
@@ -1360,7 +1370,7 @@ function work(array &$w, array $req, int $now, string $a, string $code, bool $ad
         if ($no !== '') return $bad($no);
         $w['days'][$d][$code] = $r;
         if ($hand) $log($code, "{$d} {$k} {$t} 직접 입력");
-        return ['ok' => true, 'day' => $d, 'row' => $face($r)] + ($admin ? [] : ['notify' => [($staff[$code]['name'] ?? $code) . ' ' . $k, $t . ($hand ? ' (직접 입력)' : '') . ($ph !== '' ? ' 현장 사진이 있습니다' : '')]]);
+        return ['ok' => true, 'day' => $d, 'row' => $face($r)] + ($code === '관리자' ? [] : ['notify' => [($staff[$code]['name'] ?? $code) . ' ' . $k, $t . ($hand ? ' (직접 입력)' : '') . ($ph !== '' ? ' 현장 사진이 있습니다' : '')]]);
     }
     if (!$step) return $admin ? ['error' => '관리자 비밀번호를 다시 확인해 주세요', 'step' => true] : $bad('관리자만 할 수 있습니다');
     if ($a === 'workAll') {
@@ -1376,12 +1386,12 @@ function work(array &$w, array $req, int $now, string $a, string $code, bool $ad
         if (isset($req['on'])) {
             $w['on'] = !empty($req['on']);
             if ($w['on'] && $w['since'] === '') $w['since'] = $day;
-            $log('관리자', '할 일과 근태 기록 ' . ($w['on'] ? '켜기' : '끄기'));
+            $log($code, '할 일과 근태 기록 ' . ($w['on'] ? '켜기' : '끄기'));
         }
         if (isset($req['cfg'])) {
             if (!is_array($req['cfg']) || strlen((string) json_encode($req['cfg'], JSON_UNESCAPED_UNICODE)) > 120000) return $bad('설정이 너무 깁니다');
             $w['cfg'][substr($day, 0, 7)] = $req['cfg'];
-            $log('관리자', '목표와 점수 기준을 바꿨습니다');
+            $log($code, '목표와 점수 기준을 바꿨습니다');
         }
         return ['ok' => true];
     }
@@ -1404,7 +1414,7 @@ function work(array &$w, array $req, int $now, string $a, string $code, bool $ad
         if ($no !== '') return $bad($no);
         $n = is_array($req['n'] ?? null) ? $req['n'] : [];
         $w['days'][$d][$c] = ['ev' => $ev, 'n' => ['list' => $int($n['list'] ?? 0, 999), 'visit' => $int($n['visit'] ?? 0, 999)]];
-        $log('관리자', "{$c} {$d} 기록 수정");
+        $log($code, "{$c} {$d} 기록 수정");
         return ['ok' => true, 'workDrop' => array_values(array_filter(array_column($had, 'ph')))];
     }
     if ($a === 'workGrades') {
@@ -1419,7 +1429,7 @@ function work(array &$w, array $req, int $now, string $a, string $code, bool $ad
         $gone = [];
         foreach ($w['days'] as $r) foreach ($r as $x) $gone = array_merge($gone, array_column($x['ev'] ?? [], 'ph'));
         $w = ['on' => false, 'since' => '', 'cfg' => $w['cfg'], 'days' => [], 'deals' => [], 'grades' => []];
-        $log('관리자', '근태, 할 일, 매출 기록을 모두 지웠습니다');
+        $log($code, '근태, 할 일, 매출 기록을 모두 지웠습니다');
         return ['ok' => true, 'workDrop' => $gone];
     }
     return $bad('알 수 없는 요청');

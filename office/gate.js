@@ -24,7 +24,7 @@ globalThis.Gate = (() => {
     });
   }
   // 로그인한 뒤에 관리자가 바꾼 것(드라이브 연결, 권한)을 다시 읽는다
-  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'maps', 'excel']) me[k] = r[k]; return r; }
+  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'maps', 'excel', 'admin', 'boss']) me[k] = r[k]; return r; }
   function dialog(html) {
     box ||= document.body.appendChild(Object.assign(document.createElement('dialog'), { className: 'gate' }));
     box.innerHTML = html;
@@ -128,7 +128,7 @@ globalThis.Gate = (() => {
     }
     for (;;) {
       const r = await call('me');
-      if (r.ok && r.hosted && r.admin && r.consent === null) { // 예전부터 서버를 쓰던 업소
+      if (r.ok && r.hosted && r.admin && !r.boss && r.consent === null) { // 예전부터 서버를 쓰던 업소
         me = r; const y = await form(`<h2>자료 보관 동의</h2><p>동의하면 아래 자료를 서버에 저장합니다. 동의하지 않아도 프로그램은 그대로 쓸 수 있습니다.</p>${CONSENT}`, () => consent(true), '동의하지 않음');
         if (y === null) await consent(false);
         continue;
@@ -147,9 +147,10 @@ globalThis.Gate = (() => {
       });
     }
   }
-  // 직원·설정: 관리자로 로그인했어도 비밀번호를 다시 묻는다. 직원 PC에서도 관리자가 비밀번호를 넣으면 열린다
+  // 직원·설정: 관리자로 로그인했어도 비밀번호를 다시 묻는다. 직원 PC에서도 관리자가 비밀번호를 넣으면 열린다.
+  // 관리자 권한을 받은 직원은 자기 비밀번호로 연다
   async function unlock() {
-    const r = await form(`<h2>관리자 확인</h2><p>직원관리, 손익관리, 설정을 열려면 관리자 비밀번호가 필요합니다.</p><label>관리자 비밀번호<input name="p" type="password" autocomplete="off" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, async v => call('login', { code: '관리자', pw: v('p'), step: true }), true);
+    const r = await form(`<h2>관리자 확인</h2><p>직원관리, 손익관리, 설정을 열려면 ${me?.boss ? '내' : '관리자'} 비밀번호가 필요합니다.</p><label>${me?.boss ? '내' : '관리자'} 비밀번호<input name="p" type="password" autocomplete="off" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, async v => { const r = await call('login', { code: me?.boss ? me.code : '관리자', pw: v('p'), step: true }); if (me?.boss && r.tok && !(await call('me', { tok: r.tok })).admin) return { error: '관리자 권한이 없어졌습니다. 다시 로그인해 주세요' }; return r; }, true);
     if (r?.tok) step = r.tok;
     return !!r?.tok;
   }
@@ -161,7 +162,7 @@ globalThis.Gate = (() => {
     const sheets = [sheet, ...more].filter(s => s.rows.length), count = sheets.reduce((n, s) => n + s.rows.length, 0);
     if (!count) return '저장할 내용이 없습니다.';
     let pw = '';
-    const r = await form(`<h2>엑셀로 저장</h2><p>${RankCore.esc(what)} ${count}건을 저장합니다. 파일을 열 때도 지금 넣는 비밀번호가 필요합니다.</p><label>${me.admin ? '관리자' : '내'} 비밀번호<input name="p" type="password" autocomplete="current-password" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, async v => { pw = v('p'); return call('excel', { pw, what, rows: count }); }, true);
+    const r = await form(`<h2>엑셀로 저장</h2><p>${RankCore.esc(what)} ${count}건을 저장합니다. 파일을 열 때도 지금 넣는 비밀번호가 필요합니다.</p><label>${me.admin && !me.boss ? '관리자' : '내'} 비밀번호<input name="p" type="password" autocomplete="current-password" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, async v => { pw = v('p'); return call('excel', { pw, what, rows: count }); }, true);
     if (!r) return '';
     if (r.need) return r.asked ? '관리자 승인을 기다리고 있습니다. 승인되면 다시 눌러 저장하세요.' : '관리자에게 승인을 요청했습니다. 승인되면 24시간 안에 한 번 저장할 수 있습니다.';
     const date = new Date(), log = { name: '저장 기록', head: ['항목', '내용'], widths: [16, 50], rows: [['저장한 사람', `${r.name} (${r.code})`], ['저장한 때', date.toLocaleString('ko-KR')], ['내용', `${what} ${count}건`]] };

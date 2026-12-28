@@ -24,7 +24,8 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
   const make = (pw) => { const salt = env.id(); return { salt, hash: hash(salt, pw) }; };
   const bad = (error) => ({ error });
   const log = (who, what) => { store.logs.unshift({ at: now, who, what }); store.logs.length = Math.min(store.logs.length, 100); };
-  const isAdmin = (code) => code === '관리자';
+  const isAdmin = (code) => code === '관리자', own1 = (c) => Object.prototype.hasOwnProperty.call(store.staff, c); // 대표 관리자
+  const isBoss = (c) => own1(c) && !!store.staff[c].boss && !!store.staff[c].use; // 관리자 권한을 받은 직원. 자기 코드와 비밀번호를 그대로 쓴다
   const check = (code, pw) => {
     const f = store.fails[code];
     if (f && f.n >= 5 && now - f.at < 10 * 60000) return '비밀번호를 5번 틀려 10분 동안 잠겼습니다';
@@ -47,22 +48,22 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
     if (!isAdmin(code) && !store.staff[code].use) return bad('관리자가 사용을 막아 둔 코드입니다');
     for (const k of Object.keys(store.sessions)) if (store.sessions[k].exp < now) delete store.sessions[k];
     const tok = env.id() + env.id();
-    store.sessions[tok] = req.step && isAdmin(code) ? { code, exp: now + HOUR / 2, step: true } : { code, exp: now + 12 * HOUR };
+    store.sessions[tok] = req.step && (isAdmin(code) || isBoss(code)) ? { code, exp: now + HOUR / 2, step: true } : { code, exp: now + 12 * HOUR };
     log(code, req.step ? '직원관리·설정 열기' : '로그인');
     return { ok: true, tok };
   }
   // 여기부터는 로그인한 사람만
   const ses = req.tok && Object.prototype.hasOwnProperty.call(store.sessions, req.tok) ? store.sessions[req.tok] : null;
   if (!ses || ses.exp < now) return { error: '다시 로그인해 주세요', login: true };
-  const code = ses.code, admin = isAdmin(code), me = admin ? { name: '관리자', use: true, excel: true } : store.staff[code];
+  const code = ses.code, owner = isAdmin(code), admin = owner || isBoss(code), me = owner ? { name: '관리자', use: true, excel: true } : store.staff[code];
   if (!me || !me.use) { delete store.sessions[req.tok]; return { error: '관리자가 사용을 막아 둔 코드입니다', login: true }; }
-  if (a === 'me') return { ok: true, code, name: me.name, admin, excel: !!me.excel, noDel: !!me.noDel, work: true, waiting: admin ? store.requests.filter((r) => r.state === '대기').length : 0 };
+  if (a === 'me') return { ok: true, code, name: me.name, admin, boss: admin && !owner, excel: admin || !!me.excel, noDel: !admin && !!me.noDel, work: true, waiting: admin ? store.requests.filter((r) => r.state === '대기').length : 0 };
   if (a === 'logout') { delete store.sessions[req.tok]; return { ok: true }; }
   if (a === 'mail') return { ok: true, mail: { subject: String(req.subject || '').slice(0, 200), html: String(req.html || '') } };
   if (a === 'excel') { // 엑셀 저장. 비밀번호를 다시 확인하고, 권한이나 승인이 있을 때만 허락한다
     const no = check(code, req.pw), what = String(req.what || '').slice(0, 100), rows = Number(req.rows) || 0;
     if (no) return bad(no);
-    if (!me.excel) {
+    if (!me.excel && !admin) {
       const mine = store.requests.filter((r) => r.code === code && r.what === what);
       const ok = mine.find((r) => r.state === '승인' && now - r.decided < 24 * HOUR && rows <= r.rows);
       if (!ok) {
@@ -80,7 +81,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
     const no = check(code, req.old), pw = String(req.pw || '');
     if (no) return bad(no);
     if (pw.length < (admin ? 8 : 6)) return bad(`새 비밀번호는 ${admin ? 8 : 6}자 이상이어야 합니다`);
-    if (admin) store.admin = make(pw); else Object.assign(me, make(pw));
+    if (owner) store.admin = make(pw); else Object.assign(me, make(pw));
     for (const k of Object.keys(store.sessions)) if (store.sessions[k].code === code && k !== req.tok) delete store.sessions[k];
     log(code, '비밀번호를 바꿨습니다');
     return { ok: true };
@@ -112,7 +113,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
       for (const k of Object.keys(W.cfg)) { const g = W.cfg[k].goals || {}; cfg[k] = Object.assign({}, W.cfg[k], { goals: Object.assign({ '*': g['*'] || {} }, own.call(g, code) ? { [code]: g[code] } : {}) }); }
       for (const k of Object.keys(W.grades)) if (own.call(W.grades[k], code)) grades[k] = W.grades[k][code];
       for (const k of Object.keys(W.deals)) deals[k] = W.deals[k].filter((x) => x.c === code);
-      return Object.assign(head, { cfg, days: mine(code), deals, grades, at: admin ? 0 : me.at || 0 });
+      return Object.assign(head, { cfg, days: mine(code), deals, grades, at: owner ? 0 : me.at || 0 });
     }
     if (a === 'workDeals') { // 이 PC의 계약 매출. 직원은 자기 것만 바꿀 수 있다
       if (!W.on) return { ok: true, off: true };
@@ -143,8 +144,8 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
     if (!step) return admin ? { error: '관리자 비밀번호를 다시 확인해 주세요', step: true } : bad('관리자만 할 수 있습니다');
     if (a === 'workAll') return Object.assign(head, { cfg: W.cfg, days: W.days, deals: W.deals, grades: W.grades, people: [{ code: '관리자', name: '관리자', use: true, at: 0 }].concat(Object.keys(store.staff).sort().map((c) => ({ code: c, name: store.staff[c].name, use: store.staff[c].use, at: store.staff[c].at || 0 }))) });
     if (a === 'workSet') {
-      if (req.on !== undefined) { W.on = !!req.on; if (W.on && !W.since) W.since = day; log('관리자', `할 일과 근태 기록 ${W.on ? '켜기' : '끄기'}`); }
-      if (req.cfg) { const text = JSON.stringify(req.cfg); if (text.length > 60000 || typeof req.cfg !== 'object') return bad('설정이 너무 깁니다'); W.cfg[day.slice(0, 7)] = JSON.parse(text); log('관리자', '목표와 점수 기준을 바꿨습니다'); }
+      if (req.on !== undefined) { W.on = !!req.on; if (W.on && !W.since) W.since = day; log(code, `할 일과 근태 기록 ${W.on ? '켜기' : '끄기'}`); }
+      if (req.cfg) { const text = JSON.stringify(req.cfg); if (text.length > 60000 || typeof req.cfg !== 'object') return bad('설정이 너무 깁니다'); W.cfg[day.slice(0, 7)] = JSON.parse(text); log(code, '목표와 점수 기준을 바꿨습니다'); }
       return { ok: true };
     }
     if (a === 'workFix') {
@@ -153,46 +154,49 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
       if (ev.some((e) => !T.test(e.t))) return bad('시각을 09:00처럼 넣어 주세요');
       const no = wrong(ev); if (no) return bad(no);
       W.days[d] = W.days[d] || {}; W.days[d][c] = { ev, n: { list: int((req.n || {}).list, 999), visit: int((req.n || {}).visit, 999) } };
-      log('관리자', `${c} ${d} 기록 수정`); return { ok: true };
+      log(code, `${c} ${d} 기록 수정`); return { ok: true };
     }
     if (a === 'workGrades') {
       const ym = String(req.ym || ''), g = {}; if (!/^20\d\d-\d\d$/.test(ym)) return bad('달을 확인해 주세요');
       for (const c of Object.keys(req.g || {}).slice(0, 200)) { const x = req.g[c]; if (isAdmin(c) || own.call(store.staff, c)) g[c] = { s: Number(x.s) || 0, r: Number(x.r) || 0, g: int(x.g, 5) }; }
       W.grades[ym] = g; return { ok: true };
     }
-    if (a === 'workWipe') { store.work = { on: false, since: '', cfg: W.cfg, days: {}, deals: {}, grades: {} }; log('관리자', '근태, 할 일, 매출 기록을 모두 지웠습니다'); return { ok: true }; }
+    if (a === 'workWipe') { store.work = { on: false, since: '', cfg: W.cfg, days: {}, deals: {}, grades: {} }; log(code, '근태, 할 일, 매출 기록을 모두 지웠습니다'); return { ok: true }; }
     return bad('알 수 없는 요청');
   }
   // 여기부터는 관리자만. 로그인과 별도로 비밀번호를 다시 확인한 30분짜리 열쇠가 있어야 한다
   if (!admin) return bad('관리자만 할 수 있습니다');
   if (!ses.step) return { error: '관리자 비밀번호를 다시 확인해 주세요', step: true };
-  if (a === 'staff') return { ok: true, staff: Object.keys(store.staff).sort().map((c) => ({ code: c, name: store.staff[c].name, use: store.staff[c].use, excel: store.staff[c].excel, noDel: !!store.staff[c].noDel, docs: store.staff[c].docs || [], job: store.staff[c].job || '', need: store.staff[c].docs || [] })), requests: store.requests, logs: store.logs };
+  if (a === 'staff') return { ok: true, staff: Object.keys(store.staff).sort().map((c) => ({ code: c, name: store.staff[c].name, use: store.staff[c].use, excel: store.staff[c].excel, noDel: !!store.staff[c].noDel, boss: !!store.staff[c].boss, docs: store.staff[c].docs || [], job: store.staff[c].job || '', need: store.staff[c].docs || [] })), requests: store.requests, logs: store.logs };
   if (a === 'staffSave') {
     const c = String(req.code || '').trim(), old = Object.prototype.hasOwnProperty.call(store.staff, c) ? store.staff[c] : null, pw = String(req.pw || '');
     if (!/^[A-Za-z0-9가-힣_-]{2,20}$/.test(c) || isAdmin(c)) return bad('직원 코드는 한글, 영문, 숫자 2~20자로 정해 주세요');
     if (req.isNew && old) return bad('이미 있는 직원 코드입니다');
     if (!req.isNew && !old) return bad('없는 직원 코드입니다');
-    if ((!old || pw) && pw.length < 6) return bad('직원 비밀번호는 6자 이상이어야 합니다');
+    const was = !!(old && old.boss), up = req.boss === undefined ? was : !!req.boss;
+    if (!owner && (was || up)) return bad('관리자 권한이 있는 직원은 대표 관리자만 바꿀 수 있습니다');
+    if ((!old || pw) && pw.length < (up ? 8 : 6)) return bad(up ? '관리자 권한이 있는 직원의 비밀번호는 8자 이상이어야 합니다' : '직원 비밀번호는 6자 이상이어야 합니다');
     const docs = Array.isArray(req.docs) ? { docs: ['info', 'prog'].filter((k) => req.docs.includes(k)), job: ['free', 'work'].includes(req.job) ? req.job : '' } : {}; // 휴대폰에서 받을 서약서와 계약 형태
     if (docs.docs?.length && !docs.job) return bad('서약서를 받으려면 계약 형태를 골라 주세요');
-    store.staff[c] = Object.assign({ at: now }, old, docs, pw ? make(pw) : {}, { name: String(req.name || c).slice(0, 30), use: !!req.use, excel: !!req.excel }, req.noDel === undefined ? {} : { noDel: !!req.noDel });
-    if (pw || !req.use) for (const k of Object.keys(store.sessions)) if (store.sessions[k].code === c) delete store.sessions[k];
+    store.staff[c] = Object.assign({ at: now }, old, docs, pw ? make(pw) : {}, { name: String(req.name || c).slice(0, 30), use: !!req.use, excel: !!req.excel, boss: up }, req.noDel === undefined ? {} : { noDel: !!req.noDel });
+    if (pw || !req.use || was !== up) for (const k of Object.keys(store.sessions)) if (store.sessions[k].code === c) delete store.sessions[k];
     if (pw) delete store.fails[c];
-    log('관리자', `직원 ${c} ${old ? '수정' : '추가'} (사용 ${req.use ? '가능' : '막음'}, 엑셀 ${req.excel ? '바로 저장' : '승인 필요'}, 삭제 ${store.staff[c].noDel ? '못 함' : '가능'})`);
+    log(code, `직원 ${c} ${old ? '수정' : '추가'} (사용 ${req.use ? '가능' : '막음'}, 엑셀 ${req.excel ? '바로 저장' : '승인 필요'}, 삭제 ${store.staff[c].noDel ? '못 함' : '가능'}${up ? ', 관리자 권한' : ''})`);
     return { ok: true };
   }
   if (a === 'staffDelete') {
+    if (!owner && own1(req.code) && store.staff[req.code].boss) return bad('관리자 권한이 있는 직원은 대표 관리자만 지울 수 있습니다');
     delete store.staff[req.code];
     for (const k of Object.keys(store.sessions)) if (store.sessions[k].code === req.code) delete store.sessions[k];
     store.requests = store.requests.filter((r) => r.code !== req.code);
-    log('관리자', `직원 ${req.code} 삭제`);
+    log(code, `직원 ${req.code} 삭제`);
     return { ok: true };
   }
   if (a === 'decide') {
     const r = store.requests.find((x) => x.id === req.id && x.state === '대기');
     if (!r) return bad('이미 처리한 요청입니다');
     r.state = req.ok ? '승인' : '거절'; r.decided = now;
-    log('관리자', `${r.name} 엑셀 요청 ${r.state}: ${r.what} ${r.rows}건`);
+    log(code, `${r.name} 엑셀 요청 ${r.state}: ${r.what} ${r.rows}건`);
     return { ok: true };
   }
   return bad('알 수 없는 요청');

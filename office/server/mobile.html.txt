@@ -41,6 +41,11 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
 #ask .shot{display:block;width:100%;max-height:50vh;object-fit:contain;background:var(--tint)}.frame{display:block;width:100%;height:320px;border:1px solid var(--line)}#addr{width:96vw;height:90vh;padding:10px}#addr[open]{display:flex;flex-direction:column;gap:8px}#addr iframe{flex:1;width:100%;border:0}
 .page{display:block;width:100%;height:auto;border:1px solid var(--line);margin:0 0 10px}#big .page{max-width:min(94vw,720px);max-height:none}.pad{display:block;width:100%;height:190px;border:2px solid var(--edge);border-radius:6px;background:#fff;touch-action:none}.check{display:flex;gap:10px;align-items:center}.check input{width:24px;height:24px;min-height:0;margin:0;flex:none}.check span{flex:1}
 .docs{list-style:none;margin:0;padding:0}.docs li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}.docs small{display:block}.pick{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.pick button{padding:0;width:92px;height:68px;border:4px solid transparent;overflow:hidden;opacity:.5}.pick img{display:block;width:100%;height:100%;object-fit:cover}.pick [aria-pressed=true]{opacity:1;border-color:var(--deep)}.items [aria-pressed=false]{text-decoration:line-through;color:var(--soft)}
+/* 새 디자인: PC의 기본 디자인과 같은 흰 머리글과 옅은 바탕 */
+:root{--line:#e3e6ea;--edge:#b9c0c9;--soft:#59616d}body{background:#f4f5f7;letter-spacing:-.01em}button,.btn{border-radius:10px;font-weight:600}.main{font-weight:700}input,select,textarea{border-radius:10px}
+header{background:#fff;color:var(--ink);padding:12px 16px}header h1{letter-spacing:-.03em}header button{border-color:var(--line);color:var(--ink)}.tabs button{font-size:16px;color:var(--soft);border-bottom-width:3px}h2,h3{letter-spacing:-.02em}
+.list{display:grid;gap:10px;border:0}.list li{border:1px solid var(--line);border-radius:12px;background:#fff}.list button{padding:12px;border-radius:12px}.pic{border-radius:8px}.shots img{border-radius:8px}dl,.goals,.log{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}:is(dl,.goals,.log)>:last-child,dl>dt:nth-last-child(2){border-bottom:0}.log:empty{display:none}
+dialog{border-radius:14px}#say,.pad{border-radius:10px}
 </style>
 </head>
 <body>
@@ -326,6 +331,22 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
     me.push = true; localStorage.alarm = '1'; return '알림을 켰습니다.';
   }
   $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; p === 'todo' ? todo() : list(); };
+  // 휴대폰의 뒤로(취소) 버튼: 화면 깊이만큼 방문 기록을 쌓아, 누를 때마다 앱을 닫지 않고 한 단계씩 돌아간다.
+  // 크롬은 손을 대지 않고 쌓은 기록을 건너뛰므로 누를 때 쌓는다. 새로고침해도 기록은 남아 있다
+  const DEPTH = { todo: 2, show: 2, sign: 2, edit: 3, report: 3 }, opened = () => document.querySelector('dialog[open]');
+  let deep = history.state?.d || 0, rewind = false;
+  const hold = () => { const n = (DEPTH[page] || 1) + (opened() ? 1 : 0); while (deep < n) history.pushState({ d: ++deep }, ''); };
+  function stepBack() {
+    const d = opened(); if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return true; }
+    if (!DEPTH[page]) return false; if (busy) return true;
+    const b = $({ edit: '#no', report: '#back', sign: '#skip' }[page] || '#none'); b ? b.click() : list(); return true;
+  }
+  addEventListener('click', hold);
+  addEventListener('popstate', e => {
+    deep = e.state?.d || 0; if (rewind) { rewind = false; return; }
+    if (stepBack()) return hold();
+    if (deep) { rewind = true; history.go(-deep); } say('한 번 더 누르면 앱이 닫힙니다.');
+  });
   addEventListener('beforeunload', e => { if (page === 'edit' && (busy || fresh.size)) e.preventDefault(); });
   $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); extra.clear(); work = papers = null; epoch = ''; rev = 0; login(); };
   start();
