@@ -23,6 +23,8 @@ button:disabled { background: #a9b6d3; cursor: default; }
 #old { margin: 14px 0; padding-top: 12px; border-top: 1px solid #b9cbf5; }
 #backup { margin-top: 10px; }
 #backup ol { margin: 0 0 10px; padding-left: 22px; }
+#ext { margin: 10px 0 0; font-size: 13px; }
+#ext a { color: #2453c9; font-weight: 600; }
 #msg { margin: 12px 0 0; }
 #msg:empty { display: none; }
 #msg.bad { color: #b3261e; font-weight: 600; }

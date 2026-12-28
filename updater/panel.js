@@ -122,7 +122,8 @@ $('findBackup').onclick = async () => {
 };
 const closeHow = () => { shown = ''; $('how').hidden = true; $('guide').replaceChildren(); };
 $('howClose').onclick = closeHow;
-$('openExt').onclick = () => chrome.tabs.create({ url: 'chrome://extensions' });
+// 크롬은 chrome:// 주소를 링크로 열지 못하게 막으므로 확장 기능으로 새 탭을 연다
+$('openExt').onclick = $('extLink').onclick = e => { e.preventDefault(); chrome.tabs.create({ url: 'chrome://extensions' }); };
 
 async function draw() {
   root ||= await loadRoot().catch(() => null) || null; // 새 탭에서 고른 폴더를 옆 패널도 바로 쓴다
