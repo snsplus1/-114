@@ -14,7 +14,14 @@ async function homeOf(h) {
   const inner = [];
   for await (const d of h.values()) if (d.kind === 'directory' && d.name.startsWith('세븐프로그램') && await has(d)) inner.push(d);
   if (inner.length === 1) return inner[0];
-  throw new Error(inner.length ? `세븐프로그램 폴더가 ${inner.length}개 있습니다(${inner.map(d => d.name).join(', ')}). 쓰던 폴더 하나를 골라 주세요.` : `[${h.name}] 폴더에는 세븐프로그램이 없습니다. 압축을 풀어 만든 [세븐프로그램] 폴더를 골라 주세요.`);
+  throw new Error(inner.length ? `세븐프로그램 폴더가 ${inner.length}개 있습니다(${inner.map(d => d.name).join(', ')}). 쓰던 폴더 하나를 골라 주세요.` : `[${h.name}] 폴더에는 세븐프로그램이 없습니다. 압축을 풀어 만든 [세븐프로그램] 폴더를, 없으면 [세븐업데이터] 폴더를 골라 주세요.`);
+}
+// 압축이 다운로드 폴더에 바로 풀리면 세븐프로그램 폴더 없이 세븐업데이터만 있고, 다운로드는 크롬이 고르지 못하게 막는다. 그때는 업데이터 폴더 안에 프로그램을 넣는다.
+const isMine = async h => { const m = await jsonAt(h, 'manifest.json'); return !!m?.key && m.key === me.key; };
+async function insideOk(h) {
+  const all = await chrome.management.getAll();
+  for (const p of list) if (p.id !== chrome.runtime.id && all.some(x => x.id === p.id) && !await h.getDirectoryHandle(p.folder).then(d => jsonAt(d, 'manifest.json'), () => null))
+    throw new Error(`지금 쓰는 프로그램(${p.name})이 이 폴더 밖에 있습니다. 쓰던 [세븐프로그램] 폴더를 골라 주세요. 그런 폴더가 없으면 폴더 고르는 창에서 [새 폴더]를 눌러 [세븐프로그램] 폴더를 만들고 그 폴더를 고르세요.`);
 }
 async function choose() {
   let h;
@@ -24,12 +31,13 @@ async function choose() {
       if (root) return false;
       const tab = !!await chrome.tabs.getCurrent();
       $('openTab').hidden = tab;
-      throw new Error('폴더를 고르지 못했습니다. [세븐프로그램] 폴더를 한 번 눌러 [폴더 선택]을 누르고, 크롬이 물으면 [허용]을 눌러 주세요.' + (tab ? ' 그래도 안 되면 이 화면을 찍어 관리자에게 보내 주세요.' : ' 그렇게 했는데도 이 글이 나오면 위의 [새 탭에서 고르기]를 눌러 주세요.'));
+      throw new Error('폴더를 고르지 못했습니다. [세븐프로그램] 폴더를, 없으면 [세븐업데이터] 폴더를 한 번 눌러 [폴더 선택]을 눌러 주세요. 다운로드나 바탕 화면 자체는 크롬이 막아서 고를 수 없습니다. 크롬이 물으면 [허용]을 눌러 주세요.' + (tab ? ' 그래도 안 되면 이 화면을 찍어 관리자에게 보내 주세요.' : ' 그렇게 했는데도 이 글이 나오면 위의 [새 탭에서 고르기]를 눌러 주세요.'));
     }
     throw new Error('폴더를 열지 못했습니다: ' + e.message);
   }
-  if (await jsonAt(h, 'manifest.json')) throw new Error(`프로그램이 들어 있는 폴더입니다. 한 단계 위의 [세븐프로그램] 폴더를 골라 주세요.`);
-  h = await homeOf(h);
+  if (await isMine(h)) await insideOk(h);
+  else if (await jsonAt(h, 'manifest.json')) throw new Error(`프로그램이 들어 있는 폴더입니다. 한 단계 위의 [세븐프로그램] 폴더를 골라 주세요.`);
+  else h = await homeOf(h);
   const moved = root && !await root.isSameEntry(h);
   await saveRoot(root = h);
   if (moved) await patch(s => { s.saved = {}; s.wait = {}; }); // 새 폴더에는 아직 아무것도 없다
@@ -60,7 +68,7 @@ const work = fn => async () => {
 };
 // 백신이 막으면 해결 순서와 [다시 설치]를 보여 준다. 파일 위치는 보호 기록과 견줄 수 있게 폴더부터 적는다.
 function help(e, fn) {
-  const box = e.clash ? 'clash' : 'block', all = e[e.clash ? 'clash' : 'blocked'].map(f => [root.name, e.folder, ...f.split('/')].join('\\'));
+  const box = e.clash ? 'clash' : 'block', all = e[e.clash ? 'clash' : 'blocked'].map(f => [root.name, e.folder, ...f.split('/')].filter(Boolean).join('\\'));
   $(box + 'File').textContent = all.slice(0, 3).join(', ') + (all.length > 3 ? ` 외 ${all.length - 3}개` : '');
   retry = fn;
   $('clashCode').textContent = e.code ? `(오류: ${e.code})` : '';
@@ -74,12 +82,12 @@ const lock = () => document.querySelectorAll('#list button, #choose, #refresh, #
 
 async function install(p, running) {
   if (!await allowed()) return;
-  const self = p.id === chrome.runtime.id;
-  if (self && (await root.getDirectoryHandle(p.folder).then(d => jsonAt(d, 'manifest.json'), () => null))?.key !== me.key) throw new Error('이 업데이터는 고른 폴더 밖에 있어 스스로 바꿀 수 없습니다. 설치 파일을 다시 받아 덮어써 주세요.');
+  const self = p.id === chrome.runtime.id, at = self && await isMine(root) ? root : null;
+  if (self && !at && (await root.getDirectoryHandle(p.folder).then(d => jsonAt(d, 'manifest.json'), () => null))?.key !== me.key) throw new Error('이 업데이터는 고른 폴더 밖에 있어 스스로 바꿀 수 없습니다. 설치 파일을 다시 받아 덮어써 주세요.');
   const first = !(await state()).saved[p.folder];
   const data = await download(p, (n, all) => say(`${p.name} 받는 중 ${n}/${all}`));
   say(`${eul(p.name)} 폴더에 넣는 중입니다.`);
-  await writeAll(root, p, data).catch(e => { throw Object.assign(e, { folder: p.folder }); });
+  await writeAll(root, p, data, at).catch(e => { throw Object.assign(e, { folder: at ? '' : p.folder }); });
   await patch(s => { s.saved[p.folder] = p.version; if (!self && (!running || first)) s.wait[p.id] = true; });
   await badge(list);
   if (self) { say('업데이터를 새 버전으로 바꿨습니다. 아이콘을 눌러 다시 열어 주세요.'); await new Promise(r => setTimeout(r, 1500)); return chrome.runtime.reload(); }

@@ -95,8 +95,9 @@ async function writeOne(dir, f, bytes) {
 }
 
 // manifest.json을 맨 나중에 써서, 도중에 멈추면 새 버전으로 보이지 않게 한다. 전 버전에만 있던 파일은 목록에 있는 것만 지운다.
-export async function writeAll(root, p, data) {
-  const dir = await root.getDirectoryHandle(p.folder, { create: true });
+// at: 넣을 폴더를 이미 알 때(업데이터 폴더 자체를 고른 경우의 업데이터)
+export async function writeAll(root, p, data, at) {
+  const dir = at || await root.getDirectoryHandle(p.folder, { create: true });
   const old = Object.keys((await jsonAt(dir, 'files.json'))?.files || {});
   for (const f of [...data.keys()].filter(f => f !== 'manifest.json').concat('manifest.json')) {
     const had = await readAt(dir, f);
