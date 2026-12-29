@@ -65,7 +65,13 @@ td.r,th.r{text-align:right;white-space:nowrap}
 
 /* 물건 사진, 휴대폰 연결 */
 .ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.ph figure{margin:0}.ph img{display:block;width:100%;height:110px;object-fit:cover;border-radius:5px;background:var(--tint)}.ph figcaption{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-top:4px}.ph button{padding:4px 10px;font-size:15px}
-.photos button{padding:0;border:0;overflow:hidden}#phBig{width:auto;max-width:96vw;padding:12px}#phBig img{display:block;max-width:92vw;max-height:80vh;margin-bottom:10px}
+.photos button{padding:0;border:0;overflow:hidden}
+#phBig{width:96vw;max-width:1400px;height:94vh;max-height:none;padding:12px;background:#14181f;color:#fff;border:0;border-radius:8px;overflow:hidden}#phBig[open]{display:flex;flex-direction:column;gap:10px}
+#phBig .top{display:flex;align-items:center;justify-content:space-between}#phBig .no{padding-left:6px;font-weight:700;white-space:pre}#phBig button{flex:none;border:0;background:#2b323d;color:#fff;box-shadow:none;transform:none}#phBig button:is(:hover,:focus-visible){background:#465062}
+#phBig .x{width:48px;height:48px;padding:0;font-size:22px;line-height:1;border-radius:6px}#phBig .shot{flex:1;min-height:0;display:flex;align-items:center;gap:10px}#phBig .go{width:52px;height:88px;padding:0;font-size:40px;line-height:1;border-radius:6px}
+#phBig .pane{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}#phBig .pane img{max-width:100%;max-height:100%;min-height:0;object-fit:contain}
+#phBig .strip{flex:none;display:flex;gap:6px;overflow-x:auto;padding:3px}#phBig .strip button{width:84px;height:60px;padding:0;overflow:hidden;border-radius:5px;opacity:.55}#phBig .strip button[aria-current]{opacity:1;outline:3px solid #fff}#phBig .strip img{width:100%;height:100%;object-fit:cover;display:block}
+
 .qr{display:block;width:230px;margin:12px auto}
 .steps{padding-left:24px}.steps li{margin:0 0 20px}.steps p{margin:2px 0 8px}.steps .go{display:inline-block;padding:9px 16px;border-radius:6px;background:var(--deep);color:#fff;font-weight:700;text-decoration:none}.steps .go:hover{background:var(--deep2)}.copy{display:flex;gap:8px;align-items:center;margin:0 0 8px}.copy code{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--tint);font:15px/1.4 Consolas,monospace;overflow-wrap:anywhere}.copy button{white-space:nowrap}.now{padding:10px 14px;background:var(--tint);border-radius:6px}
 

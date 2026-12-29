@@ -301,6 +301,7 @@ view.addEventListener('click', async e => {
   if (!b) return; if (b.dataset.act === 'naver') return await naverReport();
   const { act, id } = b.dataset, x = id && !['admin', 'staff', 'work', 'biz'].includes(tab) ? byId(tab, id) : null;
   if (act === 'sort') { const k = b.dataset.k; order = k + (order === k + '+' ? '-' : '+'); const s = $('#orderBox'); s.value = order; if (s.selectedIndex < 0) s.value = 'head'; $('#list').innerHTML = V.props.list(); return $(`#list [data-k=${k}]`)?.focus(); }
+  if (act === 'slide') return Photos.slide(Photos.srcs(x).filter(s => s.id || safe(s.u)));
   try {
     if (act === 'driveOn' || act === 'driveOff') return await Photos.act(act);
     if (tab === 'contracts' && !canDeal()) return draw();
@@ -340,7 +341,7 @@ view.addEventListener('click', async e => {
 
 // ---------- 세븐지도 연동 ----------
 const safe = u => (/^(https?:|data:image\/)/.test(u || '') ? esc(u) : '');
-const pic = p => { const l = Photos.srcs(p); return l.length ? `<button type="button" class="pic" data-act="view" data-id="${p.id}" aria-label="사진 ${l.length}장 보기">${Photos.img(l[0], '')}<span>${l.length}장</span></button>` : ''; };
+const pic = p => { const l = Photos.srcs(p); return l.length ? `<button type="button" class="pic" data-act="slide" data-id="${p.id}" aria-label="사진 ${l.length}장 보기">${Photos.img(l[0], '')}<span>${l.length}장</span></button>` : ''; };
 const MAP = { cfg: {}, st: {}, busy: '' };
 const mapNote = () => {
   if (MAP.busy) return MAP.busy;
@@ -453,7 +454,7 @@ function findAddr(done) {
 }
 function viewProp(p) {
   const box = $('#edit'), m = p.map || {}, rows = [['출처', p.src || '직접 등록'], ['도로명주소', p.road], ['금액', price(p)], ...(p.map ? [] : [['해당층', at(p, 'floor/0')], ['전체층', at(p, 'floor/1')], ['전용면적(㎡)', p.area]]), ['관리비', short(p.fee)], ...Object.entries(FIELD).map(([k, t]) => [t, m[k]]), ['시설', (m.options || []).join(', ')], ['메모', p.memo]].filter(([, v]) => v !== undefined && v !== null && v !== '');
-  box.innerHTML = `<div><h2>${esc(F.full(p))}</h2>${p.title ? `<p><b>${esc(p.title)}</b></p>` : ''}<section id="asks"></section>${Photos.srcs(p).length ? `<div class="photos">${Photos.srcs(p).map((s, i) => (s.id ? `<button type="button" data-big="${s.id}">${Photos.img(s, `사진 ${i + 1}`)}</button>` : `<a href="${safe(s.u)}" target="_blank" rel="noopener">${Photos.img(s, `사진 ${i + 1}`)}</a>`)).join('')}</div>` : '<p class="help">사진이 없습니다.</p>'}<div class="scroll"><table class="kv">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>${m.desc ? `<h3>매물설명</h3><p class="desc">${esc(m.desc)}</p>` : ''}<h3>위치</h3><div id="spot"><p class="help">지도를 불러오는 중입니다.</p></div><p><a href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도에서 크게 보기</a></p><div class="acts"><button type="button" class="main no">닫기</button><button type="button" id="toReport">보고서 만들기</button></div></div>`;
+  box.innerHTML = `<div><h2>${esc(F.full(p))}</h2>${p.title ? `<p><b>${esc(p.title)}</b></p>` : ''}<section id="asks"></section>${Photos.srcs(p).length ? `<div class="photos">${Photos.srcs(p).map((s, i) => (s.id ? `<button type="button" data-big="${s.id}">${Photos.img(s, `사진 ${i + 1}`)}</button>` : `<button type="button" data-pic="${safe(s.u)}">${Photos.img(s, `사진 ${i + 1}`)}</button>`)).join('')}</div>` : '<p class="help">사진이 없습니다.</p>'}<div class="scroll"><table class="kv">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>${m.desc ? `<h3>매물설명</h3><p class="desc">${esc(m.desc)}</p>` : ''}<h3>위치</h3><div id="spot"><p class="help">지도를 불러오는 중입니다.</p></div><p><a href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도에서 크게 보기</a></p><div class="acts"><button type="button" class="main no">닫기</button><button type="button" id="toReport">보고서 만들기</button></div></div>`;
   const spot = box.querySelector('#spot'), note1 = t => { spot.innerHTML = `<p class="help">${esc(t)}</p>`; };
   if (!Gate.LIVE) note1('데모에서는 지도를 보여 드리지 않습니다.'); else if (!Gate.me.hosted) note1('서버를 연결하면 지도가 나옵니다.');
   else Paper.pin(p, DB.shop.addr, Gate.call).then(r => { if (r.src) spot.innerHTML = `<img class="nmap" src="${r.src}" alt="물건 위치 지도">`; else note1(`${r.error}.${/찾지 못했/.test(r.error) ? ' 물건 수정에서 ‘소재지 검색’으로 주소를 다시 골라 주세요.' : ''}`); });

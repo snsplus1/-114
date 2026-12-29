@@ -59,12 +59,33 @@ globalThis.Photos = (() => {
   }
   // 큰 사진. 이 PC에 없으면 서버를 거쳐 드라이브에서 받고, 그것도 안 되면 작은 사진이라도 준다
   async function full(id) { const r = await get(id).catch(() => null); if (r?.f) return r.f; if (Gate.me?.drive !== undefined) { const x = await Gate.call('photoGet', { ids: [id], full: true }); if (x.photos?.[id]) return 'data:image/jpeg;base64,' + x.photos[id]; } if (r?.t) return r.t; const y = Gate.me?.drive !== undefined ? await Gate.call('photoGet', { ids: [id] }) : {}; return y.photos?.[id] ? 'data:image/jpeg;base64,' + y.photos[id] : ''; }
-  async function show(id) {
-    let d = document.querySelector('#phBig'); if (!d) { d = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'phBig' })); d.onclick = () => d.close(); }
-    d.innerHTML = '<p>사진을 불러오는 중입니다.</p><button type="button">닫기</button>'; d.showModal();
-    const r = await get(id).catch(() => null); let u = r?.f, err = '';
-    if (!u && Gate.me?.drive !== undefined) { const x = await Gate.call('photoGet', { ids: [id], full: true }); if (x.photos?.[id]) u = 'data:image/jpeg;base64,' + x.photos[id]; else err = x.error || ''; }
-    d.querySelector('p').outerHTML = u ? `<img src="${u}" alt="크게 본 사진">` : `<p>큰 사진을 불러오지 못했습니다. ${esc(err || '사진을 등록한 PC에서 아직 올리지 않았습니다')}.</p>`;
+  // 사진 넘겨 보기. l은 {id} 또는 {u}의 목록이고 cap은 사진 아래에 적을 글이다. 닫기는 X나 Esc
+  const bigs = new Map(); let L = [], at = 0;
+  async function big(s) {
+    if (s.u) return { u: s.u }; if (bigs.has(s.id)) return { u: bigs.get(s.id) };
+    const r = await get(s.id).catch(() => null); let u = r?.f, err = '';
+    if (!u && Gate.me?.drive !== undefined) { const x = await Gate.call('photoGet', { ids: [s.id], full: true }); if (x.photos?.[s.id]) u = 'data:image/jpeg;base64,' + x.photos[s.id]; else err = x.error || ''; }
+    if (!u) return { err: `큰 사진을 불러오지 못했습니다. ${err || '사진을 등록한 PC에서 아직 올리지 않았습니다'}.` };
+    if (bigs.size > 30) bigs.clear(); bigs.set(s.id, u); return { u };
+  }
+  function slide(l, i = 0) {
+    if (!l.length) return; L = l;
+    let d = document.querySelector('#phBig'); if (!d) { d = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'phBig' })); d.setAttribute('aria-label', '사진 크게 보기');
+      d.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go) turn(at + +b.dataset.go); else if (b.dataset.n) turn(+b.dataset.n); else d.close(); };
+      d.onkeydown = e => { const k = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: L.length - 1 }[e.key]; if (k !== undefined && L.length > 1) { e.preventDefault(); turn(k); } };
+      d.onclose = () => { if (d.open) return; L = []; d.innerHTML = ''; }; /* 닫자마자 다시 열었으면 그대로 둔다 */ }
+    const many = l.length > 1;
+    d.innerHTML = `<div class="top"><span class="no" aria-live="polite"></span><button type="button" class="x" aria-label="닫기">✕</button></div><div class="shot">${many ? '<button type="button" class="go" data-go="-1" aria-label="앞 사진">‹</button>' : ''}<div class="pane"></div>${many ? '<button type="button" class="go" data-go="1" aria-label="다음 사진">›</button>' : ''}</div>${many ? `<div class="strip">${l.map((s, k) => `<button type="button" data-n="${k}" aria-label="사진 ${k + 1}">${img(s, '')}</button>`).join('')}</div>` : ''}`;
+    if (!d.open) d.showModal(); d.querySelector('.x').focus(); turn(i);
+  }
+  async function turn(i) {
+    const d = document.querySelector('#phBig'), l = L; at = (i + l.length) % l.length; const n = at, s = l[n], pane = d.querySelector('.pane'), here = () => L === l && at === n;
+    d.querySelector('.no').textContent = `${n + 1} / ${l.length}${s.cap ? `  ${s.cap}` : ''}`;
+    d.querySelectorAll('.strip button').forEach((b, k) => { b.toggleAttribute('aria-current', k === n); if (k === n) b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+    pane.innerHTML = '<p>사진을 불러오는 중입니다.</p>'; const r = await big(s); if (!here()) return;
+    if (r.u) { const e = Object.assign(new Image(), { alt: `사진 ${n + 1}` }); e.onerror = () => { if (here()) pane.innerHTML = '<p>사진을 불러오지 못했습니다. 매물 사이트에서 지운 사진일 수 있습니다.</p>'; }; e.src = r.u; pane.replaceChildren(e); }
+    else { pane.innerHTML = `${img(s, `사진 ${n + 1}`)}<p>${esc(r.err)}</p>`; }
+    if (l.length > 1) { const x = l[(n + 1) % l.length]; if (x.u) new Image().src = x.u; else big(x).catch(() => {}); } // 다음 사진을 미리 받는다
   }
 
   // ---------- 드라이브로 보내기 ----------
@@ -110,8 +131,8 @@ globalThis.Photos = (() => {
     const see = new IntersectionObserver(es => { const on = es.filter(e => e.isIntersecting).map(e => e.target); on.forEach(e => see.unobserve(e)); if (on.length) load(on); }, { rootMargin: '300px' });
     const scan = n => { if (n.nodeType !== 1) return; if (n.matches('img[data-photo]')) see.observe(n); n.querySelectorAll('img[data-photo]').forEach(x => see.observe(x)); };
     new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(scan))).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener('click', e => { const b = e.target.closest('[data-big]'); if (b) show(b.dataset.big); });
+    document.addEventListener('click', e => { const b = e.target.closest('[data-big],[data-pic]'); if (!b) return; const l = [...(b.closest('.photos,.shots') || b.parentNode).querySelectorAll('[data-big],[data-pic]')]; slide(l.map(x => ({ id: x.dataset.big, u: x.dataset.pic, cap: x.textContent.trim() })), l.indexOf(b)); });
     clean().catch(() => {}); if (!Gate.LIVE) return; sync(); setInterval(sync, 30000);
   }
-  return { state: () => `<p id="phState" class="help"${state() ? '' : ' hidden'}>${state()}</p>`, MAX, RX, shrink, box, bind, done, srcs, img, full, sync, forget, pack, unpack, drives, act, start, put, get };
+  return { state: () => `<p id="phState" class="help"${state() ? '' : ' hidden'}>${state()}</p>`, MAX, RX, shrink, box, bind, done, srcs, img, slide, full, sync, forget, pack, unpack, drives, act, start, put, get };
 })();
