@@ -32,5 +32,11 @@ globalThis.Look = (() => {
     d.onchange = e => { set({ [e.target.name]: e.target.value }); tone(); }; d.onclose = () => d.remove(); d.querySelector('.main').onclick = () => d.close(); d.showModal();
   }
   apply(); addEventListener('storage', e => { if (e.key === 'look') apply(); });
-  return { COLORS, STYLES, THEME, get, set, open };
+  // 제목 뒤에 업소마다 정한 상호를 붙인다. 예: 세븐매물관리프로그램(제니)
+  const title = brand => { const t = '세븐매물관리프로그램' + (brand ? `(${brand})` : ''), h = document.querySelector('header h1'); document.title = t; if (h) h.textContent = t; };
+  if (globalThis.chrome?.storage?.local) {
+    const read = async () => title((await chrome.storage.local.get('biz_shop')).biz_shop?.brand);
+    addEventListener('DOMContentLoaded', read); chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.biz_shop) title(c.biz_shop.newValue?.brand); });
+  }
+  return { COLORS, STYLES, THEME, get, set, open, title };
 })();

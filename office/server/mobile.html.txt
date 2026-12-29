@@ -19,7 +19,7 @@ button,.btn{display:inline-block;min-height:44px;padding:8px 16px;border:1px sol
 .main{background:var(--fill,var(--deep));border-color:var(--fill,var(--deep));color:var(--on,#fff)}button:disabled{opacity:.55}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 header{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--deep);color:#fff}
-header h1{font-size:19px;margin:0}header button{background:transparent;border-color:#fff;color:#fff}
+header h1{font-size:19px;margin:0}header h1{min-width:0;line-height:1.25}header h1 span{overflow-wrap:anywhere}header .acts{flex:none}header button{background:transparent;border-color:#fff;color:#fff}
 main{max-width:720px;margin:auto;padding:16px 16px 110px}h2{font-size:21px;margin:4px 0 8px}h3{font-size:18px;margin:26px 0 8px}p{margin:6px 0}
 label{display:block;font-weight:700;margin-top:14px}input,select,textarea{display:block;width:100%;min-height:46px;margin-top:4px;padding:9px 11px;border:1px solid var(--edge);border-radius:6px;background:#fff;font-weight:400}
 small{color:var(--soft);font-weight:400;font-size:15px}.help{color:var(--soft);font-size:16px}
@@ -56,7 +56,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
 </style>
 </head>
 <body>
-<header><h1>세븐매물관리</h1><div class="acts"><button type="button" id="tone">색상</button><button type="button" id="out" hidden>로그아웃</button></div></header>
+<header><h1 id="brand">세븐매물관리</h1><div class="acts"><button type="button" id="tone">색상</button><button type="button" id="out" hidden>로그아웃</button></div></header>
 <div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="todo">오늘 할 일</button></nav>
 <main id="view"><p>불러오는 중입니다.</p></main>
 <p id="say" role="status"></p>
@@ -104,6 +104,10 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     return r;
   }
 
+  // 제목 뒤에 업소가 정한 상호를 붙인다. 로그인 화면에도 나오도록 이 휴대폰에 적어 둔다
+  function brand() { if (me) localStorage.brand = me.shop?.brand || ''; const b = localStorage.brand; document.title = '세븐매물관리' + (b ? `(${b})` : ''); $('#brand').innerHTML = `세븐매물관리${b ? `<wbr><span>(${esc(b)})</span>` : ''}`; }
+  brand();
+
   // ---------- 로그인 ----------
   function login(err = '') {
     page = 'login'; $('#out').hidden = $('#tabs').hidden = $('#alarm').hidden = true; seen = null;
@@ -115,7 +119,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     if (!localStorage.token || !localStorage.tok) return login();
     const r = await call('me'); if (r.login) return;
     if (r.error) { view.innerHTML = `<p class="err">${esc(r.error)}.</p><button type="button" id="retry">다시 연결</button>`; $('#retry').onclick = start; return; }
-    me = r; $('#out').hidden = $('#tabs').hidden = false; $('#dtab').hidden = !me.deals; await sync(); if (me && !['edit', 'dealEdit'].includes(page)) me.pledge ? sign() : list(); live(); if (me?.admin && localStorage.alarm && !me.push) turnOn(true).catch(() => {});
+    me = r; brand(); $('#out').hidden = $('#tabs').hidden = false; $('#dtab').hidden = !me.deals; await sync(); if (me && !['edit', 'dealEdit'].includes(page)) me.pledge ? sign() : list(); live(); if (me?.admin && localStorage.alarm && !me.push) turnOn(true).catch(() => {});
   }
 
   // ---------- 물건 주고받기 (PC의 share.js와 같은 규칙) ----------
@@ -135,10 +139,10 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   }
   setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
   // 관리자가 PC 설정에서 고친 사무소 정보를 보고서와 계약서를 만들 때마다 다시 받는다
-  const freshShop = async () => { const r = await call('me'); if (r.ok && me) for (const k of ['shop', 'admin', 'consent']) me[k] = r[k]; };
+  const freshShop = async () => { const r = await call('me'); if (r.ok && me) for (const k of ['shop', 'admin', 'consent']) me[k] = r[k]; brand(); };
   let fresh1 = Date.now();
   async function tick() {
-    if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'admin']) me[k] = r[k]; $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
+    if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'admin']) me[k] = r[k]; if (me) brand(); $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
     if (page === 'deals' && me) { const r = await dsync(), f = await fsync(); if (page === 'deals' && me && !me.deals) { $('#dtab').hidden = true; say(r.error + '.'); return list(); } if (page === 'deals' && me && (r.seen || f.seen)) dealBody(); return; }
     if (!me || page !== 'list') return; const was = me.share, r = await sync(); if (page === 'list' && me && (r.seen || was !== me.share)) body(); }
 
@@ -203,16 +207,16 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     d.showModal();
   }
   // 관리자가 고치는 사무소 정보. PC와 다른 휴대폰에도 같이 바뀐다
-  const SHOP = [['name', '사무소 명칭', 60], ['owner', '대표 공인중개사', 30], ['reg', '개설등록번호', 40], ['tel', '전화', 40], ['sub', '소속공인중개사', 60], ['addr', '사무소 소재지', 120]];
+  const SHOP = [['brand', '제목에 넣을 상호 (예: 제니)', 20], ['name', '사무소 명칭', 60], ['owner', '대표 공인중개사', 30], ['reg', '개설등록번호', 40], ['tel', '전화', 40], ['sub', '소속공인중개사', 60], ['addr', '사무소 소재지', 120]];
   async function shopEdit() {
     await freshShop(); if (!me || page !== 'list') return; if (!me.admin) return list(); const d = $('#ask'), s = O(me.shop);
     if (!me.consent) { d.innerHTML = '<h2>사무소 정보</h2><p>PC 프로그램의 설정에서 자료 보관에 동의하면 휴대폰에서도 고칠 수 있습니다.</p><div class="row"><button type="button">닫기</button></div>'; d.onclick = d.oncancel = null; d.querySelector('button').onclick = () => d.close(); d.showModal(); return; }
-    d.innerHTML = `<form><h2>사무소 정보</h2><p>계약서와 보고서에 들어갑니다. 고치면 PC와 다른 휴대폰에도 같이 바뀝니다.</p>${SHOP.map(([k, t, n]) => `<label>${t}<input name="s_${k}" maxlength="${n}" autocomplete="off" value="${esc(s[k] || '')}"${k === 'name' ? ' required' : k === 'tel' ? ' type="tel"' : ''}></label>`).join('')}<label>내 비밀번호<input name="pw" type="password" required autocomplete="current-password"></label><p class="err" role="alert"></p><div class="row"><button class="main">저장</button><button type="button">닫기</button></div></form>`;
+    d.innerHTML = `<form><h2>상호와 사무소 정보</h2><p>상호는 프로그램 제목에, 나머지는 계약서와 보고서에 들어갑니다. 고치면 PC와 다른 휴대폰에도 같이 바뀝니다.</p>${SHOP.map(([k, t, n]) => `<label>${t}<input name="s_${k}" maxlength="${n}" autocomplete="off" value="${esc(s[k] || '')}"${k === 'name' ? ' required' : k === 'tel' ? ' type="tel"' : ''}></label>`).join('')}<label>내 비밀번호<input name="pw" type="password" required autocomplete="current-password"></label><p class="err" role="alert"></p><div class="row"><button class="main">저장</button><button type="button">닫기</button></div></form>`;
     const f = d.querySelector('form'), [y, n] = d.querySelectorAll('button'), v = k => f.elements.namedItem(k).value.trim(); d.onclick = d.oncancel = null; n.onclick = () => d.close();
     f.onsubmit = async e => {
       e.preventDefault(); if (y.disabled) return; y.disabled = true; const x = Object.fromEntries(SHOP.map(([k]) => [k, v(`s_${k}`)])), r = await call('shopSave', { ...x, pw: f.pw.value }); if (!me) return d.close();
       if (r.error) { y.disabled = false; f.querySelector('.err').textContent = r.error + '.'; return; }
-      me.shop = r.shop || x; d.close(); say('저장했습니다. 켜 둔 PC에도 1분쯤 안에 반영됩니다.');
+      me.shop = r.shop || x; brand(); d.close(); say('저장했습니다. 켜 둔 PC에도 1분쯤 안에 반영됩니다.');
     };
     d.showModal();
   }
