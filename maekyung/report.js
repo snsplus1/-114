@@ -5,6 +5,7 @@ const THEMES = {
   blue: { c: '#2f63e6', tint: '#eef3ff', line: '#c9d7fb', phone: '#e03131' },
   black: { c: '#222222', tint: '#f1f2f4', line: '#d5d7db', phone: '#e03131' },
   green: { c: '#1f9d55', tint: '#eaf7ef', line: '#bfe6cf', phone: '#1f9d55' },
+  pink: { c: '#d6246e', tint: '#fdeef5', line: '#f6c3d9', phone: '#d6246e' },
 };
 const MAX_PHOTOS = 6;
 let L = {}, office = {}, color = 'blue', selected = [], photoData = {};
@@ -132,7 +133,8 @@ function renderPhotos() {
 
 async function loadPhoto(u) {
   if (photoData[u]) return;
-  const r = await send({ type: 'N2M_IMAGE', url: u + '?type=m562' });
+  let r = await send({ type: 'N2M_IMAGE', url: u }); // 원본. 받지 못하면 작은 사진을 쓴다
+  if (!r || !r.dataUrl) r = await send({ type: 'N2M_IMAGE', url: u + '?type=m562' });
   photoData[u] = r.dataUrl || '';
   if (!r.dataUrl) msg('사진 일부를 불러오지 못했습니다: ' + (r.error || ''));
 }
@@ -178,9 +180,9 @@ async function exportPng() {
   const img = new Image();
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   try { await img.decode(); } catch (e) { msg('이미지 만들기 실패: ' + e.message); return; }
-  const scale = 2;
+  const scale = Math.min(3, Math.sqrt(4e7 / (w * h)), 16000 / h);
   const cv = document.createElement('canvas');
-  cv.width = w * scale; cv.height = h * scale;
+  cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.scale(scale, scale); ctx.drawImage(img, 0, 0);

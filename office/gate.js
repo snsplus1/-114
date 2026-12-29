@@ -115,7 +115,7 @@ globalThis.Gate = (() => {
       }
       const s = await ask({ type: 'N2M_CHECK' });
       if (s && !s.error && !s.blocked) { ask({ type: 'N2M_REPORT' }); return; }
-      const u = await user(), [h, p] = !u.checkedAt ? ['인증 서버에 연결하지 못했습니다', '인터넷 연결을 확인한 뒤 다시 확인해 주세요.'] : u.expired ? ['사용 기간이 끝났습니다', `사용 기간이 ${u.endDate}에 끝났습니다. 계속 쓰려면 관리자에게 문의해 주세요.`] : u.pending ? ['관리자 승인을 기다리고 있습니다', '등록했습니다. 관리자가 승인한 뒤 확인을 누르면 사용할 수 있습니다.'] : ['사용이 중지된 기기입니다', '관리자에게 문의해 주세요.'];
+      const u = await user(), [h, p] = !u.checkedAt ? ['인증 서버에 연결하지 못했습니다', '인터넷 연결을 확인한 뒤 다시 확인해 주세요.'] : u.expired ? ['사용 기간이 끝났습니다', `사용 기간이 ${u.endDate}에 끝났습니다. 계속 쓰려면 관리자에게 문의해 주세요.`] : u.pending ? ['관리자 승인을 기다리고 있습니다', '등록했습니다. 관리자가 승인한 뒤 확인을 누르면 사용할 수 있습니다.'] : u.pcs ? ['사용할 수 있는 PC 수를 넘었습니다', `관리자가 허용한 PC ${u.pcs}대를 이미 쓰고 있습니다. PC를 바꾸려면 관리자에게 문의해 주세요.`] : ['사용이 중지된 기기입니다', '관리자에게 문의해 주세요.'];
       if (await form(`<h2>${h}</h2><p>${p}</p><p>이메일: ${RankCore.esc(u.email)}<br>기기 ID: ${RankCore.esc(u.deviceId)}</p>`, async () => ({ ok: true }), '이메일 바꾸기') === null) await set('n2mUsage', { ...u, email: '', lastReported: '', checkedAt: 0 });
     }
   }

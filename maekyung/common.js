@@ -151,7 +151,7 @@ const N2M = {
   // ---------- 매물설명 템플릿 ----------
   TEMPLATE_KEYS: ['매물종류', '건축물유형', '거래유형', '가격', '매매가', '보증금', '월세', '전용면적', '전용평', '계약면적', '계약평',
     '해당층', '총층', '방향', '관리비', '입주가능일', '주차', '사용승인일', '건축물용도', '동', '단지명', '매물특징', '태그', '반복문구',
-    '소재지', '매물정보', '평단가', '공급면적', '대지면적', '연면적', '건축면적', '용도지역', '융자금', '지상지하'],
+    '소재지', '매물정보', '평단가', '공급면적', '대지면적', '연면적', '건축면적', '용도지역', '융자금', '지상지하', '화장실', '난방'],
 
   DEFAULT_TEMPLATE:
     '✅ 지금 이 매물, 딱 한 분만 계약하실 수 있습니다. 서두르세요! \n' +
@@ -188,6 +188,13 @@ const N2M = {
     { kind: 'land', name: '토지용', body:
       '🌳 {동} 토지 {거래유형} 매물입니다.\n⭐ {매물특징}\n\n ❤️ 주요 매물 정보 ❤️\n✅ 위치: {소재지}\n{매물정보}\n\n' +
       '{반복문구}' },
+    // 통임대·한 층 임대·매매를 한 템플릿으로: 값이 없는 줄은 renderTemplate이 뺌
+    { kind: 'factory', name: '공장창고용', body:
+      '🏭 {동} 공장·창고 {거래유형} 매물입니다.\n⭐ {매물특징}\n\n ❤️ 주요 매물 정보 ❤️\n' +
+      '✅ 위치: {소재지}\n✅ 건축물용도: {건축물유형}\n✅ 매매가: {매매가}\n✅ 평단가: {평단가}\n✅ 보증금: {보증금}\n✅ 월세: {월세}\n✅ 관리비: {관리비|별도 문의}\n' +
+      '✅ 대지면적: {대지면적}\n✅ 연면적: {연면적}\n✅ 건축면적: {건축면적}\n✅ 계약면적: {계약면적} ({계약평})\n✅ 전용면적: {전용면적} ({전용평})\n' +
+      '✅ 건물층수: {지상지하}\n✅ 해당층: {해당층}\n✅ 총층: {총층}\n✅ 방향: {방향}\n✅ 화장실: {화장실}\n✅ 주차: {주차}\n✅ 난방: {난방}\n' +
+      '✅ 용도지역: {용도지역}\n✅ 융자금: {융자금}\n✅ 입주가능일: {입주가능일}\n✅ 사용승인일: {사용승인일}\n\n{반복문구}' },
   ],
   // 저장된 템플릿에서 {태그}(네이버 설명 원문)와 1.5.4가 그 아래 넣은 안내 줄을 뺌
   dropTag(body) {
@@ -204,7 +211,8 @@ const N2M = {
     if (g === 'SP') return 'shop';
     if (g === 'TJ') return 'land';
     if (['BD', 'SG'].includes(g)) return 'building';
-    if (['DD', 'SJ', 'GJ'].includes(g)) return trade === 'S' ? 'building' : g === 'DD' ? 'home' : 'shop';
+    if (g === 'GJ') return 'factory';
+    if (['DD', 'SJ'].includes(g)) return trade === 'S' ? 'building' : g === 'DD' ? 'home' : 'shop';
     return g ? 'home' : '';
   },
 
@@ -239,7 +247,7 @@ const N2M = {
   infoItems(L) {
     const v = N2M.templateValues(L, '', true);
     const out = [];
-    const add = (k, x) => { x = String(x || '').trim(); if (x && !out.some((r) => r[0] === k)) out.push([k, x]); };
+    const add = (k, x) => { x = String(x || '').trim(); if (x && x !== '-' && !out.some((r) => r[0] === k)) out.push([k, x]); };
     const floors = [v.해당층, v.총층].filter(Boolean).join(' / ');
     const land = L.offeringsGbn === 'TJ';
     if (land) add('매물종류', v.매물종류); else add('건축물유형', v.건축물유형);
@@ -339,12 +347,16 @@ const N2M = {
       대지면적: N2M.areaText(L.landSpace) || infoArea('대지면적'), 연면적: N2M.areaText(L.totalArea) || infoArea('연면적'), 건축면적: N2M.areaText(L.buildArea) || infoArea('건축면적'),
       지상지하: N2M.floorsText(L), 용도지역: L.useArea || infoVal('용도지역'), 융자금: L.loanText || infoVal('융자금') || (+L.loan ? N2M.priceText(L.loan) : ''),
       매물종류: N2M.OFFERINGS[L.offeringsGbn] || '', 건축물유형: L.buildingUse || N2M.OFFERINGS[L.offeringsGbn] || '',
-      거래유형: N2M.TRADE[og] || '', 가격: price, 매매가: N2M.priceText(L.dealPrice), 보증금: N2M.priceText(L.deposit), 월세: N2M.priceText(L.rent),
+      거래유형: N2M.TRADE[og] || '', 가격: price, 
+      // 거래유형에 없는 금액이 0이면 "0원" 대신 빈 값
+      매매가: og === 'S' || +L.dealPrice ? N2M.priceText(L.dealPrice) : '', 보증금: og !== 'S' || +L.deposit ? N2M.priceText(L.deposit) : '',
+      월세: (og !== 'S' && og !== 'L') || +L.rent ? N2M.priceText(L.rent) : '',
       전용면적: sqm(L.exclusiveSpace), 전용평: py(L.exclusiveSpace), 계약면적: sqm(L.supplySpace), 계약평: py(L.supplySpace),
       해당층: fl(L.floor), 총층: fl(L.totalFloor), 방향: N2M.DIRECTION[L.direction] ? N2M.DIRECTION[L.direction] + '향' : '',
-      관리비: fee ? Math.round(fee / 10000 * 10) / 10 + '만원' : (/\d/.test(String(L.managementFee || '')) ? '' : String(L.managementFee || '')),
+      관리비: fee ? Math.round(fee / 10000 * 10) / 10 + '만원' : (/\d/.test(String(L.managementFee || '')) ? '' : String(L.managementFee || '').replace(/^[-\s]+$/, '')),
       입주가능일: move, 주차: L.totalParking ? '총 ' + L.totalParking + '대' : (L.parkingPossible === 'Y' ? '주차 가능' : ''),
       사용승인일: date(L.buildDate), 건축물용도: L.buildingUse || '', 소재지: [L.city && N2M.cityShort(L.city), L.gu, L.dongArea].filter(Boolean).join(' '), 동: L.dongArea || '', 단지명: L.complexName || '',
+      화장실: +L.baths ? +L.baths + '개' : infoVal('화장실 수').replace(/^-.*/, ''), 난방: L.heating || '',
       매물특징: L.feature || '', 태그: N2M.stripOffice(L.naverDescription || L.description, L.adOffice) || L.feature || '', 반복문구: footer || ''
     };
   },
@@ -371,9 +383,12 @@ const N2M = {
   },
 
   // 사용할 수 없는 이유 (승인 대기 · 기간 만료 · 관리자 중지). u = 저장된 n2mUsage
+  // 대리점의 한 달 사용 한도
+  fullText: (u) => u.quota.notice || `이번 달 사용 한도 ${u.quota.n}건을 모두 썼습니다. 계속 사용하려면 관리자에게 문의해주세요.`,
   blockReason(u) {
     if (u && u.expired) return { title: '⛔ 사용 기간이 끝났습니다', text: `사용 기간이 ${u.endDate}에 끝났습니다. 계속 쓰려면 관리자에게 문의해주세요.` };
     if (u && u.pending) return { title: '⏳ 관리자 승인을 기다리고 있습니다', text: '등록이 접수되었습니다. 관리자가 승인한 뒤 이 창을 다시 열면 사용할 수 있습니다.' };
+    if (u && u.pcs) return { title: '⛔ 사용할 수 있는 PC 수를 넘었습니다', text: `관리자가 허용한 PC ${u.pcs}대를 이미 쓰고 있어 이 PC에서는 사용할 수 없습니다. PC를 바꾸려면 관리자에게 문의해주세요.` };
     return { title: '⛔ 사용이 중지된 기기입니다', text: '관리자가 이 기기(또는 등록 이메일)의 사용을 중지했습니다. 관리자에게 문의해주세요.' };
   },
 

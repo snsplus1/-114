@@ -64,7 +64,7 @@ async function doReport() {
 // 서버가 알려준 사용 가능 여부와 이유를 적어 둠
 function setState(u, res) {
   if (!res || typeof res.blocked !== 'boolean') return false;
-  Object.assign(u, { blocked: res.blocked, expired: !!res.expired, pending: !!res.pending, endDate: res.endDate || '', checkedAt: Date.now() });
+  Object.assign(u, { blocked: res.blocked, expired: !!res.expired, pending: !!res.pending, endDate: res.endDate || '', pcs: res.pcs || 0, checkedAt: Date.now() });
   return true;
 }
 async function readJson(r) {

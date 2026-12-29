@@ -33,6 +33,7 @@
       body = box.lastChild;
     }
     const d = document.createElement('div');
+    d.style.whiteSpace = 'pre-line';
     d.textContent = ({ ok: '✅ ', warn: '⚠️ ', err: '❌ ' }[kind] || '• ') + msg;
     if (kind === 'warn' || kind === 'err') d.style.color = kind === 'err' ? '#d00' : '#b35c00';
     body.appendChild(d);
@@ -639,8 +640,8 @@
   async function run(L) {
     const st = await ask({ type: 'N2M_CHECK' });
     await STORE.remove('n2mServePending'); // 다시 실행되지 않도록 먼저 지움
-    if (!st || !st.registered || st.blocked) {
-      log(st && st.blocked ? `${st.reason || '⛔ 사용이 중지된 기기입니다'}. 관리자에게 문의해주세요.` : '확장 팝업에서 사용자 등록(이메일)을 먼저 해주세요.', 'err');
+    if (!st || !st.registered || st.blocked || st.full) {
+      log(st && (st.blocked || st.full) ? `${st.reason || '⛔ 사용이 중지된 기기입니다'}. 관리자에게 문의해주세요.${st.notice ? '\n' + st.notice : ''}` : '확장 팝업에서 사용자 등록(이메일)을 먼저 해주세요.', 'err');
       return;
     }
     if (!(await waitFor(() => selText(selects(row('매물분류'))[0]), 20000))) { log('매물등록 폼을 찾지 못했습니다. 새로고침 후 다시 시도해주세요.', 'err'); return; }

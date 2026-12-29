@@ -22,7 +22,7 @@
     box.style.cssText = 'position:fixed;top:80px;right:16px;z-index:2147483647;width:330px;max-height:70vh;overflow:auto;' +
       'background:#fff;border:2px solid #f36f21;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);font:13px/1.5 "Malgun Gothic",sans-serif;color:#222';
     box.innerHTML = '<div style="background:#f36f21;color:#fff;padding:6px 10px;font-weight:bold;display:flex;justify-content:space-between">' +
-      '<span>네이버 매물 자동입력</span><a href="javascript:;" style="color:#fff;text-decoration:none">✕</a></div><div style="padding:8px 10px"></div>';
+      '<span>네이버 매물 자동입력</span><a style="cursor:pointer;color:#fff;text-decoration:none">✕</a></div><div style="padding:8px 10px"></div>';
     box.querySelector('a').onclick = () => box.remove();
     document.body.appendChild(box);
     panelBody = box.lastChild;
@@ -43,6 +43,7 @@
   function log(msg, kind) {
     const icon = kind === 'ok' ? '✅ ' : kind === 'warn' ? '⚠️ ' : kind === 'err' ? '❌ ' : '• ';
     const d = document.createElement('div');
+    d.style.whiteSpace = 'pre-line';
     d.textContent = icon + msg;
     if (kind === 'warn' || kind === 'err') d.style.color = kind === 'err' ? '#d00' : '#b35c00';
     panel().appendChild(d);
@@ -688,9 +689,9 @@
 
     // 관리자가 차단한 기기/이메일이면 입력하지 않음
     const st = await new Promise((res) => chrome.runtime.sendMessage({ type: 'N2M_CHECK' }, (r) => { void chrome.runtime.lastError; res(r); }));
-    if (!st || !st.registered || st.blocked) {
+    if (!st || !st.registered || st.blocked || st.full) {
       await STORE.remove('n2mPending');
-      log(st && st.blocked ? `${st.reason || '⛔ 사용이 중지된 기기입니다'}. 관리자에게 문의해주세요.` : '확장 팝업에서 사용자 등록(이메일)을 먼저 해주세요.', 'err');
+      log(st && (st.blocked || st.full) ? `${st.reason || '⛔ 사용이 중지된 기기입니다'}. 관리자에게 문의해주세요.${st.notice ? '\n' + st.notice : ''}` : '확장 팝업에서 사용자 등록(이메일)을 먼저 해주세요.', 'err');
       return;
     }
 

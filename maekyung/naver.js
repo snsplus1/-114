@@ -9,8 +9,29 @@
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.__n2m !== true || !isLand(e.data.url)) return;
     captures.push({ url: e.data.url, data: e.data.data, t: Date.now() });
-    if (captures.length > 80) captures.shift();
+    try { keepMarks(e.data.data); } catch (err) { /* 무시 */ }
+    // 네이버는 한 번 본 매물의 상세정보를 다시 받지 않으므로, 넘치면 상세정보가 아닌 것부터 버림
+    if (captures.length > 80) {
+      const i = captures.findIndex((c) => !isDetail(c));
+      captures.splice(i >= 0 && captures.length <= 400 ? i : 0, 1);
+    }
   });
+  const isDetail = (c) => { const r = c.data && c.data.result; return !!(r && typeof r === 'object' && !Array.isArray(r) && (r.detailInfo || r.key || r.brokerageName)); };
+  // 매물번호 → 좌표. 목록에 적힌 그 매물의 좌표(address.coordinates)와, 지도에서 매물 하나만 가리키는 표시의 좌표
+  const marks = new Map();
+  function keepMarks(data) {
+    (function walk(o, d) {
+      if (!o || typeof o !== 'object' || d > 10) return;
+      if (!Array.isArray(o) && (o.coordinates || o.address)) {
+        const a = o.article || o, id = a.articleNumber || a.articleNo, xy = xyOf(o.coordinates || o.address.coordinates);
+        if (id && xy && (o.articleCount == null || +o.articleCount === 1)) {
+          marks.delete(String(id)); marks.set(String(id), xy);
+          if (marks.size > 3000) marks.delete(marks.keys().next().value);
+        }
+      }
+      for (const v of Object.values(o)) walk(v, d + 1);
+    })(data, 0);
+  }
   window.postMessage({ __n2mReplay: true }, '*');
 
   function currentArticleNo() {
@@ -35,19 +56,34 @@
     return found;
   }
 
-  function flatten(obj, map) {
+  const noOf = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o.articleNumber || o.articleNo || o.atclNo || '' : '');
+  // id를 주면 다른 매물의 내용은 건너뜀 (같은 응답에 비슷한 매물·주변 매물이 함께 들어 있을 수 있음)
+  function flatten(obj, map, id) {
     (function walk(o, d) {
       if (!o || typeof o !== 'object' || d > 10) return;
+      if (id && [o, o.article].some((x) => noOf(x) && String(noOf(x)) !== String(id))) return;
       const entries = Array.isArray(o) ? o.slice(0, 5).map((v, i) => [String(i), v]) : Object.entries(o);
       for (const [k, v] of entries) {
         if (v == null || v === '') continue;
         // 중개사무소 정보는 건너뜀: 사무소 주소가 매물 주소로 섞이면 안 됨
+        // 주소에 붙은 좌표는 어느 매물 것인지 확인하고 marks에서 읽음
+        if (/^coordinates?$/i.test(k) && (o.legalDivisionNumber || o.sector)) continue;
         if (typeof v === 'object') { if (!/realtor|broker/i.test(k)) walk(v, d + 1); continue; }
         const key = k.toLowerCase();
         if (!(key in map)) map[key] = v;
       }
     })(obj, 0);
     return map;
+  }
+
+  const xyOf = (c) => {
+    const x = c && +(c.xCoordinate || c.xcoordinate), y = c && +(c.yCoordinate || c.ycoordinate);
+    return x > 124 && x < 132 && y > 33 && y < 39 ? { lng: x, lat: y } : null;
+  };
+  function mapXY(id) {
+    if (!id) return null;
+    if (!marks.has(String(id))) finlandEntries().forEach((e) => keepMarks(e.result));
+    return marks.get(String(id)) || null;
   }
 
   function nextData() {
@@ -112,12 +148,11 @@
       fromCap.push({ articleNumber: String((ad && ad.articleNumber) || result.articleNumber || (m && (m[1] || m[2])) || ''), result, kind: c.url });
     });
     // 번호가 없는 응답(예: 지번키)은 바로 앞뒤에 받은 같은 매물 응답의 번호를 붙임
+    fromCap.forEach((e) => { e.no = e.articleNumber; });
     fromCap.forEach((e, i) => {
       if (e.articleNumber || !(e.result.key || e.result.type || e.result.address)) return;
-      for (let d = 1; d <= 3 && !e.articleNumber; d++) {
-        const near = [fromCap[i - d], fromCap[i + d]].find((x) => x && x.articleNumber && (x.result.priceInfo || x.result.detailInfo));
-        if (near) e.articleNumber = near.articleNumber;
-      }
+      const near = new Set(fromCap.slice(Math.max(0, i - 3), i + 4).filter((x) => x.no && (x.result.priceInfo || x.result.detailInfo)).map((x) => x.no));
+      if (near.size === 1) e.articleNumber = [...near][0]; // 앞뒤에 두 매물이 섞여 있으면 어느 쪽인지 모르므로 붙이지 않음
     });
     return out.concat(fromCap);
   }
@@ -128,6 +163,7 @@
     if (!all.length) return null;
     let list = id ? all.filter((e) => e.articleNumber === String(id)) : [];
     if (!list.length) {
+      if (id) return null; // 번호를 아는데 상세정보가 없으면 다른 매물 것을 대신 쓰지 않음
       // 번호를 모르면 가장 최근에 받은 상세정보 기준
       const last = all.slice().reverse().find((e) => e.result.priceInfo && e.articleNumber);
       if (!last) return null;
@@ -146,9 +182,9 @@
     if (nd) list.push({ url: location.href, data: nd });
     if (id) {
       // 1) URL에 매물번호가 들어간 응답(상세 API) 우선
-      list.filter((c) => c.url.includes(id)).forEach((c) => flatten(c.data, map));
+      list.filter((c) => c.url.includes(id)).forEach((c) => flatten(c.data, map, id));
       // 2) 목록 응답 안에서 해당 매물 항목
-      list.forEach((c) => { const o = findTargetObj(c.data, id); if (o) flatten(o, map); });
+      list.forEach((c) => { const o = findTargetObj(c.data, id); if (o) flatten(o, map, id); });
     } else {
       list.filter((c) => /article/i.test(c.url)).slice(0, 3).forEach((c) => flatten(c.data, map));
     }
@@ -253,6 +289,8 @@
     const fin = finlandData(id);
     const pre = {};
     if (fin) { flatten(fin.key, pre); flatten(fin.basic, pre); }
+    const ad = fin && fin.basic.detailInfo && fin.basic.detailInfo.articleDetailInfo;
+    const finXY = (ad && xyOf(ad.coordinates)) || xyOf({ xCoordinate: pre.xcoordinate, yCoordinate: pre.ycoordinate });
     const m = collectMap(id, pre);
     const out = { source: location.href, articleNo: id || (fin && fin.articleNumber) || pick(m, ['articleNo', 'articleId']) };
 
@@ -315,6 +353,10 @@
       const fm = (out.description + '\n' + out.feature).match(/관리비\s*[:：]?\s*(약\s*)?([\d.,]+\s*만?\s*원?)/);
       if (fm) out.managementFee = fm[2].replace(/\s/g, '');
     }
+    if (/^[-\s]*$/.test(String(out.managementFee))) out.managementFee = '';
+    // 난방: 화면의 "건축물 정보" → 아직 안 그려졌으면 확인된 코드만
+    out.heating = findPair(p, /^난방/).replace(/^[-\s]+$/, '') ||
+      [{ HT001: '개별난방' }[pick(m, ['heatingAndCoolingSystemType'])], { HF004: '전기' }[pick(m, ['heatingEnergyType'])]].filter(Boolean).join(' / ');
     // 주차 / 사용승인일
     out.totalParking = N2M.num(pick(m, ['totalParkingCount', 'parkingCount', 'totalParkingCnt', 'parkingCountTotal'])) ||
       N2M.num((findPair(p, /총\s*주차/).match(/[\d,]+/) || [])[0]);
@@ -369,8 +411,16 @@
       if (/^\d{19}$/.test(pnu)) out.jibun = (pnu[10] === '2' ? '산 ' : '') + +pnu.slice(11, 15) + (+pnu.slice(15, 19) ? '-' + +pnu.slice(15, 19) : '');
     }
     // 좌표 (경도 x / 위도 y)
-    out.lng = N2M.num(pick(m, ['xCoordinate', 'longitude', 'lng', 'xcoordinate', 'lon']));
-    out.lat = N2M.num(pick(m, ['yCoordinate', 'latitude', 'lat', 'ycoordinate']));
+    // fin.land는 함께 받은 응답에 역·분양단지 등 다른 곳의 좌표도 있어, 이 매물의 것이 확실한 좌표만 씀. 없으면 비워 둠
+    const xy = finXY || mapXY(out.articleNo);
+    out.coordVia = finXY ? '매물 상세정보' : xy ? '네이버 목록·지도' : '';
+    out.addressHidden = !!(ad && ad.isAddressExposed === false);
+    if (xy) { out.lng = xy.lng; out.lat = xy.lat; }
+    else if (/^fin\./.test(location.hostname)) { out.lng = ''; out.lat = ''; }
+    else {
+      out.lng = N2M.num(pick(m, ['xCoordinate', 'longitude', 'lng', 'lon']));
+      out.lat = N2M.num(pick(m, ['yCoordinate', 'latitude', 'lat']));
+    }
     // 목록 응답(지도 목록)에서 찾은 매물: 금액이 '원' 단위
     if (id && !(fin && fin.basic.priceInfo)) {
       let item = null;

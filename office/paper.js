@@ -40,11 +40,13 @@ globalThis.Paper = (() => {
 
   // ---------- 그리기 ----------
   const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  // 큰 사진을 받지 못해 목록용 작은 사진만 있는지
+  const TINY = '큰 사진을 받지 못해 흐리게 나오는 사진이 있습니다. 그 사진을 등록한 PC에서 프로그램을 열어 두거나 사진을 다시 넣어 주세요.', tiny = async src => { const i = await load(src); return !!i && Math.max(i.naturalWidth, i.naturalHeight) <= 260; };
   // 너비에 맞춰 줄을 나눈다. 띄어쓰기에서 먼저 나누고, 한 낱말이 길면 글자에서 나눈다
   function wrap(g, text, w) {
     const out = []; for (const para of String(text).split('\n')) { let line = ''; for (const word of para.split(/(?<= )/)) { if (g.measureText((line + word).trimEnd()).width <= w) { line += word; continue; } if (line) out.push(line.trimEnd()); line = ''; for (const ch of word) { if (line && g.measureText(line + ch).width > w) { out.push(line); line = ''; } line += ch; } } out.push(line.trimEnd()); } return out;
   }
-  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.textBaseline = 'top'; return [c, g]; };
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.textBaseline = 'top'; g.imageSmoothingQuality = 'high'; return [c, g]; };
   const box = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   function cover(g, i, x, y, w, h) { const k = Math.max(w / i.naturalWidth, h / i.naturalHeight), sw = w / k, sh = h / k; g.save(); box(g, x, y, w, h, 7); g.clip(); g.drawImage(i, (i.naturalWidth - sw) / 2, (i.naturalHeight - sh) / 2, sw, sh, x, y, w, h); g.restore(); }
 
@@ -66,7 +68,8 @@ globalThis.Paper = (() => {
       y += 14; rule(y, '#222', 2); y += 12; const s = o.shop; f(21, 800); const tel = s.tel ? `☎ ${s.tel}` : ''; put(tel, R, y + 8, phone, 'right'); const fw = R - L - g.measureText(tel).width - 16, fy = y; para(name, L, fw, 15, 22, '#222', 800); const sub = [s.owner && `대표 공인중개사 ${s.owner}`, s.reg && `등록번호 ${s.reg}`].filter(Boolean).join(' · '); if (sub) para(sub, L, fw, 12, 18, '#444'); y = Math.max(y, fy + 32) + 6; para((o.other ? FROM : '') + NOTE, L, R - L, 10.5, 16, '#767676');
       return Math.ceil(y + 22);
     };
-    const [, t] = canvas(8, 8), H = draw(t, false), [c, g] = canvas(W * 2, H * 2); g.scale(2, 2); draw(g, true); return c;
+    const [, t] = canvas(8, 8), H = draw(t, false), k = Math.min(3, Math.sqrt(16e6 / (W * H))), [c, g] = canvas(Math.round(W * k), Math.round(H * k)); g.scale(k, k); // 아이폰은 1,677만 화소가 넘는 그림을 만들지 못한다
+    draw(g, true); return c;
   }
 
   /* 서명한 서약서를 A4 그림으로. d: 서버가 준 서류 { title, lines, shop, owner, name, code, at, sig } */
@@ -83,5 +86,5 @@ globalThis.Paper = (() => {
     para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
     pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
   }
-  return { THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, city, report, pledge };
+  return { THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, city, tiny, TINY, report, pledge };
 })();

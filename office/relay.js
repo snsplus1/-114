@@ -14,12 +14,15 @@ async function relay() {
       let p = null, error = '';
       for (const how of ['quiet', 'window']) try { p = NaverLand.prop(await NaverLand.one(job.no, how), job.no); break; } catch (e) { error = e.message; }
       if (!p) { await call('nvPut', { id: job.id, fail: error }); continue; }
-      const photos = []; for (const u of p.images.slice(0, 10)) { const x = await small(u).catch(() => ''); if (x) photos.push(x); }
+      const photos = []; for (const [n, u] of p.images.slice(0, 10).entries()) { const x = await small(u, n < 6 ? 1600 : 1000).catch(() => ''); if (x) photos.push(x); }
       delete p.images; await call('nvPut', { id: job.id, p: JSON.stringify(p), photos });
     }
   } finally { relaying = false; }
 }
-async function small(u) {
-  const r = await fetch(u); if (!r.ok) return ''; const i = await createImageBitmap(await r.blob()), k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = new OffscreenCanvas(Math.max(1, Math.round(i.width * k)), Math.max(1, Math.round(i.height * k)));
-  c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .75 })).arrayBuffer()); let s = ''; for (let n = 0; n < b.length; n += 8192) s += String.fromCharCode(...b.subarray(n, n + 8192)); return btoa(s);
+// 보고서에 처음 들어가는 6장은 크게, 나머지는 작게 보낸다
+async function small(u, max) {
+  const r = await fetch(u); if (!r.ok) return ''; const i = await createImageBitmap(await r.blob()), k = Math.min(1, max / Math.max(i.width, i.height)), c = new OffscreenCanvas(Math.max(1, Math.round(i.width * k)), Math.max(1, Math.round(i.height * k)));
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, c.width, c.height);
+  const jpg = async q => new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: q })).arrayBuffer()); let b = await jpg(.85), s = ''; if (b.length > 700000) b = await jpg(.6); // 서버는 한 장에 900KB까지 받는다
+  for (let n = 0; n < b.length; n += 8192) s += String.fromCharCode(...b.subarray(n, n + 8192)); return btoa(s);
 }

@@ -14,7 +14,7 @@ import { collectServe, collectBank } from './lib/sites.js';
 import { linkList, linkUrl, askLink, readLink, linkParts, shareRoom, LINKS } from './lib/link.js';
 import { initLeads, renderLeads, markLeads, moveLead, leadTitle } from './lib/leads.js';
 import { noTag, defaultTpl, renderTpl, tplKeys } from './lib/template.js';
-import { loadUsage, register, checkStatus, reportDaily, reportPost, reportLog } from './lib/usage.js';
+import { loadUsage, register, checkStatus, reportDaily, reportPost, reportLog, reportUse, usedOf, leftOf, fullText, showLimit } from './lib/usage.js';
 import { findUpdate, findOnline } from './lib/update.js';
 import { Editor, planBody, SEL } from './lib/editor.js';
 
@@ -483,16 +483,16 @@ function buildJobs(screen) {
 
 // 발행 알림 메일. 실패해도 글 작업에는 영향을 주지 않고 다음에 다시 보낸다.
 function notify(post) {
-  reportPost(post).then(() => log('발행 알림 메일을 보냈습니다.', 'ok'), () => log('발행 알림 메일을 보내지 못했습니다. 다음에 사용할 때 다시 보냅니다.', 'warn'));
+  reportPost(post).then(async () => { log('발행 알림 메일을 보냈습니다.', 'ok'); const u = await loadUsage(); if (u.quota) gate(u); }, () => log('발행 알림 메일을 보내지 못했습니다. 다음에 사용할 때 다시 보냅니다.', 'warn'));
 }
 // 등록 전이면 이메일 입력 화면, 사용 중지된 기기면 안내만 보여 준다.
 function gate(u) {
   const ok = !!u.email && !u.blocked;
   $('app').hidden = $('bar').hidden = !ok;
   $('reg').hidden = !!u.email; $('blocked').hidden = !u.email || !u.blocked;
-  $('usageInfo').textContent = u.email ? `사용자: ${u.email} · 처음 사용 ${u.firstUse} · ${u.useDays || 1}일째${u.endDate ? ` · ${u.endDate}까지` : ''}` : '';
-  $('blockedTitle').textContent = u.expired ? '사용 기간이 끝났습니다' : u.pending ? '관리자 승인을 기다리고 있습니다' : '사용이 중지된 기기입니다';
-  $('blockedText').textContent = u.expired ? `사용 기간이 ${u.endDate}에 끝났습니다. 계속 쓰려면 관리자에게 문의해 주세요.` : u.pending ? '등록이 접수되었습니다. 관리자가 승인한 뒤 이 패널을 닫았다가 다시 열면 사용할 수 있습니다.' : '관리자가 이 기기 또는 등록한 이메일의 사용을 중지했습니다. 관리자에게 문의해 주세요.';
+  $('usageInfo').textContent = u.email ? `사용자: ${u.email} · 처음 사용 ${u.firstUse} · ${u.useDays || 1}일째${u.endDate ? ` · ${u.endDate}까지` : ''}${u.quota ? ` · 이번 달 ${usedOf(u)} / ${u.quota.n}건 사용` : ''}` : '';
+  $('blockedTitle').textContent = u.expired ? '사용 기간이 끝났습니다' : u.pending ? '관리자 승인을 기다리고 있습니다' : u.pcs ? '사용할 수 있는 PC 수를 넘었습니다' : '사용이 중지된 기기입니다';
+  $('blockedText').textContent = u.expired ? `사용 기간이 ${u.endDate}에 끝났습니다. 계속 쓰려면 관리자에게 문의해 주세요.` : u.pending ? '등록이 접수되었습니다. 관리자가 승인한 뒤 이 패널을 닫았다가 다시 열면 사용할 수 있습니다.' : u.pcs ? `관리자가 허용한 PC ${u.pcs}대를 이미 쓰고 있어 이 PC에서는 사용할 수 없습니다. PC를 바꾸려면 관리자에게 문의해 주세요.` : '관리자가 이 기기 또는 등록한 이메일의 사용을 중지했습니다. 관리자에게 문의해 주세요.';
   $('blockedInfo').textContent = u.email ? `이메일: ${u.email} · 기기 ID: ${u.deviceId}` : '';
   return ok;
 }
@@ -617,7 +617,8 @@ async function start() {
   if (linkNew && (!lu || !await askLink(lu).catch(() => false))) { starting = false; log(lu ? '사이트 읽기를 허용해야 본문을 가져올 수 있습니다.' : '가져올 글의 주소를 확인해 주세요.', 'bad'); return; }
   showUpdate().then(u => { if (u) log(`새 버전 ${u.next}이 있습니다. 작업이 끝난 뒤 패널 위쪽의 안내대로 업데이트해 주세요.`, 'warn'); });
   log('사용자 확인 중입니다.');
-  try { if (!gate(await checkStatus())) return; } finally { starting = false; }
+  let left;
+  try { const u = await checkStatus(); if (!gate(u)) return; left = leftOf(u); if (left < 1) { log('이번 달 사용 한도를 모두 썼습니다.', 'bad'); showLimit(fullText(u)); return; } } finally { starting = false; }
   let jobs;
   moveLandUrl();
   const screen = s.sourceMode === 'source' && s.landFrom === 'naver' ? await screenLand().catch(() => null) : null;
@@ -666,7 +667,9 @@ async function start() {
   }
   log(`글 ${jobs.length}개 작업을 시작합니다. 끝날 때까지 이 패널과 글쓰기 탭을 닫지 마세요.`);
   run = cfg.publishMode === 'SCHEDULED' && cfg.sourceMode !== 'bulk' ? { jobs } : null;
+  if (jobs.length > left) log(`이번 달에 ${left}건을 더 쓸 수 있어 ${left}건까지만 작업합니다.`, 'warn');
   for (let i = 0; i < jobs.length; i++) {
+    if (result.ok >= left) { log('이번 달 사용 한도를 모두 써서 남은 글은 작업하지 않습니다.', 'warn'); showLimit(fullText(await loadUsage())); break; }
     const job = jobs[i], mark = t => { if (job.row) { job.row.status = t; renderRows(); persist(true); } if (job.listing && ['완료', '확인필요'].includes(t)) markDone(job.listing.no, { name: job.listing.name, naver: job.listing.naver, sig: job.listing.sig, status: t, at: new Date().toISOString() }).then(renderLand); };
     const wrote = state => { if (job.href) { s.linkDone = [...s.linkDone, job.href].slice(-100); persist(true); } const refs = job.refs?.length ? job.refs : job.link && linkList(cfg.linkUrl).urls.length ? cfg.linkSrc : []; if (refs.length) markLeads(refs.filter(r => r.href), state).catch(() => {}); }; // 중간에 멈춰도 다음에 남은 기사부터 이어 쓴다
     mark('진행중');
@@ -811,6 +814,7 @@ async function runJob(job, cfg, last) {
       }
     }
     const saved = await ed.saveDraft(); job.out = saved ? '임시저장함' : '확인 필요';
+    if (saved && cfg.publishMode === 'DRAFT') reportUse(crypto.randomUUID(), `${art.title} (임시저장)`).then(async () => gate(await loadUsage()), () => {}); // 발행하려다 문제가 있어 임시저장한 글은 세지 않는다
     if (saved) log('임시저장 완료', 'ok');
     else log('저장 버튼을 눌렀지만 완료 메시지를 확인하지 못했습니다. 글쓰기 화면의 저장 목록을 확인해 주세요.', 'warn');
     close = saved && !last;

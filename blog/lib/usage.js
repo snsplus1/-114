@@ -11,11 +11,11 @@ let saving = Promise.resolve();
 const patch = p => (saving = saving.then(async () => { const u = { ...await loadUsage(), ...p }; await chrome.storage.local.set({ usage: u }); return u; }));
 
 async function send(data) {
-  const r = await fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: TOKEN, ...data }), signal: AbortSignal.timeout(20000) });
+  const r = await fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: TOKEN, q: 1, ...data }), signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`응답 ${r.status}`);
   const text = await r.text(), res = text.trim() === 'ok' ? { ok: true } : JSON.parse(text); // 예전 스크립트는 'ok' 글자만 돌려준다
   if (!res.ok) throw new Error(res.error || '거부됨');
-  if (typeof res.blocked === 'boolean') await patch({ blocked: res.blocked, expired: !!res.expired, pending: !!res.pending, endDate: res.endDate || '' });
+  if (typeof res.blocked === 'boolean') await patch({ blocked: res.blocked, expired: !!res.expired, pending: !!res.pending, endDate: res.endDate || '', pcs: res.pcs || 0, quota: res.quota || null });
   return res;
 }
 async function info(u) {
@@ -34,6 +34,7 @@ export async function register(email) {
 export async function checkStatus() {
   const u = await loadUsage();
   if (!u.email) return u;
+  await queued(flushUses).catch(() => {});
   await send({ type: 'check', app: APP, email: u.email, deviceId: u.deviceId }).catch(() => {});
   return loadUsage();
 }
@@ -41,6 +42,31 @@ export async function checkStatus() {
 // 하루 중 처음 쓸 때 한 번 보고하고, 전에 보내지 못한 발행 알림을 다시 보낸다.
 let busy = Promise.resolve();
 const queued = fn => (busy = busy.then(fn, fn));
+
+// 대리점은 한 달에 쓸 수 있는 개수가 정해져 있다. 직영점은 quota가 없어 제한이 없다. 아직 보내지 못한 사용 기록도 쓴 것으로 센다.
+export const usedOf = u => (u.quota ? u.quota.used + (u.uses?.length || 0) + (u.posts?.length || 0) : 0);
+export const leftOf = u => (u.quota ? Math.max(0, u.quota.n - usedOf(u)) : Infinity);
+export const fullText = u => u.quota.notice || `이번 달 사용 한도 ${u.quota.n}건을 모두 썼습니다. 계속 사용하려면 관리자에게 문의해 주세요.`;
+// 한도를 다 썼을 때 추가 결제 안내를 창으로 보여 준다. 문구는 관리자 시트의 '한도안내' 탭에서 고친다.
+export function showLimit(text) {
+  document.getElementById('limitBox')?.remove();
+  const d = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'limitBox' })), h = document.createElement('h2'), p = document.createElement('p'), b = document.createElement('button');
+  d.style.cssText = "border:0;border-radius:10px;padding:22px;max-width:380px;width:calc(100vw - 40px);box-sizing:border-box;font:15px/1.6 'Malgun Gothic',sans-serif;color:#14181f;background:#fff"; h.style.cssText = 'margin:0 0 10px;font-size:18px'; p.style.cssText = 'margin:0 0 16px;white-space:pre-line'; b.style.cssText = 'padding:9px 18px;font:inherit;cursor:pointer';
+  h.textContent = '사용 한도 안내'; p.textContent = text; b.textContent = '확인'; b.onclick = () => d.remove(); d.append(h, p, b); d.showModal();
+}
+async function flushUses() {
+  for (let u = await loadUsage(); u.uses?.length; u = await loadUsage()) {
+    await send({ type: 'use', app: APP, email: u.email, deviceId: u.deviceId, ...u.uses[0] });
+    await patch({ uses: (await loadUsage()).uses.slice(1) });
+  }
+}
+// 사용량을 한 개 센다. 보내지 못하면 다음에 확인할 때 다시 보낸다. 같은 번호는 관리자 시트에서 한 번만 센다.
+export const reportUse = (id, title) => queued(async () => {
+  const u = await loadUsage();
+  if (!u.quota) return;
+  await patch({ uses: [...u.uses || [], { id: String(id), title: String(title || '').slice(0, 200) }].slice(-300) });
+  await flushUses().catch(() => {});
+});
 export const reportDaily = () => queued(async () => {
   let u = await loadUsage();
   if (!u.email) return;
@@ -50,14 +76,14 @@ export const reportDaily = () => queued(async () => {
 });
 async function flush() {
   for (let u = await loadUsage(); u.posts?.length; u = await loadUsage()) {
-    const { title, url, state } = u.posts[0];
+    const { title, url, state, useId } = u.posts[0];
     // userAgent 칸에도 적어 두면 스크립트를 새로 배포하기 전에도 메일에서 제목과 주소를 볼 수 있다.
-    await send({ ...await info(u), type: 'post', title, url, state, userAgent: `블로그 제목: ${title} / 블로그 주소: ${url || '(없음)'} / ${state}` });
+    await send({ ...await info(u), type: 'post', title, url, state, useId, userAgent: `블로그 제목: ${title} / 블로그 주소: ${url || '(없음)'} / ${state}` });
     await patch({ posts: (await loadUsage()).posts.slice(1) });
   }
 }
 export const reportPost = post => queued(async () => {
-  await patch({ posts: [...(await loadUsage()).posts || [], post].slice(-50) });
+  await patch({ posts: [...(await loadUsage()).posts || [], { useId: crypto.randomUUID(), ...post }].slice(-50) });
   await flush();
 });
 

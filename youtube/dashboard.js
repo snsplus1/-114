@@ -1,7 +1,7 @@
 import {
   createClient, estimateWatch, parseChannelList, sortVideos, MAX_CHANNELS, MAX_DAYS, MAX_RECOMMEND,
 } from "./youtube.js";
-import { loadUsage, register, checkStatus, reportDaily, sendScript, EMAIL, ADMIN } from "./lib/usage.js";
+import { loadUsage, register, checkStatus, reportDaily, sendScript, reportUse, usedOf, leftOf, fullText, showLimit, EMAIL, ADMIN } from "./lib/usage.js";
 import { GEMINI_URL, fillPrompt, sendPrompt, copyAnswer, takeCopied } from "./lib/gemini-web.js";
 import { buildPrompt, parseAnswer } from "./lib/script.js";
 import { Control } from "./lib/control.js";
@@ -520,7 +520,9 @@ async function makeScript(video) {
   lockJob(true);
   try {
     setJob("내 채널 정보를 가져오는 중입니다.");
-    if (!gate(await checkStatus())) return;
+    const user = await checkStatus();
+    if (!gate(user)) return;
+    if (leftOf(user) < 1) { showLimit(fullText(user)); throw new Error("이번 달 사용 한도를 모두 썼습니다."); }
     const client = createClient({ apiKey: settings.apiKey, signal: c.signal, onCall: countCall, cache });
     const channel = await client.channelProfile(settings.myChannel);
     const answer = await askGemini(buildPrompt({ video, channel, length: settings.length }), c);
@@ -531,6 +533,7 @@ async function makeScript(video) {
     };
     scripts = [made, ...scripts];
     await saveScripts();
+    reportUse(made.madeAt, made.title).then(async () => gate(await loadUsage()), () => {});
     showResult(made);
     showCounts();
     if (view === "scripts") renderScripts();
@@ -589,14 +592,15 @@ function gate(u) {
   $("app").hidden = !ok;
   $("reg").hidden = Boolean(u.email);
   $("blocked").hidden = !u.email || !u.blocked;
-  $("blockedTitle").textContent = u.expired ? "사용 기간이 끝났습니다" : u.pending ? "관리자 승인을 기다리고 있습니다" : "사용이 중지된 기기입니다";
+  $("blockedTitle").textContent = u.expired ? "사용 기간이 끝났습니다" : u.pending ? "관리자 승인을 기다리고 있습니다" : u.pcs ? "사용할 수 있는 PC 수를 넘었습니다" : "사용이 중지된 기기입니다";
   $("blockedText").textContent = u.expired
     ? `사용 기간이 ${u.endDate}에 끝났습니다. 계속 쓰려면 관리자에게 문의해 주세요.`
     : u.pending ? "등록이 접수되었습니다. 관리자가 승인한 뒤 이 화면을 새로고침하면 사용할 수 있습니다."
+    : u.pcs ? `관리자가 허용한 PC ${u.pcs}대를 이미 쓰고 있어 이 PC에서는 사용할 수 없습니다. PC를 바꾸려면 관리자에게 문의해 주세요.`
     : "관리자가 이 기기 또는 등록한 이메일의 사용을 중지했습니다. 관리자에게 문의해 주세요.";
   $("blockedInfo").textContent = u.email ? `이메일: ${u.email} · 기기 ID: ${u.deviceId}` : "";
   $("userInfo").textContent = u.email
-    ? `사용자: ${u.email} · 처음 사용 ${u.firstUse} · ${u.useDays || 1}일째${u.endDate ? ` · ${u.endDate}까지` : ""}` : "";
+    ? `사용자: ${u.email} · 처음 사용 ${u.firstUse} · ${u.useDays || 1}일째${u.endDate ? ` · ${u.endDate}까지` : ""}${u.quota ? ` · 이번 달 ${usedOf(u)} / ${u.quota.n}건 사용` : ""}` : "";
   if (u.email && !$("mailTo").value) $("mailTo").value = u.email;
   if (!ok) { controller?.abort(); clearTimeout(refreshTimer); }
   return ok;

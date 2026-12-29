@@ -14,8 +14,8 @@ globalThis.Photos = (() => {
   async function shrink(file, big = 1600) {
     const url = URL.createObjectURL(file), img = new Image();
     try { img.src = url; await img.decode(); } catch { URL.revokeObjectURL(url); throw Error(`${file.name || '파일'}은 사진으로 열 수 없습니다`); }
-    const at = (max, q) => { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
-    const r = { id: newId(), at: Date.now(), t: at(260, .7), f: at(big, .8) }; URL.revokeObjectURL(url); return r;
+    const at = (max, q) => { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+    const r = { id: newId(), at: Date.now(), t: at(260, .7), f: at(big, .9) }; URL.revokeObjectURL(url); return r;
   }
 
   // ---------- 등록 창 ----------

@@ -58,7 +58,8 @@ globalThis.Report = (() => {
   async function load(s) {
     if (data.get(key(s))) return ''; let u = '';
     try { if (s.id) u = await Photos.full(s.id); else if (/^data:image\//.test(s.u)) u = s.u; else { const r = await fetch(s.u); if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) u = await url(await r.blob()); } } catch { /* 아래에서 알린다 */ }
-    data.set(key(s), u); return u ? '' : '불러오지 못한 사진은 빼고 만들었습니다.';
+    data.set(key(s), u); if (!u) return '불러오지 못한 사진은 빼고 만들었습니다.';
+    return s.id && await Paper.tiny(u) ? Paper.TINY : '';
   }
   const url = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
   async function pin(my) {
@@ -71,7 +72,7 @@ globalThis.Report = (() => {
     tell('이미지를 만드는 중입니다.'); const el = q('#rpSheet'), w = el.offsetWidth, h = el.offsetHeight, c = el.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[contenteditable]').forEach(x => { x.removeAttribute('contenteditable'); x.removeAttribute('spellcheck'); });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${CSS}</style>${new XMLSerializer().serializeToString(c)}</div></foreignObject></svg>`, img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     try {
-      await img.decode(); const k = document.createElement('canvas'); k.width = w * 2; k.height = h * 2; const g = k.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, k.width, k.height); g.scale(2, 2); g.drawImage(img, 0, 0);
+      await img.decode(); const k = document.createElement('canvas'); const z = Math.min(3, Math.sqrt(4e7 / (w * h)), 16000 / h); k.width = Math.round(w * z); k.height = Math.round(h * z); const g = k.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, k.width, k.height); g.scale(z, z); g.drawImage(img, 0, 0);
       const b = await new Promise(ok => k.toBlob(ok, 'image/png')); if (!b) throw Error(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `매물보고서_${(P.naver || F.full({ addr: P.addr, name: P.name }) || '물건').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60)}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); tell('PNG로 저장했습니다. 다운로드 폴더를 확인해 주세요.');
     } catch { tell('이미지를 만들지 못했습니다. ‘PDF 저장, 인쇄’를 이용해 주세요.'); }
   }

@@ -53,7 +53,7 @@ async function loadTpl() {
   tpl = r[TPL_KEY];
   const kinds = () => N2M.KIND_TEMPLATES.map((t) => Object.assign({}, t));
   if (!tpl || !Array.isArray(tpl.slots)) {
-    tpl = { v: 3, slots: kinds(), active: 0, auto: true, footer: N2M.DEFAULT_FOOTER };
+    tpl = { v: 4, slots: kinds(), active: 0, auto: true, footer: N2M.DEFAULT_FOOTER };
     await saveTpl();
   } else if (!tpl.v) {
     // 1.5.3 이하에서 저장한 템플릿은 지우지 않고 종류별 템플릿 뒤(6번부터)로 옮김
@@ -63,6 +63,18 @@ async function loadTpl() {
   if (tpl.v === 2) {
     tpl.slots = tpl.slots.map((s) => (s && s.body ? Object.assign({}, s, { body: N2M.dropTag(s.body) }) : s));
     tpl.v = 3;
+    await saveTpl();
+  }
+  if (tpl.v === 3) {
+    // 1.8.1: 공장창고용을 토지용 바로 뒤에 끼움. 뒤에 있던 템플릿은 번호만 하나씩 밀림
+    if (!tpl.slots.some((s) => s && s.kind === 'factory')) {
+      const land = tpl.slots.findIndex((s) => s && s.kind === 'land');
+      const at = land < 0 ? Math.min(5, tpl.slots.length) : land + 1;
+      tpl.slots.splice(at, 0, kinds().find((t) => t.kind === 'factory'));
+      if (tpl.active >= at) tpl.active++;
+      while (tpl.slots.length > TPL_MAX && !(tpl.slots[tpl.slots.length - 1] || {}).body) tpl.slots.pop();
+    }
+    tpl.v = 4;
     await saveTpl();
   }
   while (tpl.slots.length < TPL_MAX) tpl.slots.push(null);
@@ -204,6 +216,14 @@ $('btnGeoTest').addEventListener('click', async () => {
 
 function setStatus(t, err) { $('status').textContent = t; $('status').className = err ? 'err' : ''; }
 
+// 정확한 위치를 못 찾았을 때 이유와 할 일
+function noPlaceText(L) {
+  if (L.lat) return '';
+  const area = [L.city, L.gu, L.dongArea].filter(Boolean).join(' ');
+  return `\n※ 정확한 위치를 찾지 못해 좌표${L.jibun ? '를' : '와 지번을'} 비워 두었습니다${area ? ` (${area}까지만 확인)` : ''}.` +
+    (L.addressHidden ? '\n  이유: 중개사가 상세 주소를 공개하지 않은 매물입니다.' : '\n  이유: 네이버가 보낸 매물 상세정보에 좌표가 없습니다.') +
+    '\n  네이버 탭을 새로고침(F5)하고 매물을 다시 클릭한 뒤 ①을 눌러주세요. 그래도 비어 있으면 지번을 직접 입력해주세요.';
+}
 $('btnFetch').addEventListener('click', async () => {
   setStatus('가져오는 중...');
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -229,6 +249,7 @@ $('btnFetch').addEventListener('click', async () => {
     setStatus(`매물번호 ${L.articleNo || '?'} 가져옴 (수집된 데이터 ${L.capturedCount}건)` +
       (miss.length ? `\n확인 필요: ${miss.join(', ')}` : '') +
       (L.areaApprox ? '\n※ 네이버 화면이 "평"이라 면적을 ㎡로 환산했습니다 (소수점 오차 가능). 정확한 값은 네이버에서 ㎡로 바꾼 뒤 ①을 다시 눌러주세요.' : '') +
+      noPlaceText(L) +
       (L.capturedCount === 0 ? '\n※ 데이터가 없으면 탭 새로고침 후 매물을 다시 클릭해주세요.' : ''));
   });
 });
@@ -240,7 +261,7 @@ async function send(key, type, done) {
   if (!listing.offeringsGbn) { setStatus('매물종류를 선택해주세요.', true); return; }
   if (!listing.offerGbn) { setStatus('거래유형을 선택해주세요.', true); return; }
   setStatus('사용자 확인 중...');
-  if (!(await allowed())) return;
+  if (!(await allowed(true))) return;
   await chrome.storage.local.set({ [key]: { listing, createdAt: Date.now(), typeTries: 0 } });
   chrome.runtime.sendMessage({ type });
   setStatus(done);
@@ -405,7 +426,9 @@ async function initReg() {
     chrome.runtime.sendMessage({ type: 'N2M_REPORT' }, () => void chrome.runtime.lastError);
     const s = await chrome.runtime.sendMessage({ type: 'N2M_CHECK' }).catch(() => null);
     if (s && s.blocked) showBlocked((await chrome.storage.local.get('n2mUsage')).n2mUsage);
-    else if (s && !s.blocked) { $('blocked').style.display = 'none'; $('app').style.display = 'block'; }
+    const { n2mUsage: now, n2mUses: wait = [] } = await chrome.storage.local.get(['n2mUsage', 'n2mUses']);
+    if (now.quota) $('regInfo').textContent += ` · 이번 달 ${now.quota.used + wait.length} / ${now.quota.n}건 등록`;
+    if (s && !s.blocked) { $('blocked').style.display = 'none'; $('app').style.display = 'block'; }
   }
 }
 function showBlocked(u) {
@@ -417,14 +440,22 @@ function showBlocked(u) {
   $('blockedText').textContent = why.text;
   $('blockedInfo').textContent = `이메일: ${u.email} · 기기 ID: ${u.deviceId}`;
 }
+// 한도를 다 썼을 때의 추가 결제 안내. 문구는 관리자 시트의 '한도안내' 탭에서 고침
+function showLimit(text) {
+  document.getElementById('limitBox')?.remove();
+  const d = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'limitBox' })), h = document.createElement('h2'), p = document.createElement('p'), b = document.createElement('button');
+  d.style.cssText = "border:0;border-radius:10px;padding:22px;max-width:380px;width:calc(100vw - 40px);box-sizing:border-box;font:15px/1.6 'Malgun Gothic',sans-serif;color:#14181f;background:#fff"; h.style.cssText = 'margin:0 0 10px;font-size:18px'; p.style.cssText = 'margin:0 0 16px;white-space:pre-line'; b.style.cssText = 'padding:9px 18px;font:inherit;cursor:pointer';
+  h.textContent = '사용 한도 안내'; p.textContent = text; b.textContent = '확인'; b.onclick = () => d.remove(); d.append(h, p, b); d.showModal();
+}
 // 보내기 직전에 한 번 더 확인 (차단된 기기는 매경 화면을 열지 않음)
-async function allowed() {
+async function allowed(fill) { // fill: 등록 화면에 입력할 때만 대리점의 한 달 한도를 본다
   const s = await chrome.runtime.sendMessage({ type: 'N2M_CHECK' }).catch(() => null);
   if (s && s.blocked) {
     const { n2mUsage } = await chrome.storage.local.get('n2mUsage');
     showBlocked(n2mUsage || {});
     return false;
   }
+  if (fill && s && s.full) { setStatus(`${s.reason}.`, true); showLimit(s.notice); return false; }
   return true;
 }
 $('btnReg').addEventListener('click', async () => {

@@ -124,7 +124,7 @@ async function doReport() {
   try { ip = (await (await fetch('https://api.ipify.org?format=json', { cache: 'no-store' })).json()).ip || ''; } catch (e) { ip = '(확인 실패)'; }
   const data = {
     token: REPORT_TOKEN, email: u.email, ip, deviceId: u.deviceId, firstUse: u.firstUse, useDays: u.useDays,
-    date: new Date().toISOString(), version: chrome.runtime.getManifest().version, userAgent: navigator.userAgent,
+    q: 1, date: new Date().toISOString(), version: chrome.runtime.getManifest().version, userAgent: navigator.userAgent,
   };
   try {
     const r = await fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(data) });
@@ -142,29 +142,55 @@ async function doReport() {
 // 서버가 알려준 사용 가능 여부와 이유를 적어 둠
 function setState(u, res) {
   if (!res || typeof res.blocked !== 'boolean') return false;
-  Object.assign(u, { blocked: res.blocked, expired: !!res.expired, pending: !!res.pending, endDate: res.endDate || '', checkedAt: Date.now() });
+  Object.assign(u, { blocked: res.blocked, expired: !!res.expired, pending: !!res.pending, endDate: res.endDate || '', pcs: res.pcs || 0, quota: res.quota || null, checkedAt: Date.now() });
   return true;
 }
 async function readJson(r) {
   try { return JSON.parse(await r.text()); } catch (e) { return null; } // 예전 스크립트는 'ok' 글자만 돌려줌
 }
 
+// 대리점은 한 달에 등록할 수 있는 매물 수가 정해져 있다(직영점은 quota가 없음). 등록에 성공할 때마다 한 건으로 센다(총건수).
+// 같은 매물을 다시 올리거나 매경과 써브에 모두 올리면 각각 센다. 번호에 [광고하기]를 누른 시각이 있어 다시 보내도 겹치지 않는다. 보내지 못한 기록은 다음 확인 때 다시 보낸다.
+let useQ = Promise.resolve();
+const inUseQ = (fn) => (useQ = useQ.then(fn, fn));
+async function flushUses() {
+  for (;;) {
+    const { n2mUsage: u, n2mUses: l = [] } = await chrome.storage.local.get(['n2mUsage', 'n2mUses']);
+    if (!l.length || !u || !u.email) return;
+    const r = await fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: REPORT_TOKEN, q: 1, type: 'use', email: u.email, deviceId: u.deviceId, ...l[0] }) });
+    const res = r.ok ? await readJson(r) : null;
+    if (!res || !res.ok) return;
+    const { n2mUsage: now } = await chrome.storage.local.get('n2mUsage');
+    if (setState(now, res)) await chrome.storage.local.set({ n2mUsage: now });
+    await chrome.storage.local.set({ n2mUses: l.slice(1) });
+  }
+}
+const countUse = (L, site, at) => inUseQ(async () => {
+  const { n2mUsage: u, n2mUses: l = [] } = await chrome.storage.local.get(['n2mUsage', 'n2mUses']);
+  if (!u || !u.quota) return;
+  const id = [site, at, String(L.articleNo || '')].join('|');
+  if (!l.some((x) => x.id === id)) await chrome.storage.local.set({ n2mUses: l.concat([{ id, title: [site, L.articleNo, L.dongArea, L.jibun, L.complexName].filter(Boolean).join(' ') }]).slice(-300) });
+  await flushUses().catch(() => {});
+});
+
 // 관리자가 이 기기/이메일을 차단했는지 확인. 연결이 안 되면 마지막으로 확인한 상태를 씀.
 async function checkStatus() {
+  await inUseQ(flushUses).catch(() => {});
   const { n2mUsage: u } = await chrome.storage.local.get('n2mUsage');
   if (!u || !u.email) return { blocked: false, registered: false };
   if (!REPORT_URL) return { blocked: false, registered: true };
   try {
     const r = await fetch(REPORT_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token: REPORT_TOKEN, type: 'check', email: u.email, deviceId: u.deviceId }),
+      body: JSON.stringify({ token: REPORT_TOKEN, q: 1, type: 'check', email: u.email, deviceId: u.deviceId }),
     });
     const res = r.ok ? await readJson(r) : null;
     if (setState(u, res)) {
       await chrome.storage.local.set({ n2mUsage: u });
     }
   } catch (e) { /* 오프라인 등: 마지막 상태 사용 */ }
-  return { blocked: !!u.blocked, registered: true, deviceId: u.deviceId, reason: u.blocked ? N2M.blockReason(u).title : '' };
+  const { n2mUses: wait = [] } = await chrome.storage.local.get('n2mUses'), full = !!u.quota && u.quota.used + wait.length >= u.quota.n;
+  return { blocked: !!u.blocked, full, registered: true, deviceId: u.deviceId, reason: u.blocked ? N2M.blockReason(u).title : full ? '⛔ 이번 달 등록 한도를 모두 썼습니다' : '', notice: full ? N2M.fullText(u) : '' };
 }
 
 // ---------- 세움터 건축물대장 열람 ----------
@@ -211,6 +237,7 @@ async function ledgerMsg(msg, sender) {
     if (!a || a.tabId !== tab.id) return { skip: true };
     await ses.remove('n2mLedgerArm');
     if (Date.now() - a.at > 10 * 60 * 1000) return { skip: true };
+    countUse(a.listing, fromAip ? '매경' : '써브', a.at).catch(() => {}); // 화면을 기다리게 하지 않는다
     // 이 탭의 이 검증 화면에서만 소유자 정보를 채움
     if (fromAip) await ses.set({ n2mVerify: { tabId: tab.id, path: new URL(sender.url).pathname, key: addrKey(a.listing), articleNo: String(a.listing.articleNo || ''), client: String(a.listing.clientName || '').slice(0, 40), agreed: a.listing.clientAgreed === true, at: Date.now() } });
     const { n2mLedger: o } = await chrome.storage.local.get('n2mLedger');
