@@ -1051,9 +1051,14 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => $store['shop'] ?? null, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'shopSave') { // 휴대폰의 보고서와 서약서에 넣을 사무소 정보
-        if (!$owner || empty($store['consent']['ok'])) return $bad('대표 관리자만 할 수 있습니다');
+        if (!$admin) return $bad('관리자만 할 수 있습니다');
+        if (empty($store['consent']['ok'])) return $bad('PC 설정에서 자료 보관에 먼저 동의해 주세요');
+        if (trim(str($req, 'name')) === '') return $bad('사무소 명칭을 넣어 주세요');
+        if ($phone && ($e = $check($code, str($req, 'pw'))) !== '') return $bad($e); // 휴대폰은 30일 동안 로그인되어 있으므로 비밀번호를 다시 묻는다
+        $was = $store['shop'] ?? null;
         $store['shop'] = ['name' => cut(str($req, 'name'), 60), 'owner' => cut(str($req, 'owner'), 30), 'reg' => cut(str($req, 'reg'), 40), 'tel' => cut(str($req, 'tel'), 40), 'addr' => cut(str($req, 'addr'), 120), 'sub' => cut(str($req, 'sub'), 60)];
-        return ['ok' => true];
+        if ($was !== $store['shop']) $log($me['name'], '사무소 정보 수정: ' . $store['shop']['name'] . ($phone ? ' (휴대폰)' : ''));
+        return ['ok' => true, 'shop' => $store['shop']];
     }
     if (strncmp($a, 'pledge', 6) === 0) return pledge($store, $req, $now, $oid, $a, $code, $admin, $phone, $admin && !empty($ses['step']), $log);
     if ($a === 'logout') { unset($store['sessions'][$tok]); return ['ok' => true]; }

@@ -135,7 +135,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   }
   setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
   // 관리자가 PC 설정에서 고친 사무소 정보를 보고서와 계약서를 만들 때마다 다시 받는다
-  const freshShop = async () => { const r = await call('me'); if (r.ok && me) me.shop = r.shop; };
+  const freshShop = async () => { const r = await call('me'); if (r.ok && me) for (const k of ['shop', 'admin', 'consent']) me[k] = r[k]; };
   let fresh1 = Date.now();
   async function tick() {
     if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'admin']) me[k] = r[k]; $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
@@ -165,8 +165,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const mark = p => document.querySelectorAll('#tabs button').forEach(b => (b.dataset.p === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   function list() {
     page = 'list'; mark('list'); fresh.clear();
-    $('#tabs').hidden = false; view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="wide">순서<select id="o">${W.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${k ? t : '최근 고친순'}</option>`).join('')}</select></label></div>${me.nv ? '<div class="row"><button type="button" id="nv">매물번호로 보고서</button></div>' : ''}<div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
-    $('#q').oninput = e => { find = e.target.value; many = 60; body(); }; $('#s').onchange = e => { state = e.target.value; many = 60; body(); }; $('#o').onchange = e => { order = e.target.value; many = 60; body(); }; $('#add').onclick = () => edit(null); if (me.nv) $('#nv').onclick = () => naver(); body(); scrollTo(0, top);
+    $('#tabs').hidden = false; view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="wide">순서<select id="o">${W.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${k ? t : '최근 고친순'}</option>`).join('')}</select></label></div>${me.nv || me.admin ? `<div class="row">${me.nv ? '<button type="button" id="nv">매물번호로 보고서</button>' : ''}${me.admin ? '<button type="button" id="shop">사무소 정보</button>' : ''}</div>` : ''}<div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
+    $('#q').oninput = e => { find = e.target.value; many = 60; body(); }; $('#s').onchange = e => { state = e.target.value; many = 60; body(); }; $('#o').onchange = e => { order = e.target.value; many = 60; body(); }; $('#add').onclick = () => edit(null); if (me.nv) $('#nv').onclick = () => naver(); if (me.admin) $('#shop').onclick = shopEdit; body(); scrollTo(0, top);
   }
   let many = 60, top = 0, order = '';
   function body() {
@@ -199,6 +199,20 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
       const r = await sync([{ id, set: Object.fromEntries(Object.entries({ [k]: v, owner: v.name, phone: v.phone, edited: day() }).map(([a, b]) => [a, JSON.stringify(b)])) }]); if (!me) return d.close();
       if (r.error || !rows.has(id)) { y.disabled = false; f.querySelector('.err').textContent = r.error ? r.error + '.' : '그사이 다른 직원이 삭제한 물건입니다.'; return; }
       d.close(); say(`${P.stamp(v.at)}에 기록했습니다. PC에도 곧 나타납니다.`); if (page === 'show') show(id);
+    };
+    d.showModal();
+  }
+  // 관리자가 고치는 사무소 정보. PC와 다른 휴대폰에도 같이 바뀐다
+  const SHOP = [['name', '사무소 명칭', 60], ['owner', '대표 공인중개사', 30], ['reg', '개설등록번호', 40], ['tel', '전화', 40], ['sub', '소속공인중개사', 60], ['addr', '사무소 소재지', 120]];
+  async function shopEdit() {
+    await freshShop(); if (!me || page !== 'list') return; if (!me.admin) return list(); const d = $('#ask'), s = O(me.shop);
+    if (!me.consent) { d.innerHTML = '<h2>사무소 정보</h2><p>PC 프로그램의 설정에서 자료 보관에 동의하면 휴대폰에서도 고칠 수 있습니다.</p><div class="row"><button type="button">닫기</button></div>'; d.onclick = d.oncancel = null; d.querySelector('button').onclick = () => d.close(); d.showModal(); return; }
+    d.innerHTML = `<form><h2>사무소 정보</h2><p>계약서와 보고서에 들어갑니다. 고치면 PC와 다른 휴대폰에도 같이 바뀝니다.</p>${SHOP.map(([k, t, n]) => `<label>${t}<input name="s_${k}" maxlength="${n}" autocomplete="off" value="${esc(s[k] || '')}"${k === 'name' ? ' required' : k === 'tel' ? ' type="tel"' : ''}></label>`).join('')}<label>내 비밀번호<input name="pw" type="password" required autocomplete="current-password"></label><p class="err" role="alert"></p><div class="row"><button class="main">저장</button><button type="button">닫기</button></div></form>`;
+    const f = d.querySelector('form'), [y, n] = d.querySelectorAll('button'), v = k => f.elements.namedItem(k).value.trim(); d.onclick = d.oncancel = null; n.onclick = () => d.close();
+    f.onsubmit = async e => {
+      e.preventDefault(); if (y.disabled) return; y.disabled = true; const x = Object.fromEntries(SHOP.map(([k]) => [k, v(`s_${k}`)])), r = await call('shopSave', { ...x, pw: f.pw.value }); if (!me) return d.close();
+      if (r.error) { y.disabled = false; f.querySelector('.err').textContent = r.error + '.'; return; }
+      me.shop = r.shop || x; d.close(); say('저장했습니다. 켜 둔 PC에도 1분쯤 안에 반영됩니다.');
     };
     d.showModal();
   }
