@@ -133,7 +133,7 @@ globalThis.Gate = (() => {
         if (y === null) await consent(false);
         continue;
       }
-      if (r.ok) { if (r.consent && !r.copies.includes(await device())) await set('copyDirty', 1); return (me = r); }
+      if (r.ok) { if (r.consent && !r.copies.includes(await device())) await set('copyDirty', 1); me = r; guard(); return me; }
       if (!r.login) { await form(`<h2>연결할 수 없습니다</h2><p>${RankCore.esc(r.error)}.</p>`, async () => ({ ok: true })); continue; }
       const st = await call('state');
       if (st.ok && !st.ready) {
@@ -154,6 +154,32 @@ globalThis.Gate = (() => {
     if (r?.tok) step = r.tok;
     return !!r?.tok;
   }
+  /* 관리자가 권한을 빼거나 사용을 막으면 서버가 그 직원의 로그인을 끊는다. 30초마다 확인해 열려 있던 화면을 가리고 로그인부터 다시 받는다.
+     같은 사람이 같은 권한으로 돌아오면 쓰던 내용을 그대로 두고, 아니면 화면을 새로 연다. 인터넷이 끊긴 것만으로는 가리지 않는다. */
+  let cover = null, looking = false;
+  const SAME = ['code', 'admin', 'boss', 'paper', 'paperAll', 'excel', 'noDel'], same = r => SAME.every(k => r[k] === me[k]);
+  async function watch() {
+    if (!me || cover || looking) return; looking = true;
+    try {
+      const tok = await ses.get(), r = await call('me', { tok });
+      if (await ses.get() !== tok) return; // 그사이 다른 탭에서 로그인했다. 다음에 다시 본다
+      if (r.ok && r.code !== me.code) location.reload(); else if (r.login) shut();
+    } finally { looking = false; }
+  }
+  function shut() {
+    cover = document.body.appendChild(Object.assign(document.createElement('dialog'), { className: 'gate cover' }));
+    cover.innerHTML = '<form><h2>다시 로그인해 주세요</h2><p>관리자가 권한을 바꿨거나 로그인한 시간이 오래 지났습니다.</p><label>직원 코드<input name="c" autocomplete="username" required></label><label>비밀번호<input name="p" type="password" autocomplete="current-password" required></label><p class="err" role="alert"></p><div class="acts"><button class="main">로그인</button></div></form>';
+    const $ = s => cover.querySelector(s); cover.oncancel = e => e.preventDefault(); cover.onclose = () => cover?.showModal(); // Esc를 여러 번 눌러도 닫히지 않는다
+    $('form').onsubmit = async e => {
+      e.preventDefault(); const b = $('.main'); b.disabled = true; $('.err').textContent = '';
+      const a = await call('login', { code: $('[name=c]').value, pw: $('[name=p]').value }), r = a.tok ? await call('me', { tok: a.tok }) : a;
+      b.disabled = false; if (!r.ok) { $('.err').textContent = r.error + '.'; return; }
+      const back = same(r); await ses.set(a.tok); if (!back) return location.reload();
+      Object.assign(me, r); const d = cover; cover = null; d.close(); d.remove();
+    };
+    cover.showModal();
+  }
+  function guard() { if (!LIVE || guard.on) return; guard.on = true; setInterval(watch, 30000); addEventListener('visibilitychange', () => { if (!document.hidden) watch(); }); }
   function lock() { if (step) call('logout', { tok: step }); step = ''; }
   async function logout() { await call('logout'); await ses.set(''); location.reload(); }
   /* 엑셀 저장: 비밀번호를 확인하고 권한이나 승인이 있으면 그 비밀번호로 잠근 파일을 만든다.

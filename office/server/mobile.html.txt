@@ -16,7 +16,7 @@
 body{margin:0;color:var(--ink);background:#fff;font:17px/1.55 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 button,input,select,textarea{font:inherit;color:inherit}
 button,.btn{display:inline-block;min-height:44px;padding:8px 16px;border:1px solid var(--edge);border-radius:6px;background:#fff;font-weight:700;color:var(--ink);text-decoration:none}
-.main{background:var(--deep);border-color:var(--deep);color:#fff}button:disabled{opacity:.55}
+.main{background:var(--fill,var(--deep));border-color:var(--fill,var(--deep));color:var(--on,#fff)}button:disabled{opacity:.55}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 header{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--deep);color:#fff}
 header h1{font-size:19px;margin:0}header button{background:transparent;border-color:#fff;color:#fff}
@@ -46,15 +46,16 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
 :root{--line:#e3e6ea;--edge:#b9c0c9;--soft:#59616d}body{background:#f4f5f7;letter-spacing:-.01em}button,.btn{border-radius:10px;font-weight:600}.main{font-weight:700}input,select,textarea{border-radius:10px}
 header{background:#fff;color:var(--ink);padding:12px 16px}header h1{letter-spacing:-.03em}header button{border-color:var(--line);color:var(--ink)}.tabs button{font-size:16px;color:var(--soft);border-bottom-width:3px}h2,h3{letter-spacing:-.02em}
 .list{display:grid;gap:10px;border:0}.list li{border:1px solid var(--line);border-radius:12px;background:#fff}.list button{padding:12px;border-radius:12px}.pic{border-radius:8px}.shots img{border-radius:8px}dl,.goals,.log{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}:is(dl,.goals,.log)>:last-child,dl>dt:nth-last-child(2){border-bottom:0}.log:empty{display:none}
+header .acts{display:flex;gap:8px;flex:none}.tones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.tones label{display:flex;align-items:center;gap:10px;min-height:52px;margin:0;padding:8px 12px;border:2px solid var(--line);border-radius:10px}.tones label:has(:checked){border-color:var(--deep);background:var(--tint)}.tones input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.tones label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:2px}.tones i{flex:none;width:28px;height:28px;border-radius:50%}
 dialog{border-radius:14px}#say,.pad{border-radius:10px}
 </style>
 </head>
 <body>
-<header><h1>세븐매물관리</h1><button type="button" id="out" hidden>로그아웃</button></header>
+<header><h1>세븐매물관리</h1><div class="acts"><button type="button" id="tone">색상</button><button type="button" id="out" hidden>로그아웃</button></div></header>
 <div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="todo">오늘 할 일</button></nav>
 <main id="view"><p>불러오는 중입니다.</p></main>
 <p id="say" role="status"></p>
-<dialog id="big"></dialog><dialog id="ask"></dialog><dialog id="addr"></dialog>
+<dialog id="big"></dialog><dialog id="ask"></dialog><dialog id="addr"></dialog><dialog id="tones"></dialog>
 <script nonce="__NONCE__">/*__WORK__*/</script>
 <script nonce="__NONCE__">/*__PAPER__*/</script>
 <script nonce="__NONCE__">globalThis.RankCore ||= { esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`) };/*__FORMS__*/</script>
@@ -77,6 +78,17 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const gv = (p, k) => { const [n, i] = k.split('/'); return i === undefined ? p[n] ?? '' : (String(p[n] ?? '').split('/')[i] || '').trim(); }, floor = p => { const a = gv(p, 'floor/0'), b = gv(p, 'floor/1'); return a ? `${a}${b ? `/${b}` : ''}층` : b ? `전체 ${b}층` : ''; };
   const day = () => new Date().toLocaleDateString('sv'), rand = n => [...crypto.getRandomValues(new Uint8Array(n))];
   let sayAt = 0; const say = t => { $('#say').textContent = t; clearTimeout(sayAt); sayAt = setTimeout(() => { $('#say').textContent = ''; }, 5000); };
+
+  // 화면 색상: PC의 ‘화면 디자인’과 같은 10가지와 분홍 2가지. 밝은 색은 [글자색, 버튼 바탕, 버튼 글자]로 적어 글씨가 보이게 한다. 이 휴대폰에만 저장하고 로그아웃해도 남는다
+  const TONES = { 파랑: '#1a4fb8', 남색: '#22356b', 청록: '#0f666b', 초록: '#1f6b3f', 올리브: '#5a6120', 와인: '#7d1f3c', 벽돌: '#a13d1c', 갈색: '#6b4a2b', 보라: '#5a3a9a', 먹색: '#343a44', 핫핑크: '#e3007b', 연핑크: ['#b0245f', '#f9bcd3', '#4a1029'] };
+  const toned = () => Object.hasOwn(TONES, localStorage.tone || '') ? localStorage.tone : '파랑';
+  const tint = () => { const [c, fill = c, on = '#fff'] = [TONES[toned()]].flat(), s = document.documentElement.style; s.setProperty('--deep', c); s.setProperty('--fill', fill); s.setProperty('--on', on); s.setProperty('--tint', `color-mix(in srgb, ${c} 9%, #fff)`); };
+  tint(); addEventListener('storage', e => { if (e.key === 'tone') tint(); });
+  $('#tone').onclick = () => {
+    const d = $('#tones'); d.innerHTML = `<h2>화면 색상</h2><div class="tones" role="radiogroup" aria-label="화면 색상">${Object.keys(TONES).map(k => `<label><input type="radio" name="tone" value="${k}"${k === toned() ? ' checked' : ''}><i></i>${k}</label>`).join('')}</div><p class="help">누르면 바로 바뀌고 이 휴대폰에 저장됩니다. 계약서와 보고서의 색은 바뀌지 않습니다.</p><div class="row"><button type="button" class="main">닫기</button></div>`;
+    d.querySelectorAll('input').forEach(i => { const [c, fill = c] = [TONES[i.value]].flat(); i.nextElementSibling.style.background = fill; i.onchange = () => { localStorage.tone = i.value; tint(); }; });
+    d.querySelector('button').onclick = () => d.close(); d.showModal();
+  };
 
   // 연결 암호는 주소의 # 뒤에 있어 서버 기록에 남지 않는다. 물건은 휴대폰에 저장하지 않고 열 때마다 받는다
   const hash = location.hash.slice(1); if (/^\w{20,80}$/.test(hash)) { if (localStorage.token !== hash) localStorage.removeItem('tok'); localStorage.token = hash; }
