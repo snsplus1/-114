@@ -64,9 +64,8 @@ globalThis.Report = (() => {
   const url = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
   async function pin(my) {
     if (!Gate.LIVE) return '데모에서는 지도 없이 만듭니다.'; if (!Gate.me?.hosted) return '서버를 연결하지 않아 지도 없이 만들었습니다.'; if (!P.addr && !num(P.lat)) return '주소가 없어 지도 없이 만들었습니다.';
-    const r = await Gate.call('mapPic', num(P.lat) && num(P.lng) ? { x: num(P.lng), y: num(P.lat) } : { addr: P.addr }); if (my !== turn) return '';
-    if (!/^[\w+/=]+$/.test(r.pic || '')) return `지도 없이 만들었습니다. ${r.error || '관리자 서버가 아직 새 버전이 아닙니다'}.`;
-    map = `data:${r.type === 'image/png' ? 'image/png' : 'image/jpeg'};base64,${r.pic}`; q('.map').innerHTML = `<img src="${map}" alt="위치 지도">`; q('#rpSheet').classList.remove('nomap'); return '';
+    const r = await Paper.pin(P, DB.shop.addr, Gate.call); if (my !== turn) return ''; if (r.error) return `지도 없이 만들었습니다. ${r.error}.`;
+    map = r.src; q('.map').innerHTML = `<img src="${map}" alt="위치 지도">`; q('#rpSheet').classList.remove('nomap'); return '';
   }
   async function png() {
     tell('이미지를 만드는 중입니다.'); const el = q('#rpSheet'), w = el.offsetWidth, h = el.offsetHeight, c = el.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[contenteditable]').forEach(x => { x.removeAttribute('contenteditable'); x.removeAttribute('spellcheck'); });

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#1a4fb8">
 <meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,7 +11,7 @@
 <link rel="manifest" href="?manifest"><link rel="icon" href="?icon"><link rel="apple-touch-icon" href="?icon">
 <title>세븐매물관리</title>
 <style nonce="__NONCE__">
-:root{--ink:#14181f;--soft:#525a66;--line:#d9dde3;--edge:#8b939e;--deep:#1a4fb8;--tint:#edf1fa;--err:#b3141a}
+:root{--ink:#14181f;--soft:#525a66;--line:#d9dde3;--edge:#8b939e;--deep:#1a4fb8;--fill:#1a4fb8;--on:#fff;--tint:#edf1fa;--err:#b3141a}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;color:var(--ink);background:#fff;font:17px/1.55 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -47,6 +47,11 @@ dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(-
 header{background:#fff;color:var(--ink);padding:12px 16px}header h1{letter-spacing:-.03em}header button{border-color:var(--line);color:var(--ink)}.tabs button{font-size:16px;color:var(--soft);border-bottom-width:3px}h2,h3{letter-spacing:-.02em}
 .list{display:grid;gap:10px;border:0}.list li{border:1px solid var(--line);border-radius:12px;background:#fff}.list button{padding:12px;border-radius:12px}.pic{border-radius:8px}.shots img{border-radius:8px}dl,.goals,.log{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}:is(dl,.goals,.log)>:last-child,dl>dt:nth-last-child(2){border-bottom:0}.log:empty{display:none}
 header .acts{display:flex;gap:8px;flex:none}.tones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.tones label{display:flex;align-items:center;gap:10px;min-height:52px;margin:0;padding:8px 12px;border:2px solid var(--line);border-radius:10px}.tones label:has(:checked){border-color:var(--deep);background:var(--tint)}.tones input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.tones label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:2px}.tones i{flex:none;width:28px;height:28px;border-radius:50%}
+/* 고른 색을 화면 바탕, 머리글, 탭, 아래 단추 줄에 똑같이 쓰고, 글은 같은 색을 옅게 한 종이 위에 둔다 */
+body{background:var(--fill);padding-bottom:calc(88px + env(safe-area-inset-bottom))}main{width:calc(100% - 20px);margin:10px auto;padding:14px 14px 24px;border-radius:14px;background:var(--tint)}
+header,.tabs,.foot{background:var(--fill);color:var(--on);border:0}header button,.foot button{border-color:var(--on);background:transparent;color:var(--on)}.tabs button{background:transparent;color:var(--on)}.tabs [aria-current]{border-color:var(--on);color:var(--on);font-weight:800}
+.foot .main{border-color:#fff;background:#fff;color:var(--deep)}:is(header,.tabs,.foot) :focus-visible{outline-color:var(--on)}:is(.pic,.shots .see,.shots img,.log img){background:#e9ecf0}
+.say1{white-space:pre-wrap}#asks .docs{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px}#asks .docs li:last-child{border:0}#asks .docs li>div{flex:1}
 dialog{border-radius:14px}#say,.pad{border-radius:10px}
 </style>
 </head>
@@ -69,7 +74,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const FORM = [['상태와 금액', [['state', '상태', STATES], ['type', '물건종류', TYPES], ['trade', '거래구분', TRADES], ['price', '매매가 / 보증금(원)', 'won'], ['rent', '월세(원)', 'won'], ['fee', '관리비(원)', 'won']]],
     ['위치', [['addr', '소재지 (지번까지)', 'must'], ['road', '도로명주소'], ['name', '건물·단지 이름'], ['dong', '동'], ['ho', '호'], ['floor/0', '해당층'], ['floor/1', '전체층']]],
     ['계약서에 들어갈 내용', [['area', '전용면적(㎡)'], ['land', '토지 면적(㎡)'], ['right', '대지권 비율'], ['jimok', '지목'], ['struct', '건물 구조'], ['use', '건물 용도']]],
-    ['의뢰인과 메모', [['owner', '의뢰인 이름'], ['phone', '의뢰인 전화', 'tel'], ['naver', '네이버 매물번호'], ['memo', '메모', 'area']]]];
+    ['의뢰인과 메모', [['owner', '의뢰인 (매도인·임대인 소유자명)'], ['phone', '의뢰인 전화', 'tel'], ['naver', '네이버 매물번호'], ['memo', '메모', 'area']]]];
   const MAX = 20, PH = /^p[a-z0-9]{12,40}$/, num = v => Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0, comma = v => (num(v) ? num(v).toLocaleString('ko-KR') : '');
   const short = v => { const m = num(v) / 10000, u = Math.floor(m / 10000), r = Math.round(m % 10000); return !m ? '' : `${u ? u + '억' : ''}${r ? `${u ? ' ' : ''}${r.toLocaleString('ko-KR')}만` : ''}` || `${num(v).toLocaleString('ko-KR')}원`; };
   const price = p => (p.trade === '월세' ? `${short(p.price) || 0} / ${short(p.rent) || 0}` : short(p.price));
@@ -82,10 +87,10 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   // 화면 색상: PC의 ‘화면 디자인’과 같은 10가지와 분홍 2가지. 밝은 색은 [글자색, 버튼 바탕, 버튼 글자]로 적어 글씨가 보이게 한다. 이 휴대폰에만 저장하고 로그아웃해도 남는다
   const TONES = { 파랑: '#1a4fb8', 남색: '#22356b', 청록: '#0f666b', 초록: '#1f6b3f', 올리브: '#5a6120', 와인: '#7d1f3c', 벽돌: '#a13d1c', 갈색: '#6b4a2b', 보라: '#5a3a9a', 먹색: '#343a44', 핫핑크: '#e3007b', 연핑크: ['#b0245f', '#f9bcd3', '#4a1029'] };
   const toned = () => Object.hasOwn(TONES, localStorage.tone || '') ? localStorage.tone : '파랑';
-  const tint = () => { const [c, fill = c, on = '#fff'] = [TONES[toned()]].flat(), s = document.documentElement.style; s.setProperty('--deep', c); s.setProperty('--fill', fill); s.setProperty('--on', on); s.setProperty('--tint', `color-mix(in srgb, ${c} 9%, #fff)`); };
+  const tint = () => { const [c, fill = c, on = '#fff'] = [TONES[toned()]].flat(), s = document.documentElement.style; s.setProperty('--deep', c); s.setProperty('--fill', fill); s.setProperty('--on', on); s.setProperty('--tint', `color-mix(in srgb, ${c} 9%, #fff)`); $('meta[name=theme-color]').content = fill; };
   tint(); addEventListener('storage', e => { if (e.key === 'tone') tint(); });
   $('#tone').onclick = () => {
-    const d = $('#tones'); d.innerHTML = `<h2>화면 색상</h2><div class="tones" role="radiogroup" aria-label="화면 색상">${Object.keys(TONES).map(k => `<label><input type="radio" name="tone" value="${k}"${k === toned() ? ' checked' : ''}><i></i>${k}</label>`).join('')}</div><p class="help">누르면 바로 바뀌고 이 휴대폰에 저장됩니다. 계약서와 보고서의 색은 바뀌지 않습니다.</p><div class="row"><button type="button" class="main">닫기</button></div>`;
+    const d = $('#tones'); d.innerHTML = `<h2>화면 색상</h2><div class="tones" role="radiogroup" aria-label="화면 색상">${Object.keys(TONES).map(k => `<label><input type="radio" name="tone" value="${k}"${k === toned() ? ' checked' : ''}><i></i>${k}</label>`).join('')}</div><p class="help">누르면 배경까지 바로 바뀌고 이 휴대폰에 저장됩니다. 계약서와 보고서의 색은 바뀌지 않습니다.</p><div class="row"><button type="button" class="main">닫기</button></div>`;
     d.querySelectorAll('input').forEach(i => { const [c, fill = c] = [TONES[i.value]].flat(); i.nextElementSibling.style.background = fill; i.onchange = () => { localStorage.tone = i.value; tint(); }; });
     d.querySelector('button').onclick = () => d.close(); d.showModal();
   };
@@ -129,6 +134,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     return { error: '물건을 모두 받지 못했습니다' };
   }
   setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
+  // 관리자가 PC 설정에서 고친 사무소 정보를 보고서와 계약서를 만들 때마다 다시 받는다
+  const freshShop = async () => { const r = await call('me'); if (r.ok && me) me.shop = r.shop; };
   let fresh1 = Date.now();
   async function tick() {
     if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'admin']) me[k] = r[k]; $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
@@ -172,9 +179,28 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const shots = (l, del) => `<div class="shots">${l.map((s, i) => `<figure><button type="button" class="see" data-see="${i}">${fresh.has(s.id) ? `<img src="${fresh.get(s.id).t}" alt="사진 ${i + 1} 크게 보기">` : img(s, `사진 ${i + 1} 크게 보기`)}</button>${del ? `<figcaption>${i ? `<button type="button" data-first="${i}">대표로</button>` : '<b>대표</b>'}<button type="button" data-del="${i}" aria-label="사진 ${i + 1} 빼기">빼기</button></figcaption>` : ''}</figure>`).join('')}</div>`;
   function show(id) {
     const p = rows.get(id); if (!p) return list(); page = 'show'; $('#tabs').hidden = false; const s = pics(p), tel = String(p.phone || '').replace(/[^\d+]/g, '');
-    const kv = FORM.flatMap(g => g[1]).filter(([k]) => gv(p, k) && !(k === 'rent' && p.trade !== '월세')).map(([k, t, w]) => [t, w === 'won' ? comma(p[k]) + '원' : k === 'area' || k === 'land' ? `${p[k]} (${(num(p[k]) / 3.305785).toFixed(1)}평)` : gv(p, k)]);
-    view.innerHTML = `<div class="row"><button type="button" id="back">목록</button>${tel ? `<a class="btn" href="tel:${tel}">의뢰인 전화</a>` : ''}</div><h2>${esc(full(p))}</h2><p><b>${esc([p.type, p.trade, price(p)].filter(Boolean).join(' '))}</b></p>${s.length ? shots(s) : '<p class="help">사진이 없습니다.</p>'}<dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${me.maps ? `<h3>위치</h3><iframe class="frame" src="${location.pathname}?map#${encodeURIComponent(p.addr || '')}" title="네이버 지도"></iframe>` : ''}<div class="row"><a class="btn" href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도로 보기</a>${me.noDel ? '' : '<button type="button" id="del">삭제</button>'}</div><div class="foot"><button type="button" class="main" id="fix">수정, 사진 추가</button><button type="button" id="rep">보고서</button>${me.deals ? '<button type="button" id="con">계약서</button>' : ''}</div>`; if (me.deals) $('#con').onclick = () => newDeal(p);
-    $('#back').onclick = list; $('#fix').onclick = () => edit(id); $('#rep').onclick = () => report(id); if (!me.noDel) $('#del').onclick = () => remove(p); view.querySelectorAll('[data-see]').forEach(b => { b.onclick = () => big(s[b.dataset.see]); }); look(); scrollTo(0, 0);
+    const kv = FORM.flatMap(g => g[1]).filter(([k]) => gv(p, k) && !(k === 'rent' && p.trade !== '월세')).map(([k, t, w]) => [k === 'owner' ? P.side(p.trade) : t, w === 'won' ? comma(p[k]) + '원' : k === 'area' || k === 'land' ? `${p[k]} (${(num(p[k]) / 3.305785).toFixed(1)}평)` : gv(p, k)]);
+    view.innerHTML = `<div class="row"><button type="button" id="back">목록</button>${tel ? `<a class="btn" href="tel:${tel}">의뢰인 전화</a>` : ''}</div><h2>${esc(full(p))}</h2><p><b>${esc([p.type, p.trade, price(p)].filter(Boolean).join(' '))}</b></p>${s.length ? shots(s) : '<p class="help">사진이 없습니다.</p>'}<dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl><h3>매물 의뢰 정보</h3><div id="asks"></div><h3>위치</h3><div id="spot"><p class="help">지도를 불러오는 중입니다.</p></div><div class="row"><a class="btn" href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도로 보기</a>${me.noDel ? '' : '<button type="button" id="del">삭제</button>'}</div><div class="foot"><button type="button" class="main" id="fix">수정, 사진 추가</button><button type="button" id="rep">보고서</button>${me.deals ? '<button type="button" id="con">계약서</button>' : ''}</div>`; if (me.deals) $('#con').onclick = () => newDeal(p);
+    const spot = $('#spot'); P.pin(p, O(me.shop).addr, call).then(r => { if (!spot.isConnected) return; spot.innerHTML = r.src ? `<img class="page" src="${r.src}" alt="물건 위치 지도">` : `<p class="help">${esc(r.error)}.${/찾지 못했/.test(r.error) ? ' ‘수정, 사진 추가’의 ‘소재지 검색’으로 주소를 다시 골라 주세요.' : ''}</p>`; });
+    askBox(id); $('#back').onclick = list; $('#fix').onclick = () => edit(id); $('#rep').onclick = () => report(id); if (!me.noDel) $('#del').onclick = () => remove(p); view.querySelectorAll('[data-see]').forEach(b => { b.onclick = () => big(s[b.dataset.see]); }); look(); scrollTo(0, 0);
+  }
+  // 물건을 의뢰한 사람과 의뢰 내용. 기록할 때마다 시각과 적은 사람이 저절로 남는다
+  function askBox(id) {
+    const p = rows.get(id), l = P.asks(p); $('#asks').innerHTML = `<button type="button" id="askNew">의뢰 기록하기</button>${l.length ? `<ul class="docs">${l.map(a => `<li><div><b>${P.stamp(a.at)}</b><small>${esc([a.side, a.name, a.phone].filter(Boolean).join(' '))}</small>${a.text ? `<div class="say1">${esc(a.text)}</div>` : ''}<small>적은 사람: ${esc(a.by)}</small></div>${me.noDel ? '' : `<button type="button" data-ask="${esc(a.k)}" aria-label="${P.stamp(a.at)} 기록 삭제">삭제</button>`}</li>`).join('')}</ul>` : '<p class="help">아직 의뢰 기록이 없습니다.</p>'}`;
+    $('#askNew').onclick = () => askNew(id);
+    $('#asks').querySelectorAll('[data-ask]').forEach(b => { b.onclick = async () => { if (!await sure('의뢰 기록을 삭제할까요?', 'PC에서도 사라지고 되돌릴 수 없습니다.', '삭제')) return; const r = await sync([{ id, set: {}, del: [b.dataset.ask] }]); if (!me) return; say(r.error ? r.error + '.' : '삭제했습니다.'); if (!r.error && page === 'show') show(id); }; });
+  }
+  function askNew(id) {
+    const p = rows.get(id), d = $('#ask'), who = P.side(p.trade); if (!p) return;
+    d.innerHTML = `<form><h2>매물 의뢰 기록</h2><p>${esc(full(p))}</p><label>${who} (소유자명)<input name="name" maxlength="60" required autocomplete="off" value="${esc(p.owner || '')}"></label><label>${who} 전화<input name="phone" type="tel" maxlength="40" autocomplete="off" value="${esc(p.phone || '')}"></label><label>의뢰 내용<textarea name="text" rows="4" maxlength="2000" placeholder="예: 2월 말까지 거래 희망"></textarea></label><p class="help">기록하면 날짜와 시각이 저절로 남습니다.</p><p class="err" role="alert"></p><div class="row"><button class="main">의뢰 기록</button><button type="button">닫기</button></div></form>`;
+    const f = d.querySelector('form'), [y, n] = d.querySelectorAll('button'); d.onclick = null; d.oncancel = null; n.onclick = () => d.close();
+    f.onsubmit = async e => {
+      e.preventDefault(); if (y.disabled) return; y.disabled = true; const [k, v] = P.ask(p, me.name, f.elements.namedItem('name').value, f.phone.value, f.text.value);
+      const r = await sync([{ id, set: Object.fromEntries(Object.entries({ [k]: v, owner: v.name, phone: v.phone, edited: day() }).map(([a, b]) => [a, JSON.stringify(b)])) }]); if (!me) return d.close();
+      if (r.error || !rows.has(id)) { y.disabled = false; f.querySelector('.err').textContent = r.error ? r.error + '.' : '그사이 다른 직원이 삭제한 물건입니다.'; return; }
+      d.close(); say(`${P.stamp(v.at)}에 기록했습니다. PC에도 곧 나타납니다.`); if (page === 'show') show(id);
+    };
+    d.showModal();
   }
   const sure = (h, t, ok) => new Promise(done => { const d = $('#ask'); d.innerHTML = `<h2>${h}</h2><p>${t}</p><div class="row"><button type="button" class="main">${ok}</button><button type="button">닫기</button></div>`; const [y, n] = d.querySelectorAll('button'); y.onclick = () => { d.close(); done(true); }; n.onclick = () => { d.close(); done(false); }; d.onclick = null; d.oncancel = () => done(false); d.showModal(); });
   async function remove(p) {
@@ -288,7 +314,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   // ---------- 매물 보고서 ----------
   const extra = new Map(); // 보고서에만 넣은 사진. 화면을 새로 열면 사라진다
   async function report(id) {
-    const ext = outer.get(id); if (!ext && !rows.has(id)) return list(); page = 'report'; $('#tabs').hidden = true; view.innerHTML = '<p>보고서를 준비하는 중입니다.</p>'; const more = ext ? {} : await call('propMap', { id }); if (!me || page !== 'report') return; if (!ext && !rows.has(id)) return list(); const p = ext ? ext.p : { ...rows.get(id), map: more.map || {} }; let o; try { o = JSON.parse(localStorage.rp); } catch {} o = { color: 'blue', desc: true, hide: [], ...o }; if (!P.THEMES[o.color]) o.color = 'blue'; if (!Array.isArray(o.hide)) o.hide = [];
+    const ext = outer.get(id); if (!ext && !rows.has(id)) return list(); page = 'report'; $('#tabs').hidden = true; view.innerHTML = '<p>보고서를 준비하는 중입니다.</p>'; const [more] = await Promise.all([ext ? {} : call('propMap', { id }), ext ? 0 : freshShop()]); if (!me || page !== 'report') return; if (!ext && !rows.has(id)) return list(); const p = ext ? ext.p : { ...rows.get(id), map: more.map || {} }; let o; try { o = JSON.parse(localStorage.rp); } catch {} o = { color: 'blue', desc: true, hide: [], ...o }; if (!P.THEMES[o.color]) o.color = 'blue'; if (!Array.isArray(o.hide)) o.hide = [];
     const all = [...pics(p), ...(extra.get(id) || [])]; let on = all.slice(0, 6), map = '', url = '', file = null, page1 = null, turn = 0, timer = 0, note = ''; const data = new Map((extra.get(id) || []).map(s => [s.id, s.f])), key = s => s.id || s.u, here = () => me && page === 'report' && view.contains(box);
     view.innerHTML = `<div class="row"><button type="button" id="back">물건으로</button></div><h2>매물 보고서</h2>${ext ? `<p><b>광고한 업소:</b> ${esc([ext.office.name || '알 수 없음', ext.office.owner, ext.office.tel].filter(Boolean).join(', '))}</p>${ext.other ? '<p class="help">다른 업소의 매물입니다. 이 줄은 보고서에 나오지 않습니다. 사진과 매물을 손님에게 보내기 전에 그 업소의 허락을 받으세요.</p>' : ''}` : ''}<p id="rs" role="status">보고서를 만드는 중입니다.</p><img class="page" id="rv" alt="매물 보고서 미리보기" hidden>
 <label>색상<select id="rc">${Object.entries(P.THEMES).map(([k, t]) => `<option value="${k}"${k === o.color ? ' selected' : ''}>${t[0]}</option>`).join('')}</select></label><h3>사진</h3><div class="row"><button type="button" id="rcam">사진 찍기</button><button type="button" id="ralb">앨범에서 고르기</button></div><input type="file" id="r1" accept="image/*" capture="environment" hidden><input type="file" id="r2" accept="image/*" multiple hidden><p class="help" id="rn" role="status"></p><div class="pick" id="rk"></div><p class="help">여기서 넣은 사진은 이 보고서에만 들어갑니다.${ext ? '' : ' 물건에 저장하려면 물건 화면의 ‘수정, 사진 추가’에서 넣으세요.'}</p>
@@ -320,7 +346,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     q('#rq').onclick = async () => { try { await navigator.share({ files: [new File([pdf(page1, true)], file.name.replace(/jpg$/, 'pdf'), { type: 'application/pdf' })] }); } catch (e) { if (e.name !== 'AbortError') say('보내기 창을 열지 못했습니다. ‘이미지 저장’을 이용해 주세요.'); } };
     q('#rg').onclick = async () => { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') say('보내기 창을 열지 못했습니다. ‘이미지 저장’을 이용해 주세요.'); } };
     q('#rf').onclick = () => { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); say('이미지를 저장했습니다. 저장되지 않으면 미리보기를 길게 눌러 저장하세요.'); };
-    if (num(p.lat) || p.addr) { const m = await call('mapPic', num(p.lat) && num(p.lng) ? { x: num(p.lng), y: num(p.lat) } : { addr: p.addr }); if (!here()) return; if (/^[\w+/=]+$/.test(m.pic || '')) map = `data:${m.type === 'image/png' ? 'image/png' : 'image/jpeg'};base64,${m.pic}`; else note = `지도 없이 만들었습니다. ${m.error || ''}.`; }
+    if (num(p.lat) || p.addr) { const m = await P.pin(p, O(me.shop).addr, call); if (!here()) return; if (m.src) map = m.src; else note = `지도 없이 만들었습니다. ${m.error || ''}.`; }
     draw();
   }
 
@@ -346,7 +372,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
       }
     }; if (!no) f.no.focus(); scrollTo(0, 0);
   }
-  function open1(no, x) {
+  async function open1(no, x) {
+    await freshShop(); if (!me || page !== 'naver') return;
     const id = 'nv:' + no, p = { ...x.p, id }, office = O(p.office), other = !P.same(me.shop || {}, office); p.map = { ...O(p.map) };
     if (other) { p.map.desc = P.clean(p.map.desc, office); if (P.clean(p.title, office) !== p.title) p.title = ''; }
     outer.set(id, { p, other, office }); extra.set(id, (x.photos || []).map((b, i) => { const s = { id: `xn${no}n${i}`, f: 'data:image/jpeg;base64,' + b }; got.set(s.id, s.f); return s; })); report(id);
@@ -396,7 +423,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     d.onclick = e => { const b = e.target.closest('button'); if (!b) return; d.onclick = null; d.close(); if (b.dataset.id) newDeal(rows.get(b.dataset.id)); else if ('none' in b.dataset) newDeal(null); }; d.showModal();
   }
   function newDeal(p) {
-    const { id, images, photos, map, ...prop } = p || { trade: '월세' };
+    const { id, images, photos, map, ...prop } = P.bare(p || { trade: '월세' });
     dealEdit(null, { trade: TRADES.includes(prop.trade) ? prop.trade : '월세', state: '작성중', date: day(), price: prop.price || '', rent: prop.rent || '', fee: prop.fee || '', propId: id || '', prop: { ...structuredClone(prop), ...(id ? { id } : {}) }, a: { name: prop.owner || '', phone: prop.phone || '', who: '개인' }, b: { who: '개인' }, vat: '해당 없음', brokerVat: '별도' }, p?.id);
   }
   const at = (o, k) => k.split('.').reduce((x, q) => x?.[q], o) ?? '';
@@ -438,7 +465,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   // 계약서 양식 그림 위에 PC와 같은 자리와 같은 값으로 적는다
   const PW = 1654, PH1 = 2339, pt = PW / 595.3;
   async function drawDeed(c) {
-    const S = globalThis.Sheets, p = O(c.prop), b = S.base(c, p, me.shop || {}, 'contract', {}), v = S.merge(b.v, c.deed || {}), g0 = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(Error('계약서 양식을 불러오지 못했습니다')); i.src = `${location.pathname}?form=${b.form}`; });
+    await freshShop(); if (!me) throw Error('다시 로그인해 주세요'); const S = globalThis.Sheets, p = O(c.prop), b = S.base(c, p, me.shop || {}, 'contract', {}), v = S.merge(b.v, c.deed || {}), g0 = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(Error('계약서 양식을 불러오지 못했습니다')); i.src = `${location.pathname}?form=${b.form}`; });
     const sheet = () => { const k = document.createElement('canvas'); k.width = PW; k.height = PH1; const g = k.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, PW, PH1); g.fillStyle = g.strokeStyle = '#000'; g.textBaseline = 'middle'; return [k, g]; }, font = (g, s, w = '') => { g.font = `${w} ${s * pt}px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif`; };
     const wrap = (g, t, w) => String(t).split('\n').flatMap(l => { const o = []; let s = ''; for (const x of l) { if (s && g.measureText(s + x).width > w) { const i = s.lastIndexOf(' '); if (i > s.length * .5) { o.push(s.slice(0, i)); s = s.slice(i + 1) + x; } else { o.push(s); s = x; } } else s += x; } return [...o, s]; });
     const [k, g] = sheet(), pages = [k], long = []; g.drawImage(g0, 0, 0, PW, PH1);

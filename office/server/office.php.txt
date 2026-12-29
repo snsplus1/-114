@@ -651,6 +651,8 @@ function naver_pic(array $q): array
         if ($c !== 200) return $why($c, 'Geocoding');
         $a = json_decode($b, true)['addresses'][0] ?? [];
         if (!is_numeric($a['x'] ?? null) || !is_numeric($a['y'] ?? null)) return ['error' => '이 주소를 지도에서 찾지 못했습니다'];
+        // 시·군·구를 짐작해 붙인 주소는 번지까지 맞을 때만 쓴다
+        if (!empty($q['exact']) && !array_filter((array) ($a['addressElements'] ?? []), fn($e) => in_array('LAND_NUMBER', (array) ($e['types'] ?? []), true) && ($e['longName'] ?? '') !== '')) return ['error' => '이 주소를 지도에서 찾지 못했습니다'];
         $q = ['x' => (float) $a['x'], 'y' => (float) $a['y']];
     }
     [$c, $b] = google('GET', NAVER_PIC . '?' . http_build_query(['w' => 640, 'h' => 480, 'center' => $q['x'] . ',' . $q['y'], 'level' => 16, 'scale' => 2, 'markers' => 'type:d|size:mid|color:red|pos:' . $q['x'] . ' ' . $q['y']]), array_slice($h, 0, 2));
@@ -1087,7 +1089,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $n = ($store['geos']['day'] ?? '') === $day ? $store['geos']['n'] : 0;
         if ($n >= 3000) return $bad('네이버 지도 키로 하루에 확인할 수 있는 3,000곳을 모두 썼습니다');
         $store['geos'] = ['day' => $day, 'n' => $n + 1];
-        if ($a === 'mapPic') return ['ok' => true, 'picAsk' => $addr !== '' ? ['addr' => $addr] : ['x' => (float) $x, 'y' => (float) $y]];
+        if ($a === 'mapPic') return ['ok' => true, 'picAsk' => $addr !== '' ? ['addr' => $addr, 'exact' => !empty($req['exact'])] : ['x' => (float) $x, 'y' => (float) $y]];
         return ['ok' => true, 'geoAsk' => [(float) $x, (float) $y]];
     }
     if (strncmp($a, 'push', 4) === 0) { // 직원 근태 알림을 받을 관리자 휴대폰

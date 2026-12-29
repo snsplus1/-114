@@ -22,7 +22,7 @@ const CORP = (k, s) => [[`${k}who`, '개인·법인', ['개인', '법인']], [`$
 const PROP = [['상태와 금액', [['state', '상태', ['광고중', '계약중', '거래완료', '보류', '광고종료']], ['src', '출처', ['직접 등록', ...MapSync.SITES]], ['type', '물건종류', RankCore.TYPES], ['trade', '거래구분', TRADES], ['price', '매매가 / 보증금(원)', 'won'], ['rent', '월세(원)', 'won'], ['fee', '관리비(원)', 'won']]],
   ['위치', [['addr', '소재지 (지번까지)', 'must wide find'], ['road', '도로명주소', 'wide'], ['name', '건물·단지 이름'], ['dong', '동'], ['ho', '호'], ['floor/0', '해당층'], ['floor/1', '전체층']]],
   ['계약서에 들어갈 내용', [['area', '전용면적(㎡)'], ['land', '토지 면적(㎡)'], ['right', '대지권 비율'], ['jimok', '지목'], ['struct', '건물 구조'], ['use', '건물 용도']]],
-  ['의뢰인과 메모', [['owner', '의뢰인 이름'], ['phone', '의뢰인 전화'], ['naver', '네이버 매물번호'], ['memo', '메모', 'area']]]];
+  ['의뢰인과 메모', [['owner', '의뢰인 (매도인·임대인 소유자명)'], ['phone', '의뢰인 전화'], ['naver', '네이버 매물번호'], ['memo', '메모', 'area']]]];
 const CLIENT = [['고객', [['name', '이름 (법인은 법인 이름)', 'must'], ['phone', '전화', 'must'], ['kind', '구분', ['매수', '임차', '매도', '임대']], ['state', '고객등급', ['상담중', '답사', '계약완료', '타사계약', '보류']], ...CORP(''), ['birth', '생년월일', '', '', ['who', '개인']], ['rrn', '주민등록번호 확인', 'rrn', '', ['who', '개인']], ['agreed', '개인정보 동의서를 받은 날', 'date'], ['addr', '주소', 'wide']]],
   ['찾는 조건', [['type', '물건종류', ['', ...RankCore.TYPES]], ['area', '희망 지역'], ['budget', '예산'], ['pyMin', '면적 최소(평)', 'num'], ['pyMax', '면적 최대(평)', 'num'], ['next', '다음 연락일', 'date'], ['memo', '상담 내용', 'area']]]];
 const who = (k, s) => { const g = [`${k}.by`, '대리인'], [kind, ...corp] = CORP(`${k}.`); return [`${s}`, [kind, [`${k}.name`, '성명 (법인은 법인 이름)'], [`${k}.birth`, '생년월일', '', '', [`${k}.who`, '개인']], [`${k}.rrn`, '주민등록번호 확인', 'rrn', '', [`${k}.who`, '개인']], ...corp, [`${k}.phone`, '전화'], [`${k}.addr`, '주소 (법인은 본점 소재지)', 'wide'], [`${k}.by`, '계약하러 오는 사람', ['본인', '대리인']],
@@ -37,7 +37,7 @@ const ADD_AGENT = ['agents', '공동중개 사무소 추가', 5];
 // 당사자 한 명과 공동명의로 더한 사람들
 const crowd = (c, k, s) => { const more = c[k + k] || [], add = { add: [[k + k, `${s} 추가 (공동명의)`, 9]] }, g = [who(k, more.length ? `${s} 1` : s), ...more.map((x, i) => [...who(`${k + k}.${i}`, `${s} ${i + 2}`), { rem: `${k + k}.${i}` }])], last = g.at(-1); last[2] = { ...last[2], ...add }; return g; };
 const OFFICE = k => [[`${k}name`, '사무소 명칭'], [`${k}owner`, '대표 공인중개사'], [`${k}reg`, '개설등록번호'], [`${k}tel`, '전화'], [`${k}sub`, '소속공인중개사'], [`${k}addr`, '사무소 소재지', 'wide']];
-const SHOP = [['사무소 정보 (계약서에 들어갑니다)', OFFICE('')]];
+const SHOP = [['사무소 정보 (계약서와 보고서에 들어갑니다)', OFFICE('')]];
 // 양식에 직접 적어 둔 공동중개 사무소가 있으면 그 내용으로 시작한다
 const fromDeed = c => Object.fromEntries(['name', 'owner', 'reg', 'tel', 'sub', 'addr'].map(k => [k, c.deed?.[`p${k[0].toUpperCase()}${k.slice(1)}`]?.[0] || '']));
 /* 주민등록번호 확인 칸: 결과를 바로 보여 주고 생년월일을 채운다. 번호는 저장하지 않고 IDS에만 두어, 이 화면을 닫거나 새로고침할 때까지 계약서 출력에 쓴다 */
@@ -179,7 +179,7 @@ function ordered() {
 }
 const V = {
   props: { top: () => Share.html() + Photos.state() + bar(PROP[0][1][0][2], '물건 등록', `<button type="button" data-act="naver">매물번호로 보고서</button><select id="orderBox" aria-label="순서">${Work.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${t}</option>`).join('')}<option value="head" hidden>제목줄 순서</option></select>` + '<label class="inline"><input type="checkbox" id="near" checked> 번지순으로 저장</label><button type="button" data-act="excel">엑셀 저장</button>', '광고종료 빼고 모두'),
-    list: () => table(['사진', th('addr', '소재지'), th('src', '출처'), th('kind', '종류·거래'), th('money', '금액'), th('area', '면적'), '의뢰인', '상태', '할 일'], ordered().map(p => `<tr class="pr"><td>${pic(p)}</td><td class="ad"><b>${esc(F.full(p))}</b>${p.title ? `<small>${esc(p.title.slice(0, 60))}</small>` : ''}${p.memo ? `<small>${esc(p.memo.slice(0, 60))}</small>` : ''}</td><td>${esc(p.src || '직접 등록')}${Share.on && p.by ? `<small>${esc(p.by)}</small>` : ''}</td><td>${esc(p.type)} ${esc(p.trade)}</td><td class="r">${esc(price(p))}</td><td>${py(p.area)}</td><td class="tel">${esc(p.owner)}<small class="tel">${esc(p.phone)}</small></td>${td(p.state)}<td><div class="row">${btn('view', p.id, '보기')}${canDeal() ? btn('contract', p.id, '계약서') : ''}${btn('report', p.id, '보고서')}${btn('edit', p.id, '수정')}${p.map && !p.map.gone && p.state !== '광고종료' ? '' : dropBtn(p.id)}</div></td></tr>`), find || state || order ? '조건에 맞는 물건이 없습니다.' : '등록한 물건이 없습니다. 물건을 등록하면 바로 계약서를 쓸 수 있습니다.') },
+    list: () => table(['사진', th('addr', '소재지'), th('src', '출처'), th('kind', '종류·거래'), th('money', '금액'), th('area', '면적'), '의뢰인', '상태', '할 일'], ordered().map(p => `<tr class="pr" data-row="${esc(p.id)}"><td>${pic(p)}</td><td class="ad"><b>${esc(F.full(p))}</b>${p.title ? `<small>${esc(p.title.slice(0, 60))}</small>` : ''}${p.memo ? `<small>${esc(p.memo.slice(0, 60))}</small>` : ''}</td><td>${esc(p.src || '직접 등록')}${Share.on && p.by ? `<small>${esc(p.by)}</small>` : ''}</td><td>${esc(p.type)} ${esc(p.trade)}</td><td class="r">${esc(price(p))}</td><td>${py(p.area)}</td><td class="tel">${esc(p.owner)}<small class="tel">${esc(p.phone)}</small>${(a => (a ? `<small>의뢰 ${Paper.stamp(a.at)}</small>` : ''))(Paper.asks(p)[0])}</td>${td(p.state)}<td><div class="row">${btn('view', p.id, '보기')}${canDeal() ? btn('contract', p.id, '계약서') : ''}${btn('report', p.id, '보고서')}${btn('edit', p.id, '수정')}${p.map && !p.map.gone && p.state !== '광고종료' ? '' : dropBtn(p.id)}</div></td></tr>`), find || state || order ? '조건에 맞는 물건이 없습니다.' : '등록한 물건이 없습니다. 물건을 등록하면 바로 계약서를 쓸 수 있습니다.') },
   clients: { top: () => bar(CLIENT[0][1][3][2], '고객 등록', '', '모든 등급'),
     list: () => table(['이름', '구분', '찾는 조건', '다음 연락', '개인정보 동의', '고객등급', '할 일'], shown('clients').map(c => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></td>${td(c.kind)}<td>${esc([c.area, c.type, want(c), c.budget].filter(Boolean).join(' · '))}<small>${esc((c.memo || '').slice(0, 60))}</small></td>${td(c.next)}${td(c.agreed || '받지 않음')}<td class="grade" data-g="${esc(c.state)}">${esc(c.state)}</td><td><div class="row">${btn('privacy', c.id, '동의서')}${btn('edit', c.id, '수정')}${dropBtn(c.id)}</div></td></tr>`), find || state ? '조건에 맞는 고객이 없습니다.' : '등록한 고객이 없습니다.') },
   contracts: { top: () => Deals.html() + bar(['작성중', '계약완료', '잔금완료', '해제'], '계약 작성', (Gate.me.paperAll ? `<select id="wideBox" aria-label="볼 계약"><option value="1"${wideView ? ' selected' : ''}>회사 전체 계약</option><option value=""${wideView ? '' : ' selected'}>내 계약만</option></select>` : '') + '<button type="button" data-act="receipt">영수증 쓰기</button><button type="button" data-act="proxy">위임장 쓰기</button>'),
@@ -218,7 +218,7 @@ async function newContract(p) {
     const r = await Gate.form(`<h2>${p.trade === '매매' ? '매수인' : '임차인'}을 고르세요</h2><label>고객<select name="c"><option value="">직접 입력</option>${cs.map(x => `<option value="${x.id}">${esc(x.name)} ${esc(x.phone)}</option>`).join('')}</select></label>`, async v => ({ id: v('c') }), true);
     if (!r) return; b = byId('clients', r.id) || {};
   }
-  const c = { trade: p.trade, state: '작성중', date: today(), price: p.price, rent: p.rent, fee: p.fee, propId: p.id, prop: structuredClone(p), a: { name: p.owner || '', phone: p.phone || '' }, b: { name: b.name || '', phone: b.phone || '', birth: b.birth || '', addr: b.addr || '', who: b.who || '개인', ceo: b.ceo || '', corp: b.corp || '', biz: b.biz || '' }, vat: '해당 없음', brokerVat: '별도' };
+  const c = { trade: p.trade, state: '작성중', date: today(), price: p.price, rent: p.rent, fee: p.fee, propId: p.id, prop: structuredClone(Paper.bare(p)), a: { name: p.owner || '', phone: p.phone || '' }, b: { name: b.name || '', phone: b.phone || '', birth: b.birth || '', addr: b.addr || '', who: b.who || '개인', ceo: b.ceo || '', corp: b.corp || '', biz: b.biz || '' }, vat: '해당 없음', brokerVat: '별도' };
   if (tab !== 'contracts') go('contracts');
   await editContract(c, '계약 작성');
 }
@@ -296,7 +296,9 @@ async function propExcel() {
   if (t) say(t);
 }
 view.addEventListener('click', async e => {
-  const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'naver') return await naverReport();
+  const b = e.target.closest('[data-act]'), tr = !b && tab === 'props' && !e.target.closest('a,button,input,select,label') && !String(getSelection()) && e.target.closest('tr[data-row]');
+  if (tr) { const p = byId('props', tr.dataset.row); return p && viewProp(p); } // 줄을 눌러도 물건을 연다
+  if (!b) return; if (b.dataset.act === 'naver') return await naverReport();
   const { act, id } = b.dataset, x = id && !['admin', 'staff', 'work', 'biz'].includes(tab) ? byId(tab, id) : null;
   if (act === 'sort') { const k = b.dataset.k; order = k + (order === k + '+' ? '-' : '+'); const s = $('#orderBox'); s.value = order; if (s.selectedIndex < 0) s.value = 'head'; $('#list').innerHTML = V.props.list(); return $(`#list [data-k=${k}]`)?.focus(); }
   try {
@@ -450,9 +452,32 @@ function findAddr(done) {
   addEventListener('message', got); d.onclose = () => { removeEventListener('message', got); d.remove(); }; d.querySelector('button').onclick = () => d.close(); d.showModal();
 }
 function viewProp(p) {
-  const box = $('#edit'), m = p.map || {}, rows = [['출처', p.src || '직접 등록'], ['도로명주소', p.road], ['금액', price(p)], ...(p.map ? [] : [['해당층', at(p, 'floor/0')], ['전체층', at(p, 'floor/1')], ['전용면적(㎡)', p.area]]), ['관리비', short(p.fee)], ['의뢰인', [p.owner, p.phone].filter(Boolean).join(' ')], ...Object.entries(FIELD).map(([k, t]) => [t, m[k]]), ['시설', (m.options || []).join(', ')], ['메모', p.memo]].filter(([, v]) => v !== undefined && v !== null && v !== '');
-  box.innerHTML = `<div><h2>${esc(F.full(p))}</h2>${p.title ? `<p><b>${esc(p.title)}</b></p>` : ''}${Photos.srcs(p).length ? `<div class="photos">${Photos.srcs(p).map((s, i) => (s.id ? `<button type="button" data-big="${s.id}">${Photos.img(s, `사진 ${i + 1}`)}</button>` : `<a href="${safe(s.u)}" target="_blank" rel="noopener">${Photos.img(s, `사진 ${i + 1}`)}</a>`)).join('')}</div>` : '<p class="help">사진이 없습니다.</p>'}<div class="scroll"><table class="kv">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>${m.desc ? `<h3>매물설명</h3><p class="desc">${esc(m.desc)}</p>` : ''}<h3>위치</h3>${Gate.me.maps && SRV ? `<iframe class="nmap" src="${esc(SRV)}?map#${encodeURIComponent(p.addr || '')}" title="네이버 지도"></iframe>` : ''}<p><a href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도에서 크게 보기</a></p><div class="acts"><button type="button" class="main no">닫기</button><button type="button" id="toReport">보고서 만들기</button></div></div>`;
-  box.oninput = null; box.oncancel = null; box.querySelector('#toReport').onclick = () => { box.close(); Report.open(p); }; box.querySelector('.no').onclick = () => box.close(); box.showModal(); box.scrollTop = 0;
+  const box = $('#edit'), m = p.map || {}, rows = [['출처', p.src || '직접 등록'], ['도로명주소', p.road], ['금액', price(p)], ...(p.map ? [] : [['해당층', at(p, 'floor/0')], ['전체층', at(p, 'floor/1')], ['전용면적(㎡)', p.area]]), ['관리비', short(p.fee)], ...Object.entries(FIELD).map(([k, t]) => [t, m[k]]), ['시설', (m.options || []).join(', ')], ['메모', p.memo]].filter(([, v]) => v !== undefined && v !== null && v !== '');
+  box.innerHTML = `<div><h2>${esc(F.full(p))}</h2>${p.title ? `<p><b>${esc(p.title)}</b></p>` : ''}<section id="asks"></section>${Photos.srcs(p).length ? `<div class="photos">${Photos.srcs(p).map((s, i) => (s.id ? `<button type="button" data-big="${s.id}">${Photos.img(s, `사진 ${i + 1}`)}</button>` : `<a href="${safe(s.u)}" target="_blank" rel="noopener">${Photos.img(s, `사진 ${i + 1}`)}</a>`)).join('')}</div>` : '<p class="help">사진이 없습니다.</p>'}<div class="scroll"><table class="kv">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>${m.desc ? `<h3>매물설명</h3><p class="desc">${esc(m.desc)}</p>` : ''}<h3>위치</h3><div id="spot"><p class="help">지도를 불러오는 중입니다.</p></div><p><a href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도에서 크게 보기</a></p><div class="acts"><button type="button" class="main no">닫기</button><button type="button" id="toReport">보고서 만들기</button></div></div>`;
+  const spot = box.querySelector('#spot'), note1 = t => { spot.innerHTML = `<p class="help">${esc(t)}</p>`; };
+  if (!Gate.LIVE) note1('데모에서는 지도를 보여 드리지 않습니다.'); else if (!Gate.me.hosted) note1('서버를 연결하면 지도가 나옵니다.');
+  else Paper.pin(p, DB.shop.addr, Gate.call).then(r => { if (r.src) spot.innerHTML = `<img class="nmap" src="${r.src}" alt="물건 위치 지도">`; else note1(`${r.error}.${/찾지 못했/.test(r.error) ? ' 물건 수정에서 ‘소재지 검색’으로 주소를 다시 골라 주세요.' : ''}`); });
+  const left = askBox(box.querySelector('#asks'), p.id); let warned = false;
+  const can = () => { if (!left() || warned) return true; warned = true; const n = box.querySelector('#askSay'); n.textContent = '적은 의뢰 내용을 아직 기록하지 않았습니다. 그래도 닫으려면 한 번 더 누르세요.'; n.scrollIntoView({ block: 'center' }); return false; };
+  box.oninput = () => { warned = false; }; box.oncancel = e => { if (!can()) e.preventDefault(); }; box.querySelector('#toReport').onclick = () => { if (can()) { box.close(); Report.open(byId('props', p.id) || p); } }; box.querySelector('.no').onclick = () => { if (can()) box.close(); }; box.showModal(); box.scrollTop = 0;
+}
+/* 물건을 의뢰한 사람과 의뢰 내용. 기록할 때마다 시각과 적은 사람이 저절로 남고, 적은 기록은 고칠 수 없다.
+   돌려주는 함수는 아직 기록하지 않은 글이 있는지 알려 준다 */
+function askBox(el, id) {
+  const now = () => byId('props', id), q = s => el.querySelector(s), first = now(); if (!first) return () => false;
+  const who = Paper.side(first.trade); let was = [first.owner || '', first.phone || ''];
+  el.innerHTML = `<h3>매물 의뢰 정보</h3><form class="askForm"><div class="grid"><label>${who} (소유자명)<input name="name" maxlength="60" required autocomplete="off" value="${esc(was[0])}"></label><label>${who} 전화<input name="phone" maxlength="40" autocomplete="off" value="${esc(was[1])}"></label><label class="wide">의뢰 내용<textarea name="text" rows="3" maxlength="2000" placeholder="예: 2월 말까지 거래 희망, 가격 조정 가능"></textarea></label></div><p class="row"><button class="main">의뢰 기록</button><span id="askSay" role="status"></span></p></form><div id="askList"></div>`;
+  const val = n => q(`[name=${n}]`).value.trim(), tell = t => { q('#askSay').textContent = t; };
+  const list = () => { const l = Paper.asks(now() || {}); q('#askList').innerHTML = l.length ? table(['기록한 때', '의뢰인', '의뢰 내용', '적은 사람', ''], l.map(a => `<tr><td>${Paper.stamp(a.at)}</td><td>${esc(a.side)} <b>${esc(a.name)}</b><small>${esc(a.phone)}</small></td><td class="desc">${esc(a.text)}</td>${td(a.by)}<td>${canDel() ? `<button type="button" data-k="${esc(a.k)}">삭제</button>` : ''}</td></tr>`), '') : '<p class="help">아직 의뢰 기록이 없습니다. 기록하면 날짜와 시각이 저절로 남습니다.</p>'; };
+  const save = async () => { await persist('props'); const s = $('#list'); if (tab === 'props' && s) s.innerHTML = V.props.list(); list(); };
+  q('form').onsubmit = async e => {
+    e.preventDefault(); const b = q('.main'), p = now(); if (b.disabled) return; if (!p) return tell('그사이 다른 직원이 삭제한 물건이라 기록하지 못했습니다.'); b.disabled = true;
+    try { const [k, v] = Paper.ask(p, Gate.me.name, val('name'), val('phone'), val('text')); Object.assign(p, { [k]: v, owner: v.name, phone: v.phone, edited: today() }); was = [v.name, v.phone]; q('[name=text]').value = ''; await save(); tell(`${Paper.stamp(v.at)}에 기록했습니다.`); }
+    catch (err) { tell(`기록하지 못했습니다: ${err.message}`); } finally { b.disabled = false; }
+  };
+  let sure = '';
+  q('#askList').onclick = async e => { const b = e.target.closest('[data-k]'), p = now(); if (!b || !p) return; if (sure !== b.dataset.k) { sure = b.dataset.k; b.textContent = '한 번 더 누르면 삭제'; return; } sure = ''; delete p[b.dataset.k]; await save(); tell('기록을 삭제했습니다.'); };
+  list(); return () => el.isConnected && (!!val('text') || val('name') !== was[0] || val('phone') !== was[1]);
 }
 
 // ---------- 직원과 설정 (관리자) ----------
@@ -504,7 +529,7 @@ async function adminAct(act, id, el) {
     if (r) { await admin(); say(!s && Pledge.values().docs?.length ? '직원을 추가했습니다. 직원이 휴대폰에서 로그인하면 서약서가 먼저 나옵니다.' : '직원 정보를 저장했습니다.'); } return;
   }
   if (act === 'staffDel') { if (await Gate.form(`<h2>삭제할까요?</h2><p>${esc(s.name)} (${esc(s.code)}) 직원은 바로 사용할 수 없게 됩니다.</p>`, async () => Gate.call('staffDelete', { code: id }), true)) { await admin(); say('직원을 삭제했습니다.'); } return; }
-  if (act === 'shop') { const r = await edit('사무소 정보', SHOP, DB.shop); if (r) { DB.shop = r; await persist('shop'); await Pledge.shop(); await admin(); say('저장했습니다.'); } return; }
+  if (act === 'shop') { const r = await edit('사무소 정보', SHOP, DB.shop); if (r) { DB.shop = r; await persist('shop'); const t = await Pledge.shop(true); await admin(); say(t || '저장했습니다.'); } return; }
   if (act === 'join') { if (!Gate.LIVE) return say('데모에서는 서버를 연결할 수 없습니다.'); if (await Gate.joinForm('서버 연결하기', true)) location.reload(); return; }
   if (act === 'agreeOn') { if (await Gate.form(`<h2>자료 보관 동의</h2>${Gate.CONSENT}`, () => Gate.consent(true), true)) { await admin(); say('곧 서버에 사본을 저장합니다.'); } return; }
   if (act === 'agreeOff') { if (await Gate.form('<h2>동의를 거둘까요?</h2><p>서버에 있는 이 업소의 물건, 고객, 계약 사본과 직원 서약서를 모든 PC의 것까지 지웁니다. 각 PC에 있는 원래 자료는 그대로 남습니다.</p>', () => Gate.consent(false), true)) { await admin(); say('서버의 사본을 지웠습니다.'); } return; }
@@ -709,7 +734,7 @@ function demoData() {
   SRV = (await Gate.get('conn'))?.url || ''; $('#who').textContent = me.name;
   if (me.waiting) document.querySelector('[data-t=staff]').textContent = `직원관리 (요청 ${me.waiting})`;
   $('#tabs').hidden = view.hidden = false; CallUI.start(); WorkUI.start(); Biz.start(); await Share.start(); Deals.start(); Photos.start(); $('#phone').hidden = !me.hosted;
-  Pledge.shop(); await go('work');
+  Pledge.shop().then(t => { if (t.startsWith('사무소 정보를 맞')) say(t); }).catch(() => {}); await go('work');
   const seen = () => `${canDeal()} ${Gate.me.paperAll}`; let could = seen(); setInterval(async () => { if (!me.hosted) await Gate.refresh(); if (could === seen() || document.querySelector('dialog[open]') || !$('#paperBox').hidden) return; could = seen(); if (['props', 'contracts'].includes(tab)) { view.innerHTML = ''; draw(); } }, 30000); // 관리자가 계약서 권한을 바꾸면 화면도 바꾼다
   if (Gate.LIVE) { autoMap(); setInterval(autoMap, 60000); pushCopy(); setInterval(pushCopy, 20000); const t = await Gate.get('bkSay'); if (t) { await Gate.drop('bkSay'); say(t); } }
   // 예전에 동의한 업소: 새로 보관하는 자료는 따로 동의를 받은 뒤에만 보낸다

@@ -31,7 +31,7 @@ globalThis.MapSync = (() => {
     else if (st !== old.map.st) p.state = st || '광고중';
     return p;
   }
-  const kept = p => p.owner || p.phone || p.memo || ['계약중', '거래완료'].includes(p.state) || p.map.exclusivity;
+  const kept = p => Object.keys(p).some(k => k.startsWith('ask_')) || p.owner || p.phone || p.memo || ['계약중', '거래완료'].includes(p.state) || p.map.exclusivity;
 
   /* 다시 등록하면 매물번호가 바뀌므로 주소(번지까지), 거래와 금액, 면적이 같으면 같은 매물로 본다.
      둘 다 적힌 층이나 동, 호가 서로 다르면 다른 매물이다. */

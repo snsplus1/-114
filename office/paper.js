@@ -28,6 +28,33 @@ globalThis.Paper = (() => {
   // 설명에서 뺀 항목을 지운 글과, 넣고 뺄 수 있는 항목 이름
   function words(text, hide) { const l = brief(text).split('\n').filter(x => x.trim()), its = l.filter(x => /[:：]/.test(x)), shown = l.filter(x => !/[:：]/.test(x) || !hide.includes(label(x))); return { items: its.map(label), text: its.length && !shown.some(x => /[:：]/.test(x)) ? '' : shown.join('\n') }; }
 
+  // ---------- 물건 화면의 지도와 의뢰 기록 (PC와 휴대폰이 함께 쓴다) ----------
+  /* 물건의 위치를 찾는 차례. 좌표가 있으면 좌표를 쓰고, 없거나 못 찾으면 소재지, 도로명주소 순으로 찾는다.
+     시·군·구가 빠진 주소는 끝으로 우리 사무소의 시·군·구를 붙여 찾는데, 짐작이므로 번지까지 맞을 때만(exact) 쓴다. */
+  function spot(p, home) {
+    const t = v => String(v || '').replace(/[|\s]+/g, ' ').trim(), a = t(p.addr), r = t(p.road), x = num(p.lng), y = num(p.lat);
+    const near = /^(\S+(?:특별시|광역시|특별자치시|특별자치도|도|시)|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\s+((?:\S+[시군구]\s+)?\S+[시군구])(?=\s)/.exec(t(home) + ' ');
+    const far = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|충청|전라|경상)/.test(a) || /^\S+[시군구]\s/.test(a);
+    return [x > 120 && x < 135 && y > 30 && y < 45 && { x, y }, a && { addr: a }, r && r !== a && { addr: r }, a && near && !far && { addr: `${near[0]} ${a}`, exact: true }].filter(Boolean);
+  }
+  // 네이버 지도 그림. 서버가 대신 받아 준다. 같은 곳은 화면을 새로 열 때까지 다시 묻지 않는다
+  const seen = new Map();
+  async function pin(p, home, call) {
+    let error = '주소가 없습니다';
+    for (const q of spot(p, home)) {
+      const k = JSON.stringify(q); if (seen.has(k)) return { src: seen.get(k) }; const r = await call('mapPic', q);
+      if (/^[\w+/=]+$/.test(r.pic || '')) { const src = `data:${r.type === 'image/png' ? 'image/png' : 'image/jpeg'};base64,${r.pic}`; if (seen.size > 30) seen.clear(); seen.set(k, src); return { src }; }
+      error = r.error || '관리자 서버가 아직 새 버전이 아닙니다'; if (!/찾지 못했/.test(error)) break;
+    }
+    return { error };
+  }
+  // 의뢰 기록은 한 건마다 ask_로 시작하는 칸 하나를 쓴다. 두 사람이 함께 적어도 서로 지우지 않는다
+  const ASK = /^ask_\w+$/, side = trade => (trade === '매매' ? '매도인' : '임대인');
+  const asks = p => Object.entries(p).filter(([k, v]) => ASK.test(k) && v && v.at).map(([k, v]) => ({ ...v, k })).sort((a, b) => b.at - a.at);
+  const ask = (p, by, name, phone, text) => { const at = Date.now(), cut = (v, n) => String(v || '').trim().slice(0, n); return ['ask_' + at.toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => (b % 36).toString(36)).join(''), { at, by: cut(by, 30), side: side(p.trade), name: cut(name, 60), phone: cut(phone, 40), text: cut(text, 2000) }]; };
+  const stamp = at => new Date(at + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+  const bare = p => Object.fromEntries(Object.entries(p).filter(([k]) => !ASK.test(k))); // 계약서로 옮길 때는 의뢰 기록을 뺀다
+
   // ---------- 네이버에서 읽은 매물 ----------
   // 광고를 올린 업소가 우리 사무소인지. 이름 표기가 조금 달라도 같게 보고, 등록번호나 전화가 같아도 된다
   function same(mine, office) {
@@ -86,5 +113,5 @@ globalThis.Paper = (() => {
     para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
     pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
   }
-  return { THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, city, tiny, TINY, report, pledge };
+  return { spot, pin, side, asks, ask, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, city, tiny, TINY, report, pledge };
 })();
