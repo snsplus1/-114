@@ -83,7 +83,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   let me = null, epoch = '', rev = 0, rows = new Map(), find = '', state = '', page = 'list', busy = false;
   async function call(action, data = {}) {
     let r; try { r = await (await fetch(location.pathname, { method: 'POST', body: JSON.stringify({ ...data, action, token: localStorage.token, tok: localStorage.tok || '' }) })).json(); } catch { return { error: '서버에 연결하지 못했습니다. 인터넷을 확인해 주세요' }; }
-    if (r.login && action !== 'login') { localStorage.removeItem('tok'); me = papers = null; rows.clear(); extra.clear(); outer.clear(); deals.clear(); dep = ''; drev = 0; epoch = ''; rev = 0; login(r.error); }
+    if (r.login && action !== 'login') { localStorage.removeItem('tok'); me = papers = null; rows.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); dep = ''; drev = 0; epoch = ''; rev = 0; login(r.error); }
     return r;
   }
 
@@ -119,8 +119,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
   let fresh1 = Date.now();
   async function tick() {
-    if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals']) me[k] = r[k]; $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
-    if (page === 'deals' && me) { const r = await dsync(); if (page === 'deals' && me && !me.deals) { $('#dtab').hidden = true; say(r.error + '.'); return list(); } if (page === 'deals' && me && r.seen) dealBody(); return; }
+    if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'admin']) me[k] = r[k]; $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
+    if (page === 'deals' && me) { const r = await dsync(), f = await fsync(); if (page === 'deals' && me && !me.deals) { $('#dtab').hidden = true; say(r.error + '.'); return list(); } if (page === 'deals' && me && (r.seen || f.seen)) dealBody(); return; }
     if (!me || page !== 'list') return; const was = me.share, r = await sync(); if (page === 'list' && me && (r.seen || was !== me.share)) body(); }
 
   // ---------- 사진 ----------
@@ -352,15 +352,28 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     }
     return { error: '계약을 모두 받지 못했습니다' };
   }
+  /* 회사 전체 계약: 관리자와, 관리자가 전체 보기를 준 직원에게만 서버가 준다. 관리자는 of(그 계약을 쓴 직원)의 계약에 바로 고쳐 적고, 직원은 보기만 한다 */
+  const firm = new Map(), meta = new Map(); let ftag = '', wide = true;
+  const firmOut = () => { firm.clear(); meta.clear(); ftag = ''; }, D = id => deals.get(id) || firm.get(id), locked = id => !deals.has(id) && !(me?.admin && meta.get(id)?.of);
+  const undeal = w => { const c = { id: w.id }; for (const [k, s] of Object.entries(w.v)) try { c[k] = JSON.parse(s); } catch {} return c; };
+  async function fsync() {
+    if (!me?.paperAll) { firmOut(); return {}; } const r = await call('dealAll', { tag: ftag }); if (r.error || !me) return r; if (r.off) { firmOut(); return { seen: true }; } ftag = r.tag; if (r.same) return {};
+    firm.clear(); meta.clear(); for (const w of r.rows) { if (w.of === me.code) continue; firm.set(w.id, undeal(w)); meta.set(w.id, { of: w.of || '', who: w.who }); } return { seen: true };
+  }
+  // 내 계약이면 내 자료로, 직원 계약이면 그 직원의 자료로 보낸다
+  async function dsend(ch) {
+    if (ch.n || deals.has(ch.id)) return dsync([ch]); const of = meta.get(ch.id)?.of; if (!of) return { error: '보기만 할 수 있는 계약입니다' };
+    const r = await call('dealEdit', { c: of, changes: [ch] }); if (r.error) return r; ftag = ''; for (const w of r.rows) if (w.x) { firm.delete(w.id); meta.delete(w.id); } else if (firm.has(w.id)) firm.set(w.id, undeal(w)); return r;
+  }
   const CSTATE = ['작성중', '계약완료', '잔금완료', '해제'];
   async function dealList() {
     page = 'deals'; mark('deals'); $('#tabs').hidden = false;
-    view.innerHTML = `<h2>계약</h2><label>찾기<input id="q" type="search" value="${esc(dfind)}" placeholder="주소, 이름, 전화"></label><div id="body"><p>불러오는 중입니다.</p></div><p class="help">내 코드로 쓴 계약만 보입니다. PC에 있는 계약까지 보려면 PC의 ‘계약관리’에서 ‘휴대폰과 맞추기’를 켜세요.</p><div class="foot"><button type="button" class="main" id="add">계약서 쓰기</button></div>`;
-    $('#q').oninput = e => { dfind = e.target.value; dealBody(); }; $('#add').onclick = pick; if (deals.size) dealBody(); const r = await dsync(); if (!me || page !== 'deals') return; r.error ? $('#body').innerHTML = `<p class="err">${esc(r.error)}.</p>` : dealBody(); $('#add').disabled = !me.deals;
+    view.innerHTML = `<h2>계약</h2><label>찾기<input id="q" type="search" value="${esc(dfind)}" placeholder="주소, 이름, 전화"></label>${me.paperAll ? `<label>볼 계약<select id="wd"><option value="1"${wide ? ' selected' : ''}>회사 전체 계약</option><option value=""${wide ? '' : ' selected'}>내 계약만</option></select></label>` : ''}<div id="body"><p>불러오는 중입니다.</p></div><p class="help">${!me.paperAll ? '내가 쓴 계약만 보입니다. ' : me.admin ? '직원의 계약도 보고 고칠 수 있습니다. ' : '다른 직원의 계약은 보기만 할 수 있습니다. '}PC에서 쓴 계약은 그 PC에서 프로그램이 켜져 있을 때 올라옵니다.</p><div class="foot"><button type="button" class="main" id="add">계약서 쓰기</button></div>`;
+    $('#q').oninput = e => { dfind = e.target.value; dealBody(); }; $('#add').onclick = pick; if ($('#wd')) $('#wd').onchange = e => { wide = !!e.target.value; dealBody(); }; if (deals.size || firm.size) dealBody(); const r = await dsync(), f = r.error ? r : await fsync(); if (f.error && !r.error) say(`회사 전체 계약을 불러오지 못했습니다. ${f.error}.`); if (!me || page !== 'deals') return; r.error ? $('#body').innerHTML = `<p class="err">${esc(r.error)}.</p>` : dealBody(); $('#add').disabled = !me.deals;
   }
   function dealBody() {
-    const el = $('#body'), q = dfind.trim().toLowerCase(), l = [...deals.values()].filter(c => !q || [full(O(c.prop)), F.names(c, 0), F.names(c, 1), O(c.a).phone, O(c.b).phone, c.state].join(' ').toLowerCase().includes(q)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-    el.innerHTML = l.length ? `<ul class="list plain">${l.map(c => `<li><button type="button" data-id="${esc(c.id)}"><span><b>${esc(full(O(c.prop)))}</b><span class="won">${esc([c.trade, price(c)].join(' '))}</span><small>${esc([c.date, F.names(c, 0), F.names(c, 1), c.state].filter(Boolean).join(' · '))}</small></span></button></li>`).join('')}</ul>` : `<p>${q ? '조건에 맞는 계약이 없습니다.' : '아직 계약이 없습니다. ‘계약서 쓰기’를 누르세요.'}</p>`;
+    const el = $('#body'), q = dfind.trim().toLowerCase(), l = [...deals.values(), ...(wide ? [...firm.values()].filter(c => !deals.has(c.id)) : [])].filter(c => !q || [full(O(c.prop)), F.names(c, 0), F.names(c, 1), O(c.a).phone, O(c.b).phone, c.state, meta.get(c.id)?.who].join(' ').toLowerCase().includes(q)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    el.innerHTML = l.length ? `<ul class="list plain">${l.map(c => `<li><button type="button" data-id="${esc(c.id)}"><span><b>${esc(full(O(c.prop)))}</b><span class="won">${esc([c.trade, price(c)].join(' '))}</span><small>${esc([c.date, F.names(c, 0), F.names(c, 1), c.state, !deals.has(c.id) && meta.get(c.id)?.who && `작성 ${meta.get(c.id).who}`].filter(Boolean).join(' · '))}</small></span></button></li>`).join('')}</ul>` : `<p>${q ? '조건에 맞는 계약이 없습니다.' : '아직 계약이 없습니다. ‘계약서 쓰기’를 누르세요.'}</p>`;
     el.onclick = e => { const b = e.target.closest('[data-id]'); if (b) deal(b.dataset.id); };
   }
   // 어느 물건의 계약인지 고른다
@@ -384,7 +397,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   // 생년월일을 700101처럼 적어도 받는다. 주민등록번호는 앞자리만 남기고 버린다
   const birth = v => { const s = String(v || '').trim(); if (!s) return ''; const r = globalThis.Sheets.birthOf(s); return r.error ? null : r.birth; };
   function dealEdit(id, start, propId) {
-    const old = id ? deals.get(id) : null; if (id && !old) return dealList(); page = 'dealEdit'; $('#tabs').hidden = true; const c = structuredClone(old || start), was = JSON.stringify(c), more = [c.aa?.length && `${F.sides(c)[0]} 공동명의 ${c.aa.length}명`, c.bb?.length && `${F.sides(c)[1]} 공동명의 ${c.bb.length}명`, c.agents?.length && `공동중개 사무소 ${c.agents.length}곳`].filter(Boolean);
+    const old = id ? D(id) : null; if (id && (!old || locked(id))) return dealList(); page = 'dealEdit'; $('#tabs').hidden = true; const c = structuredClone(old || start), was = JSON.stringify(c), more = [c.aa?.length && `${F.sides(c)[0]} 공동명의 ${c.aa.length}명`, c.bb?.length && `${F.sides(c)[1]} 공동명의 ${c.bb.length}명`, c.agents?.length && `공동중개 사무소 ${c.agents.length}곳`].filter(Boolean);
     view.innerHTML = `<form><h2>${id ? '계약 수정' : '계약서 쓰기'}</h2><div id="gs"></div>${more.length ? `<p>${esc(more.join(', '))}이 들어 있습니다.</p>` : ''}<p class="help">공동명의와 공동중개는 PC의 계약관리에서 더할 수 있습니다. 주민등록번호는 저장하지 않으므로 뒷자리는 종이에 직접 쓰세요.</p><div class="foot"><button type="button" id="no">닫기</button><button class="main" id="ok">저장</button></div></form>`;
     const f = view.querySelector('form'), collect = () => { for (const el of f.querySelectorAll('[name]')) { let v = 'won' in el.dataset ? num(el.value) || '' : el.value.trim(); if ('birth' in el.dataset) v = birth(v) ?? v; if (String(at(c, el.name)) !== String(v)) put1(c, el.name, v); } };
     const field = ([k, t, w]) => { const v = at(c, k); return `<label>${esc(t)}${Array.isArray(w) ? `<select name="${k}">${(w.includes(v) || !v ? w : [v, ...w]).map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : w === 'area' ? `<textarea name="${k}" rows="6">${esc(v)}</textarea>` : `<input name="${k}" value="${esc(w === 'won' ? comma(v) : v)}"${w === 'won' ? ' inputmode="numeric" data-won' : w === 'date' ? ' type="date"' : w === 'tel' ? ' type="tel"' : w === 'birth' ? ' data-birth inputmode="numeric" placeholder="예: 700101"' : ''}${w === 'must' ? ' required' : ''} autocomplete="off">${w === 'won' ? `<small>${esc(short(v))}</small>` : ''}`}</label>${k === 'prop.addr' ? '<div class="row"><button type="button" id="seek">소재지 검색</button></div>' : ''}`; };
@@ -397,16 +410,16 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
       e.preventDefault(); if (busy) return; for (const el of f.querySelectorAll('[data-birth]')) if (birth(el.value) === null) { el.focus(); return say('생년월일은 700101이나 1970-01-01처럼 적어 주세요.'); }
       collect(); let note = ''; const sum = num(c.down) + num(c.mid) + num(c.rest); if (!num(c.rest)) c.rest = Math.max(0, num(c.price) - num(c.down) - num(c.mid)) || ''; else if (sum !== num(c.price)) note = ' 계약금, 중도금, 잔금의 합이 총액과 다르니 확인해 주세요.'; c.edited = day(); if (!id) { c.by = me.name; c.staff = me.code; } c.prop.trade = c.trade;
       const pack = o => Object.fromEntries(Object.entries(o).filter(([k, v]) => k !== 'id' && v !== undefined).map(([k, v]) => [k, JSON.stringify(v)])), a = pack(c), b = id ? pack(old) : {}, set = Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== b[k])), ok = $('#ok');
-      busy = true; ok.disabled = true; ok.textContent = '저장하는 중'; const r = await dsync([{ id: key, set, ...(id ? {} : { n: 1 }) }]); busy = false; if (!me) return; if (r.error) { ok.disabled = false; ok.textContent = '저장'; return say(`저장하지 못했습니다. ${r.error}.`); }
-      if (!deals.has(key)) { say('그사이 삭제한 계약이라 저장하지 않았습니다.'); return dealList(); } say('저장했습니다.' + note); deal(key);
+      busy = true; ok.disabled = true; ok.textContent = '저장하는 중'; const r = await dsend({ id: key, set, ...(id ? {} : { n: 1 }) }); busy = false; if (!me) return; if (r.error) { ok.disabled = false; ok.textContent = '저장'; return say(`저장하지 못했습니다. ${r.error}.`); }
+      if (!D(key)) { say('그사이 삭제한 계약이라 저장하지 않았습니다.'); return dealList(); } say('저장했습니다.' + note); deal(key);
     }; scrollTo(0, 0);
   }
   function deal(id) {
-    const c = deals.get(id); if (!c) return dealList(); page = 'deal'; $('#tabs').hidden = false; mark('deals'); const [A, B] = F.sides(c), w = v => (num(v) ? comma(v) + '원' : ''), tel = v => String(O(v).phone || '').replace(/[^\d+]/g, '');
-    const kv = [['상태', c.state], ['거래', c.trade], [c.trade === '매매' ? '매매대금' : '보증금', w(c.price)], ['계약금', w(c.down)], ['중도금', [w(c.mid), num(c.mid) && c.midDate].filter(Boolean).join(', ')], ['잔금', [w(c.rest), c.restDate].filter(Boolean).join(', ')], ['월세', c.trade === '월세' ? w(c.rent) : ''], ['계약일', c.date], ['기간', c.trade !== '매매' && (c.start || c.end) ? `${c.start || ''} ~ ${c.end || ''}` : ''], [A, F.names(c, 0)], [B, F.names(c, 1)], ['중개보수', w(c.brokerFee)], ['특약사항', c.special]].filter(x => x[1]);
-    view.innerHTML = `<div class="row"><button type="button" id="back">계약 목록</button>${[[A, c.a], [B, c.b]].filter(x => tel(x[1])).map(x => `<a class="btn" href="tel:${tel(x[1])}">${x[0]} 전화</a>`).join('')}</div><h2>${esc(full(O(c.prop)))}</h2><dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${me.noDel ? '' : '<div class="row"><button type="button" id="del">삭제</button></div>'}<div class="foot"><button type="button" class="main" id="see">계약서 보기</button><button type="button" id="fix">수정</button></div>`;
-    $('#back').onclick = dealList; $('#fix').onclick = () => dealEdit(id); $('#see').onclick = () => deed(id);
-    if (!me.noDel) $('#del').onclick = async () => { if (!await sure('계약을 삭제할까요?', `${esc(full(O(c.prop)))}<br>맞추기를 켠 PC에서도 사라지고 되돌릴 수 없습니다. 거래계약서는 5년 동안 보관해야 하니 종이나 PDF가 있는지 확인하세요.`, '삭제')) return; const r = await dsync([{ id, x: 1 }]); if (!me) return; say(r.error ? r.error + '.' : r.denied ? '관리자가 삭제를 막아 두었습니다.' : '삭제했습니다.'); if (!r.error && !r.denied) dealList(); };
+    const c = D(id); if (!c) return dealList(); page = 'deal'; $('#tabs').hidden = false; mark('deals'); const [A, B] = F.sides(c), w = v => (num(v) ? comma(v) + '원' : ''), tel = v => String(O(v).phone || '').replace(/[^\d+]/g, '');
+    const kv = [['작성', deals.has(id) ? '' : meta.get(id)?.who], ['상태', c.state], ['거래', c.trade], [c.trade === '매매' ? '매매대금' : '보증금', w(c.price)], ['계약금', w(c.down)], ['중도금', [w(c.mid), num(c.mid) && c.midDate].filter(Boolean).join(', ')], ['잔금', [w(c.rest), c.restDate].filter(Boolean).join(', ')], ['월세', c.trade === '월세' ? w(c.rent) : ''], ['계약일', c.date], ['기간', c.trade !== '매매' && (c.start || c.end) ? `${c.start || ''} ~ ${c.end || ''}` : ''], [A, F.names(c, 0)], [B, F.names(c, 1)], ['중개보수', w(c.brokerFee)], ['특약사항', c.special]].filter(x => x[1]);
+    view.innerHTML = `<div class="row"><button type="button" id="back">계약 목록</button>${[[A, c.a], [B, c.b]].filter(x => tel(x[1])).map(x => `<a class="btn" href="tel:${tel(x[1])}">${x[0]} 전화</a>`).join('')}</div><h2>${esc(full(O(c.prop)))}</h2><dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${locked(id) ? `<p class="help">${me.admin ? '직원 PC에서 올린 사본이라 지금은 보기만 됩니다. 그 PC의 프로그램이 새 버전으로 켜지면 고칠 수 있습니다.' : '다른 직원의 계약이라 보기만 할 수 있습니다.'}</p>` : me.noDel ? '' : '<div class="row"><button type="button" id="del">삭제</button></div>'}<div class="foot"><button type="button" class="main" id="see">계약서 보기</button>${locked(id) ? '' : '<button type="button" id="fix">수정</button>'}</div>`;
+    $('#back').onclick = dealList; if ($('#fix')) $('#fix').onclick = () => dealEdit(id); $('#see').onclick = () => deed(id);
+    if (!me.noDel && !locked(id)) $('#del').onclick = async () => { if (!await sure('계약을 삭제할까요?', `${esc(full(O(c.prop)))}<br>${deals.has(id) ? '' : `${esc(meta.get(id).who)} 직원의 휴대폰과 `}PC에서도 사라지고 되돌릴 수 없습니다. 거래계약서는 5년 동안 보관해야 하니 종이나 PDF가 있는지 확인하세요.`, '삭제')) return; const r = await dsend({ id, x: 1 }); if (!me) return; say(r.error ? r.error + '.' : r.denied ? '관리자가 삭제를 막아 두었습니다.' : '삭제했습니다.'); if (!r.error && !r.denied) dealList(); };
     scrollTo(0, 0);
   }
   // 계약서 양식 그림 위에 PC와 같은 자리와 같은 값으로 적는다
@@ -446,7 +459,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   }
   let durl = '';
   async function deed(id) {
-    const c = deals.get(id); if (!c) return dealList(); page = 'deed'; $('#tabs').hidden = true; view.innerHTML = '<div class="row"><button type="button" id="back">계약으로</button></div><h2>계약서</h2><p id="ds" role="status">계약서를 만드는 중입니다.</p><div id="dp"></div><div class="foot"><button type="button" class="main" id="dg" disabled>PDF 보내기</button><button type="button" id="df" disabled>PDF 저장</button></div>';
+    const c = D(id); if (!c) return dealList(); page = 'deed'; $('#tabs').hidden = true; view.innerHTML = '<div class="row"><button type="button" id="back">계약으로</button></div><h2>계약서</h2><p id="ds" role="status">계약서를 만드는 중입니다.</p><div id="dp"></div><div class="foot"><button type="button" class="main" id="dg" disabled>PDF 보내기</button><button type="button" id="df" disabled>PDF 저장</button></div>';
     $('#back').onclick = () => deal(id); scrollTo(0, 0); let l; try { l = await drawDeed(c); } catch (e) { if (page === 'deed') $('#ds').textContent = e.message + '.'; return; } if (!me || page !== 'deed') return;
     if (durl) URL.revokeObjectURL(durl); const b = pdf(l), file = new File([b], `계약서_${(full(O(c.prop)) || '계약').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60)}_${c.date || day()}.pdf`, { type: 'application/pdf' }); durl = URL.createObjectURL(b);
     $('#dp').innerHTML = l.map((x, i) => `<img class="page" src="${jpg(x)}" alt="계약서 ${i + 1}쪽">`).join(''); $('#ds').textContent = O(me.shop).name ? '그림을 벌려서 크게 볼 수 있습니다. 서명하기 전에 금액, 날짜, 이름을 꼭 확인하세요.' : '서명하기 전에 금액, 날짜, 이름을 꼭 확인하세요. 우리 사무소 칸은 관리자가 PC 프로그램의 설정에서 사무소 정보를 넣으면 채워집니다.';
@@ -494,7 +507,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     if (deep) { rewind = true; history.go(-deep); } say('한 번 더 누르면 앱이 닫힙니다.');
   });
   addEventListener('beforeunload', e => { if (page === 'edit' && (busy || fresh.size) || page === 'dealEdit') e.preventDefault(); });
-  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); extra.clear(); outer.clear(); deals.clear(); dep = ''; drev = 0; work = papers = null; epoch = ''; rev = 0; login(); };
+  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); dep = ''; drev = 0; work = papers = null; epoch = ''; rev = 0; login(); };
   start();
 })();
 </script>

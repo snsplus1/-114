@@ -98,20 +98,24 @@ globalThis.Share = (() => {
   return { pack, unpack, plan, apply, rebase, gone, soon, sync, start, restored, html, box, act, get on() { return on(); } };
 })();
 
-/* 내 계약을 내 휴대폰과 맞춘다. 같은 직원 코드로 쓰는 PC와 휴대폰끼리만 오가고 다른 직원과 관리자에게는 가지 않는다. 합치는 규칙은 물건과 같다.
+/* 내 계약을 서버에 올려 내 휴대폰과 맞춘다. 같은 직원 코드끼리 오가고, 관리자와 ‘회사 전체 보기’를 받은 직원은 Firm으로 본다. 합치는 규칙은 물건과 같다.
+   이 PC에 있는 계약은 늘 맞추고, 휴대폰에서 새로 쓴 계약은 ‘휴대폰과 맞추기’를 켠 PC에만 받는다. PC를 여럿이 함께 쓸 수 있기 때문이다.
    이 PC에 남길 것(biz_deals): 직원 코드마다 { epoch, rev, base, gone } */
 globalThis.Deals = (() => {
-  const S = Share, able = () => can() && on, can = () => Gate.LIVE && Gate.me?.hosted && !!Gate.me.deals;
+  const S = Share, able = () => can(), can = () => Gate.LIVE && Gate.me?.hosted && !!Gate.me.deals;
   // 계약을 적거나 서류를 보는 동안에는 자료를 바꾸지 않는다
   const using = () => !!document.querySelector('dialog[open]') || !document.querySelector('#paperBox').hidden;
   const all = async () => (await Gate.get('biz_deals')) || {}, me = () => Gate.me.code;
   const save = async st => { const d = await all(), g = d[me()]?.gone || []; await Gate.set('biz_deals', { ...d, [me()]: { ...st, on, gone: g.filter(id => !st.sent?.includes(id)), sent: undefined } }); };
+  let ids = new Set(), snap = new Map(); // ids: 서버의 내 계약, snap: 관리자가 이 PC에서 고친 직원 계약을 알아보려고 둔 마지막 모습
+  // 본인이 쓴 계약인지, 고칠 수 있는지. 예전 서버는 paperAll을 주지 않으므로 그때는 막지 않는다
+  const own = c => c.staff === me() || (c.by === Gate.me.name && (!c.staff || Gate.me.admin)) || ids.has(c.id), wide = () => Gate.me.paperAll === undefined || !!Gate.me.paperAll, edits = c => Gate.me.paperAll === undefined || !!Gate.me.admin && !c[COPY] || !c[COPY] && (Firm.get(c.id) ? Firm.of(c.id) === me() : own(c));
   let timer = 0, note = '', bus = null, on = false; // on: 이 PC에서 이 직원 코드가 켰는지
   const html = () => `<div id="dealNote">${text()}</div>`, tell = () => { const el = document.querySelector('#dealNote'); if (el) el.innerHTML = text(); };
-  const text = () => (can() ? `<p class="help">${esc(note || (on ? '내 계약을 휴대폰과 맞추고 있습니다.' : '휴대폰에서 쓴 계약을 이 PC에서도 보려면 켜세요.'))} <button type="button" data-act="${on ? 'dealOff' : 'dealOn'}">휴대폰과 맞추기 ${on ? '끄기' : '켜기'}</button></p>` : '');
+  const text = () => (can() ? `<p class="help">${esc(note || (on ? '휴대폰에서 쓴 계약도 이 PC로 받고 있습니다.' : '휴대폰에서 쓴 계약을 이 PC에서도 보려면 켜세요.'))} <button type="button" data-act="${on ? 'dealOff' : 'dealOn'}">휴대폰과 맞추기 ${on ? '끄기' : '켜기'}</button></p>` : '');
   async function act(a) {
-    if (a === 'dealOn' && !await Gate.form(`<h2>휴대폰과 계약 맞추기</h2><p>${esc(Gate.me.name)}(${esc(Gate.me.code)})이 담당하는 이 PC의 계약을 서버에 올리고, 휴대폰에서 쓴 계약을 이 PC로 받습니다. 서버에는 암호로 바꾸어 두며, 다른 직원의 휴대폰에는 보이지 않습니다.</p><p><b>이 PC를 함께 쓰는 사람은 여기로 받은 계약을 볼 수 있습니다.</b> 자기 PC에서만 켜세요.</p>`, async () => ({ ok: true }), true)) return;
-    on = a === 'dealOn'; note = ''; const d = await all(); await Gate.set('biz_deals', { ...d, [me()]: { epoch: '', rev: 0, base: {}, gone: [], ...d[me()], on } }); tell(); if (on) { await sync(); tell(); }
+    if (a === 'dealOn' && !await Gate.form(`<h2>휴대폰과 계약 맞추기</h2><p>${esc(Gate.me.name)}(${esc(Gate.me.code)})이 담당하는 휴대폰에서 쓴 계약을 이 PC로 받습니다. 이 PC의 계약은 켜지 않아도 휴대폰에 보입니다.</p><p><b>이 PC를 함께 쓰는 사람은 여기로 받은 계약을 볼 수 있습니다.</b> 자기 PC에서만 켜세요.</p>`, async () => ({ ok: true }), true)) return;
+    on = a === 'dealOn'; note = ''; const d = await all(); await Gate.set('biz_deals', { ...d, [me()]: { epoch: '', base: {}, gone: [], ...d[me()], on, rev: 0 } }); tell(); if (on) { await sync(); tell(); }
   }
   async function gone(id, but) { const d = await all(); let hit = false; for (const [k, x] of Object.entries(d)) if (k !== but && x.base?.[id]) { x.gone = [...new Set([...(x.gone || []), id])]; hit = true; } if (hit) await Gate.set('biz_deals', d); }
   function soon() { bus?.postMessage(1); if (able()) { clearTimeout(timer); timer = setTimeout(sync, 1500); } }
@@ -120,12 +124,12 @@ globalThis.Deals = (() => {
     let changed = false;
     for (let i = 0; i < 100; i++) {
       const code = me(), st = (await all())[code] || { epoch: '', rev: 0, base: {}, gone: [] }, g = st.gone || [];
-      const mine = c => c.staff === code || (!c.staff && c.by === Gate.me.name) || !!st.base[c.id], ch = S.plan(DB.contracts.filter(mine), st.base, g);
+      ids = new Set(Object.keys(st.base)); const mine = own, ch = S.plan(DB.contracts.filter(mine), st.base, g);
       const r = await Gate.call('dealSync', { epoch: st.epoch, since: st.rev, changes: ch }); if (r.error) throw Error(r.error);
       if (r.off) { Gate.me.deals = false; note = ''; return; }
       if (using() || me() !== code) return; // 그사이 계약을 열었다. 다음에 다시 받는다
       if (r.reset) { await save({ epoch: r.epoch, rev: 0, base: {}, sent: g }); continue; }
-      const now = ((await all())[code]?.gone || []), left = now.filter(id => !ch.some(c => c.x && c.id === id)), x = S.apply(DB.contracts, st.base, r.rows, ch, left);
+      const now = ((await all())[code]?.gone || []), left = now.filter(id => !ch.some(c => c.x && c.id === id)), here = new Set(DB.contracts.map(c => c.id)), x = S.apply(DB.contracts, st.base, on ? r.rows : r.rows.filter(w => here.has(w.id) || st.base[w.id]), ch, left);
       if (x.props.length !== DB.contracts.length || x.props.some((c, n) => c !== DB.contracts[n])) { DB.contracts = x.props; await Gate.set('biz_contracts', DB.contracts); changed = true; }
       for (const x of r.rows) if (x.x) await gone(x.id, code); // 이 PC를 함께 쓰는 다른 코드에서도 지운다
       if (r.rows.length || ch.length || r.rev !== st.rev) await save({ epoch: r.epoch, rev: r.rev, base: x.base, sent: ch.filter(c => c.x).map(c => c.id) });
@@ -135,9 +139,39 @@ globalThis.Deals = (() => {
     if (changed) { bus?.postMessage(1); if (Gate.me.consent) await Gate.set('copyDirty', Date.now()); WorkUI.sync().catch(() => {}); paint(); }
   }
   const paint = () => { const el = document.querySelector('#list'); if (tab === 'contracts' && el) el.innerHTML = V.contracts.list(); };
+  // 관리자가 이 PC에 있는 직원 계약을 고치면 서버의 그 직원 계약에도 보낸다
+  const keep = () => { snap = new Map(Gate.me.admin ? DB.contracts.filter(c => !own(c)).map(c => [c.id, S.pack(c)]) : []); };
   async function start() {
-    on = !!(await all())[me()]?.on; tell(); bus = new BroadcastChannel('biz_contracts'); bus.onmessage = async () => { if (using()) return; DB.contracts = (await Gate.get('biz_contracts')) || []; paint(); }; // 같은 PC의 다른 탭
-    if (!Gate.LIVE) return; sync(); setInterval(() => { if (!document.hidden) sync(); }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+    const st0 = (await all())[me()]; on = !!st0?.on; ids = new Set(Object.keys(st0?.base || {})); keep(); tell(); bus = new BroadcastChannel('biz_contracts'); bus.onmessage = async () => { if (using()) return; DB.contracts = (await Gate.get('biz_contracts')) || []; keep(); paint(); }; // 같은 PC의 다른 탭
+    if (!Gate.LIVE) return; sync(); setInterval(() => { if (!document.hidden) { sync(); Firm.load(); } }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   }
-  return { html, act, gone, soon, sync, start, get on() { return able(); } };
+  return { html, act, gone, soon, sync, start, own, wide, edits, paint, using, get snap() { return snap; }, get on() { return able(); } };
+})();
+/* 회사 전체 계약 가운데 이 PC에 없는 것. 이 PC에 저장하지 않고 화면을 열어 둔 동안에만 갖고 있는다.
+   관리자는 고칠 수 있고(그 직원의 계약에 바로 적는다), 직원은 보기만 한다. 서버 규칙은 office.php의 dealAll, dealEdit */
+const COPY = Symbol('copy');
+globalThis.Firm = (() => {
+  const S = Share, able = () => Gate.LIVE && Gate.me?.hosted && Gate.me.paperAll && Gate.me.deals;
+  let at = new Map(), tag = '', ver = 0, wait = 0, line = Promise.resolve(); // at: id → { c, of, who, v }
+  async function load() {
+    if (!able()) { if (at.size) { at = new Map(); tag = ''; Deals.paint(); } return; }
+    if (tab !== 'contracts' || Deals.using()) return; const was = ver, r = await Gate.call('dealAll', { tag }); if (r.error || was !== ver || Deals.using()) return;
+    if (r.off) { at = new Map(); tag = ''; return Deals.paint(); } tag = r.tag; if (r.same) return;
+    at = new Map(r.rows.map(w => { const c = S.unpack(w.id, w.v); if (!w.of) c[COPY] = true; return [w.id, { c, of: w.of || '', who: w.who, v: w.v }]; })); Deals.paint(); if (Gate.me.admin) flush();
+  }
+  // 고친 칸만 보낸다. 이 PC에 있는 직원 계약은 snap과, 없는 계약은 받은 값과 견준다
+  function soon() { if (!able()) return; clearTimeout(wait); wait = setTimeout(flush, 800); }
+  const flush = () => (line = line.then(push).catch(e => say(`계약을 서버에 저장하지 못했습니다: ${e.message}.`)));
+  async function push() {
+    const jobs = []; for (const [id, x] of at) { const here = DB.contracts.find(c => c.id === id); if (!x.of) continue; if (!here) jobs.push([x, x.c, x.v, v => { x.v = v; }]); else if (Gate.me.admin && Deals.snap.has(id)) jobs.push([x, here, Deals.snap.get(id), v => { Deals.snap.set(id, v); }]); }
+    for (const [x, c, was, done] of jobs) {
+      const v = S.pack(c), set = {}, del = Object.keys(was).filter(k => !(k in v)); for (const k in v) if (v[k] !== was[k]) set[k] = v[k]; if (!Object.keys(set).length && !del.length) continue;
+      ver++; const r = await Gate.call('dealEdit', { c: x.of, changes: [{ id: c.id, set, del }] }); if (r.error) throw Error(r.error); if (r.rows?.some(w => w.id === c.id && w.x)) { at.delete(c.id); tag = ''; say('그사이 삭제된 계약이라 저장하지 않았습니다.'); Deals.paint(); continue; } done(v);
+    }
+  }
+  const only = id => { const x = at.get(id); return x && !DB.contracts.some(c => c.id === id) ? x : null; };
+  function put(c) { const x = only(c.id); if (!x) return false; x.c = c; ver++; return true; }
+  // 지우기. 이 PC에 있는 직원 계약도 서버에서 함께 지운다
+  async function drop(id) { const x = at.get(id); if (!x?.of) return; clearTimeout(wait); ver++; const r = await Gate.call('dealEdit', { c: x.of, changes: [{ id, x: 1 }] }); if (r.error || r.denied) throw Error(r.error || '관리자가 삭제를 막아 두었습니다'); at.delete(id); tag = ''; }
+  return { load, soon, put, drop, get: id => only(id)?.c, of: id => at.get(id)?.of || '', who: id => at.get(id)?.who || '', list: () => [...at.keys()].map(id => only(id)?.c).filter(Boolean) };
 })();

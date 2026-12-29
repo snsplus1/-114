@@ -770,6 +770,36 @@ function deal_read(string $key): array
     $f = path('share', $key);
     return is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];
 }
+/* 회사 전체 계약. 직원별 계약(of: 고칠 때 쓸 직원 코드)을 모으고, 아직 거기에 없는 것은 PC가 올린 사본에서 보기만 하게 더한다.
+   tag가 같으면 바뀐 것이 없다 */
+function deal_all(array $store, string $oid, string $tag): array
+{
+    $quick = substr(hash('sha256', json_encode([$store['deals'] ?? [], array_map(fn($c) => $c['at'] ?? 0, $store['copies'])])), 0, 16);
+    if ($tag !== '' && strncmp($tag, $quick . '.', 17) === 0) return ['ok' => true, 'same' => true, 'tag' => $tag];
+    $name = fn(string $c): string => $c === '관리자' ? '관리자' : (string) ($store['staff'][$c]['name'] ?? $c);
+    $rows = [];
+    $dead = [];
+    foreach (array_map('strval', array_keys($store['deals'] ?? [])) as $c) foreach (deal_read(deal_key($oid, $c))['rows'] ?? [] as $i => $row) {
+        $i = (string) $i;
+        if (!empty($row['x'])) { $dead[$i] = 1; continue; }
+        if (isset($rows[$i]) && json_decode($row['v']['staff'] ?? '""', true) !== $c) continue; // 두 직원에게 있으면 담당 직원의 것
+        $rows[$i] = ['id' => $i, 'of' => $c, 'who' => $name($c), 'v' => (object) $row['v']];
+    }
+    $late = [];
+    foreach (array_map('strval', array_keys($store['copies'])) as $dev) foreach (copy_read($oid, $dev)['contracts'] ?? [] as $c) {
+        $i = is_array($c) ? str($c, 'id') : '';
+        if (!preg_match('/^[\w-]{1,80}$/D', $i) || isset($rows[$i]) || isset($dead[$i])) continue;
+        if (isset($late[$i]) && $late[$i]['e'] >= str($c, 'edited')) continue;
+        $v = [];
+        foreach ($c as $k => $x) if ($k !== 'id' && preg_match('/^(?!__)\w{1,40}$/D', (string) $k)) $v[$k] = json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $w = str($c, 'staff');
+        $late[$i] = ['e' => str($c, 'edited'), 'row' => ['id' => $i, 'who' => $w !== '' ? $name($w) : (str($c, 'by') ?: $store['copies'][$dev]['who']), 'v' => (object) $v]];
+    }
+    $rows = array_merge(array_values($rows), array_column($late, 'row'));
+    $sum = substr(hash('sha256', (string) json_encode($rows)), 0, 16);
+    if (substr($tag, 17) === $sum) return ['ok' => true, 'same' => true, 'tag' => "$quick.$sum"];
+    return ['ok' => true, 'tag' => "$quick.$sum", 'rows' => $rows];
+}
 // 그만둔 직원의 계약은 대표 관리자의 계약으로 옮긴다. 옮기지 못하면 false
 function deal_hand(array &$store, string $oid, string $code, callable $id): bool
 {
@@ -1016,7 +1046,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'me' && $phone) $store['sessions'][$tok]['exp'] = $now + 30 * 24 * HOUR; // 쓰는 동안은 다시 묻지 않는다
     if ($a === 'me') $keys = secret_open(read_file($list)['keys'] ?? '');
     if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'boss' => $admin && !$owner, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => $store['shop'] ?? null, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
+        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => $store['shop'] ?? null, 'share' => !empty($store['share']['on']), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'shopSave') { // 휴대폰의 보고서와 서약서에 넣을 사무소 정보
         if (!$owner || empty($store['consent']['ok'])) return $bad('대표 관리자만 할 수 있습니다');
@@ -1158,6 +1188,25 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         unset($r['photoDrop']);
         return $r;
     }
+    if ($a === 'dealAll') { // 회사 전체 계약. 관리자와, 관리자가 전체 보기를 준 직원만
+        if (empty($store['consent']['ok'])) return ['ok' => true, 'off' => true];
+        if (!$admin && ($me['paper'] ?? null) !== 'all') return ['ok' => true, 'off' => true, 'ban' => true];
+        return deal_all($store, $oid, str($req, 'tag'));
+    }
+    if ($a === 'dealEdit') { // 관리자가 직원의 계약을 고치거나 지운다. 직원은 자기 것만
+        $c = str($req, 'c');
+        if (empty($store['consent']['ok']) || (!$admin && ($c !== $code || empty($me['paper'])))) return $bad('본인이 쓴 계약만 고칠 수 있습니다');
+        if (!isset($store['deals'][$c])) return $bad('없는 계약입니다');
+        $list = [];
+        foreach (is_array($req['changes'] ?? null) ? $req['changes'] : [] as $x) if (is_array($x)) { unset($x['n']); $list[] = $x; } // 새 계약은 만들지 않는다
+        $box = ['share' => $store['deals'][$c]];
+        $r = share($box, ['epoch' => $box['share']['epoch'], 'since' => (string) $box['share']['rev'], 'changes' => $list], $now, deal_key($oid, $c), $code, $admin, !empty($me['noDel']));
+        $store['deals'][$c] = $box['share'];
+        if (!empty($r['reset'])) return $bad('계약을 다시 받는 중입니다. 잠시 뒤 다시 해 주세요');
+        if (empty($r['error']) && empty($r['denied']) && $c !== $code) foreach ($list as $x) if (!empty($x['x'])) $log($code, '직원 ' . $c . '의 계약을 삭제했습니다');
+        unset($r['photoDrop']);
+        return $r;
+    }
     if (strncmp($a, 'nv', 2) === 0) return naver_job($store, $req, $now, $oid, $a, $code, $phone);
 
     if ($a === 'webPic') { // 함께 보는 물건에 적힌 사진 주소만 받는다
@@ -1227,7 +1276,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $use = !empty($req['use']);
         $excel = !empty($req['excel']);
         $noDel = isset($req['noDel']) ? !empty($req['noDel']) : !empty($old['noDel']); // 예전 프로그램은 이 칸을 보내지 않는다
-        $paper = isset($req['paper']) ? !empty($req['paper']) : ($old['paper'] ?? null); // 계약서 권한. null은 아직 고르지 않음
+        $paper = isset($req['paper']) ? ($req['paper'] === 'all' ? 'all' : !empty($req['paper'])) : ($old['paper'] ?? null); // 계약서 권한. null: 아직 고르지 않음, false: 못 씀, true: 본인 계약만, all: 회사 전체 보기
         $docs = $old['docs'] ?? [];
         $job = $old['job'] ?? '';
         if (is_array($req['docs'] ?? null)) { // 휴대폰에서 받을 서약서와 계약 형태
@@ -1238,7 +1287,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'paper' => $paper, 'docs' => $docs, 'job' => $job];
         if ($pw !== '' || !$use || $was !== $up) $kick($c); // 권한이 바뀌면 다시 로그인한다
         if ($pw !== '') unset($store['fails'][$c]);
-        $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ', 계약서 ' . ($up || $paper ? '가능' : '못 함') . ($up ? ', 관리자 권한' : '') . ')');
+        $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ', 계약서 ' . ($up ? '모두' : ($paper === 'all' ? '회사 전체 보기' : ($paper ? '본인 것만' : '못 함'))) . ($up ? ', 관리자 권한' : '') . ')');
         return ['ok' => true];
     }
     if ($a === 'staffDelete') {
