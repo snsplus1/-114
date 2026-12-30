@@ -34,7 +34,7 @@ small{color:var(--soft);font-weight:400;font-size:15px}.help{color:var(--soft);f
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}dl{display:grid;grid-template-columns:112px 1fr;margin:10px 0}dt,dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}dt{color:var(--soft)}dd{white-space:pre-wrap}
 .err{color:var(--err);font-weight:700}
 dialog{width:min(94vw,560px);border:0;border-radius:8px;padding:18px;color:var(--ink)}dialog::backdrop{background:#000a}#big{width:auto;max-width:98vw;padding:8px}#big img{display:block;max-width:94vw;max-height:80vh;margin-bottom:8px}
-.tabs{position:sticky;top:64px;z-index:2;display:flex;background:#fff;border-bottom:1px solid var(--line)}.tabs button{flex:1;border:0;border-radius:0;border-bottom:4px solid transparent}.tabs [aria-current]{border-color:var(--deep);color:var(--deep)}
+.tabs{position:sticky;top:64px;z-index:2;display:flex;background:#fff;border-bottom:1px solid var(--line)}.tabs button{flex:1 1 auto;padding-inline:4px;border:0;border-radius:0;border-bottom:4px solid transparent}.tabs [aria-current]{border-color:var(--deep);color:var(--deep)}
 .marks{display:grid;gap:10px;margin:12px 0}.marks button{min-height:56px;font-size:18px}.log{list-style:none;margin:10px 0;padding:0}.log li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.log .see{padding:0;border:0;min-height:0;margin-left:auto}.log img{display:block;width:72px;height:54px;object-fit:cover;border-radius:5px;background:var(--tint)}
 .goals{list-style:none;margin:0;padding:0}.goals li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.goals small{display:block}.goals progress{grid-column:1/-1;width:100%;height:10px;accent-color:var(--deep)}.goals .step{display:flex;align-items:center;gap:10px}.goals .step button{width:52px;padding:0;font-size:22px}
 #alarm{position:sticky;top:0;z-index:4;padding:12px 16px;background:var(--ink);color:#fff}#alarm p{margin:0 0 8px;font-weight:700}#alarm button{margin-right:8px}
@@ -53,18 +53,24 @@ header,.tabs,.foot{background:var(--fill);color:var(--on);border:0}header button
 .foot .main{border-color:#fff;background:#fff;color:var(--deep)}:is(header,.tabs,.foot) :focus-visible{outline-color:var(--on)}:is(.pic,.shots .see,.shots img,.log img){background:#e9ecf0}
 .say1{white-space:pre-wrap}#asks .docs{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px}#asks .docs li:last-child{border:0}#asks .docs li>div{flex:1}
 .box{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px}.box li:last-child{border:0}.docs li>div:first-child:not(.row){flex:1 1 200px}.two2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.stars{display:block;color:#8a5a00;font-weight:600}.tabs button{padding:8px 2px;white-space:nowrap}.foot.many{flex-wrap:wrap;gap:8px}.foot.many button{flex:1 1 28%;min-height:42px;padding:6px 4px}.foot.many .main{flex:1 1 100%;max-width:none}main:has(.foot.many){padding-bottom:84px}.fillbox{flex:1;overflow:auto}.list.plain small{display:block}body:has(.foot.many) #say{bottom:calc(190px + env(safe-area-inset-bottom))}
+/* 지도 보기 */
+.abar{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.abar label{margin:0}.abar :is(label:first-child,[data-clear],[data-cond]){grid-column:1/-1}.abar.shut>:not(label:first-child,[data-cond]){display:none}.abar fieldset{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0;padding:0;border:0}.abar legend{padding:0;font-weight:700}.abar fieldset:disabled{opacity:.6}
+.atlas{margin-top:12px}.amap{position:relative;height:52vh;min-height:280px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e9ecf0}.amap iframe{display:block;width:100%;height:100%;border:0}.anote{position:absolute;inset:0 0 auto;margin:0;padding:12px 14px;background:#fff}
+.ahead{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;margin:14px 0 10px}.ahead small{flex-basis:100%}.alist{list-style:none;margin:0;padding:0;display:grid;gap:10px}.alist li{display:flex;border:1px solid var(--line);border-radius:12px;background:#fff}.alist .amore{justify-content:center;padding:14px}
+.acard{flex:1;display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:10px 4px 10px 10px;border:0;background:none;text-align:left;font-weight:400}.acard :is(b,small,span+span>span){display:block}.apic{display:grid;place-items:center;width:84px;height:72px;border-radius:8px;overflow:hidden;background:#e9ecf0;color:var(--soft);font-size:14px}.apic img{width:100%;height:100%;object-fit:cover}.aact{display:flex;flex-direction:column;gap:6px;justify-content:center;padding:8px}.aact button{padding:6px 8px;min-width:44px}
 dialog{border-radius:14px}#say,.pad{border-radius:10px}
 </style>
 </head>
 <body>
 <header><h1 id="brand">세븐매물관리</h1><div class="acts"><button type="button" id="tone">색상</button><button type="button" id="out" hidden>로그아웃</button></div></header>
-<div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="calls">통화</button><button type="button" data-p="clients">고객</button><button type="button" data-p="todo">할 일</button></nav>
+<div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="map">지도</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="calls">통화</button><button type="button" data-p="clients">고객</button><button type="button" data-p="todo">할 일</button></nav>
 <main id="view"><p>불러오는 중입니다.</p></main>
 <p id="say" role="status"></p>
 <dialog id="big"></dialog><dialog id="ask"></dialog><dialog id="addr"></dialog><dialog id="tones"></dialog><dialog id="bell"></dialog>
 <script nonce="__NONCE__">/*__WORK__*/</script>
 <script nonce="__NONCE__">/*__PAPER__*/</script>
 <script nonce="__NONCE__">/*__CALLS__*/</script>
+<script nonce="__NONCE__">/*__ATLAS__*/</script>
 <script nonce="__NONCE__">globalThis.RankCore ||= { esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`) };/*__FORMS__*/</script>
 <script nonce="__NONCE__">
 (() => {
@@ -147,6 +153,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     if (document.hidden || !me || busy) return; live(); ring(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'callsAll', 'books', 'admin', 'people']) me[k] = r[k]; if (me?.books) await both(); if (!me) return; if (me) brand(); $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
     if (['calls', 'clients'].includes(page)) { const at = page, r = await both(); if (me && page === at && r.seen && !opened()) { $('#add').parentNode.hidden = !me.books; at === 'calls' ? callBody() : userBody(); } return; }
     if (page === 'deals' && me) { const r = await dsync(), f = await fsync(); if (page === 'deals' && me && !me.deals) { $('#dtab').hidden = true; say(r.error + '.'); return list(); } if (page === 'deals' && me && (r.seen || f.seen)) dealBody(); return; }
+    if (me && page === 'map') { const r = await sync(); if (me && page === 'map' && r.seen) Atlas.refresh(); return; }
     if (!me || page !== 'list') return; const was = me.share, r = await sync(); if (page === 'list' && me && (r.seen || was !== me.share)) body(); }
 
   // ---------- 사진 ----------
@@ -171,11 +178,17 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   // ---------- 목록과 보기 ----------
   const mark = p => document.querySelectorAll('#tabs button').forEach(b => (b.dataset.p === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   function list() {
-    page = 'list'; mark('list'); fresh.clear();
+    if (from === 'map' && page === 'show') { from = 'list'; return atlas(); } from = 'list'; page = 'list'; mark('list'); fresh.clear();
     $('#tabs').hidden = false; view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="wide">순서<select id="o">${W.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${k ? t : '최근 고친순'}</option>`).join('')}</select></label><label class="wide">즐겨찾기<select id="fv">${P.favOpts([...rows.values()], me.code, favs, esc)}</select></label></div><div class="row" id="fdRow" hidden><button type="button" id="fd">이 별칭 삭제</button></div>${me.nv || me.admin ? `<div class="row">${me.nv ? '<button type="button" id="nv">매물번호로 보고서</button>' : ''}${me.admin ? '<button type="button" id="shop">사무소 정보</button>' : ''}</div>` : ''}<div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
     $('#q').oninput = e => { find = e.target.value; many = 60; body(); }; $('#s').onchange = e => { state = e.target.value; many = 60; body(); }; $('#o').onchange = e => { order = e.target.value; many = 60; body(); }; const fdShow = () => { $('#fdRow').hidden = !P.favMine([...rows.values()], me.code, favs).length; }; fdShow(); $('#fd').onclick = () => favDrop(() => { if (page === 'list') list(); }); $('#fv').onchange = e => { favs = e.target.value; many = 60; fdShow(); body(); }; $('#add').onclick = () => edit(null); if (me.nv) $('#nv').onclick = () => naver(); if (me.admin) $('#shop').onclick = shopEdit; body(); scrollTo(0, top);
   }
   let many = 60, top = 0, order = '', favs = '';
+  // 지도 보기: 로그인한 직원에게만, 우리 업소의 물건만 나온다. 물건을 보고 ‘목록’을 누르면 지도로 돌아온다
+  let from = 'list';
+  function atlas() {
+    page = 'map'; mark('map'); $('#tabs').hidden = false; if (!me.share) { view.innerHTML = '<h2>지도 보기</h2><p>관리자가 PC 프로그램의 설정에서 ‘물건 함께 보기’를 켜면 여기에 물건이 나타납니다.</p>'; return; }
+    view.innerHTML = '<div id="atlas"></div>'; Atlas.open($('#atlas'), { src: '?pins', live: true, small: true, props: () => [...rows.values()], home: O(me.shop).addr, me: me.code, types: TYPES, states: STATES, full, price, esc, pic: p => { const s = pics(p); return s.length ? img(s[0], '') : ''; }, look, open: p => { from = 'map'; show(p.id); }, fav: p => favAsk(p, Atlas.refresh) }); scrollTo(0, 0);
+  }
   function body() {
     const el = $('#body'); if (!el) return; $('#add').parentNode.hidden = !me.share;
     if (!me.share) { el.innerHTML = `<h3>함께 보기가 꺼져 있습니다</h3><p>관리자가 PC 프로그램의 설정에서 ‘물건 함께 보기’를 켜면 여기에 물건이 나타납니다.</p>`; return; }
@@ -738,7 +751,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     let s = await reg.pushManager.getSubscription(); if (s && !quiet) { await s.unsubscribe(); s = null; } s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); const j = s.toJSON(), r = await call('pushSet', { e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth }); if (r.error) throw Error(r.error);
     me.push = true; localStorage.alarm = '1'; return '알림을 켰습니다.';
   }
-  $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; p === 'todo' ? todo() : p === 'calls' ? callList() : p === 'clients' ? userList() : p === 'deals' ? dealList() : list(); };
+  $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; from = 'list'; p === 'map' ? atlas() : p === 'todo' ? todo() : p === 'calls' ? callList() : p === 'clients' ? userList() : p === 'deals' ? dealList() : list(); };
   // 휴대폰의 뒤로(취소) 버튼: 화면 깊이만큼 방문 기록을 쌓아, 누를 때마다 앱을 닫지 않고 한 단계씩 돌아간다.
   // 크롬은 손을 대지 않고 쌓은 기록을 건너뛰므로 누를 때 쌓는다. 새로고침해도 기록은 남아 있다
   const DEPTH = { todo: 2, show: 2, sign: 2, naver: 2, deals: 2, calls: 2, clients: 2, call: 3, client: 3, callEdit: 4, clientEdit: 4, edit: 3, report: 3, deal: 3, dealEdit: 4, deed: 4 }, opened = () => document.querySelector('dialog[open]');

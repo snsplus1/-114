@@ -32,6 +32,43 @@ const PUSH_HOST = '/^https:\/\/([\w-]+\.)*(fcm\.googleapis\.com|push\.services\.
 const HOUR = 3600000;
 const GUARD = "<?php http_response_code(404); exit; ?>\n";
 
+// 여러 매물 지도의 동작. 가까운 매물은 묶어 건수로 보이고, 좌표가 없는 매물은 주소로 찾아 프로그램에 알려 준다
+const PINS = <<<'JS'
+(function(){
+var P=[],M=[],map=null,moved=false,sel='',turn=0,W={},box=document.getElementById('box'),post=function(d){d.seven='pins';parent.postMessage(d,'*')};
+if(!window.naver||!naver.maps||!naver.maps.Map)return post({error:'load'});
+var N=naver.maps,LL=function(p){return new N.LatLng(p.y,p.x)},h=function(t){return String(t).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})};
+function start(){if(map)return;map=new N.Map(box,{center:new N.LatLng(37.5444,127.0557),zoom:14,minZoom:6,zoomControl:true,zoomControlOptions:{position:N.Position.RIGHT_TOP}});N.Event.addListener(map,'idle',seen);['pointerdown','wheel','touchstart'].forEach(function(k){box.addEventListener(k,function(){moved=true},{capture:true,passive:true})})}
+function edge(){var b=map.getBounds(),s=b.getSW(),n=b.getNE();return [s.lng(),s.lat(),n.lng(),n.lat()]}
+function seen(){draw();post({box:edge()})}
+function draw(){
+ M.forEach(function(m){m.setMap(null)});M=[];
+ var b=edge(),dx=(b[2]-b[0])*.05,dy=(b[3]-b[1])*.05,G=[],pr=map.getProjection();
+ P.forEach(function(p){if(!p.x||p.x<b[0]-dx||p.x>b[2]+dx||p.y<b[1]-dy||p.y>b[3]+dy)return;var o=pr.fromCoordToOffset(LL(p)),g=null;
+  for(var i=0;i<G.length;i++)if(Math.abs(G[i].o.x-o.x)<64&&Math.abs(G[i].o.y-o.y)<34){g=G[i];break}
+  if(g)g.l.push(p);else G.push({o:o,l:[p]})});
+ G.forEach(function(g){var p=g.l[0],n=g.l.length,on=g.l.some(function(q){return q.id===sel}),c=n>1?' many':p.k==='월세'?' r':p.k==='전세'?' j':'';
+  var x=0,y=0;g.l.forEach(function(q){x+=q.x/n;y+=q.y/n});
+  var m=new N.Marker({position:new N.LatLng(y,x),map:map,zIndex:on?99:n>1?50:10,icon:{content:'<div class="pin'+c+(on?' on':'')+'">'+(n>1?n:(p.s?'★ ':'')+h(p.t))+'</div>',anchor:new N.Point(0,0)}});
+  N.Event.addListener(m,'click',function(){var far=g.l.some(function(q){return Math.abs(q.x-p.x)>2e-5||Math.abs(q.y-p.y)>2e-5});
+   if(n>1&&far&&map.getZoom()<19){map.morph(new N.LatLng(y,x),Math.min(map.getZoom()+2,20));return}
+   sel=p.id;draw();post({pick:g.l.map(function(q){return q.id})})});M.push(m)})}
+function fit(){var l=P.filter(function(p){return p.x});if(!l.length)return;var up=function(m,n){return m-n},X=l.map(function(p){return +p.x}).sort(up),Y=l.map(function(p){return +p.y}).sort(up),k=l.length>20?Math.floor(l.length*.05):0,z=l.length-1-k,a=X[k],b=X[z],c=Y[k],d=Y[z]; // 멀리 떨어진 몇 건 때문에 지도가 너무 작아지지 않게 한다
+
+ if(b-a<.002&&d-c<.002){map.setCenter(new N.LatLng((c+d)/2,(a+b)/2));map.setZoom(17)}else map.fitBounds(new N.LatLngBounds(new N.LatLng(c,a),new N.LatLng(d,b)),{top:50,right:50,bottom:50,left:50})}
+function ask(q,done){var k=JSON.stringify(q);if(k in W)return done(W[k]);if(q.x)return done([q.x,q.y]);if(!N.Service)return done(null);
+ N.Service.geocode({query:q.addr},function(st,r){if(st!==N.Service.Status.OK&&st!==N.Service.Status.ZERO_RESULT&&st!==200)return done(null);var a=r&&r.v2&&r.v2.addresses&&r.v2.addresses[0],ok=a&&(!q.exact||(a.addressElements||[]).some(function(e){return (e.types||[]).indexOf('LAND_NUMBER')>=0&&e.longName}));done(W[k]=ok?[+a.x,+a.y]:0)})}
+function find(was){
+ var my=++turn,todo=P.filter(function(p){return !p.x&&p.q}),i=0,busy=0,F={},n=0,flush=function(end){var had=n;if(n)post({found:F});F={};n=0;if(end&&was&&!moved&&had)fit();if(had)seen()};
+ function next(){if(my!==turn)return;if(i>=todo.length){if(!busy)flush(true);return}var p=todo[i++],j=0;busy++;
+  (function go(){ask(p.q[j],function(a){if(my!==turn)return;if(a){p.x=a[0];p.y=a[1];F[p.id]=a;n++}else if(a===0&&++j<p.q.length)return go();else if(a===0){F[p.id]=0;n++}busy--;if(n>=20)flush();next()})})()}
+ for(var c=0;c<4;c++)next()}
+addEventListener('message',function(e){var d=e.data;if(e.source!==parent||!d||d.seven!=='pins')return;start();
+ if(d.pins){P=d.pins;sel='';if(d.fit){moved=false;fit()}seen();find(d.fit)}
+ if(d.go){var p=P.filter(function(p){return p.id===d.go})[0];if(p&&p.x){sel=p.id;if(map.getZoom()<17)map.setZoom(17);map.setCenter(LL(p));draw()}}});
+post({ready:1})})()
+JS;
+
 ini_set('display_errors', '0');
 @ini_set('memory_limit', '512M');
 header('X-Content-Type-Options: nosniff');
@@ -49,7 +86,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     if (isset($_GET['state'])) drive_back();
     if (isset($_GET['form']) && isset(FORMS[str($_GET, 'form')])) { header('Content-Type: image/png'); header('Cache-Control: max-age=86400'); echo base64_decode(FORMS[str($_GET, 'form')]); exit; }
     if (isset($_GET['tick'])) { bell_tick(); header('Content-Type: text/plain'); echo 'ok'; exit; } // 호스팅의 예약 작업(Cron)이 1분마다 부른다
-    foreach (['addr', 'map', 'sw', 'manifest', 'icon'] as $k) if (isset($_GET[$k])) page($k);
+    foreach (['addr', 'map', 'pins', 'sw', 'manifest', 'icon'] as $k) if (isset($_GET[$k])) page($k);
     header('Content-Type: text/plain; charset=utf-8');
     echo is_writable(__DIR__) ? '세븐매물관리프로그램이 저절로 연결하는 주소입니다. 여기서 하실 일은 없습니다.' : '이 폴더에 파일을 저장할 수 없습니다. 폴더 권한을 755로 바꿔 주세요.';
     exit;
@@ -89,6 +126,11 @@ JS;
     }
     $id = secret_open(read_file(path('list', office_id(TOKEN)))['keys'] ?? '')['nid'] ?? '';
     header("Content-Security-Policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self' chrome-extension:");
+    if ($k === 'pins') { // 여러 매물을 올리는 지도. 매물은 이 화면을 띄운 프로그램이 넘기고, 서버는 매물을 싣지 않는다
+        echo $head . '<title>매물 지도</title><style>.pin{position:absolute;transform:translate(-50%,-100%);padding:3px 8px;border:2px solid #fff;border-radius:8px;background:#1a4fb8;color:#fff;font:700 14px/1.35 "Malgun Gothic",sans-serif;white-space:nowrap;box-shadow:0 1px 5px #0007;cursor:pointer}.pin.r{background:#0b6b4f}.pin.j{background:#7a4300}.pin.on{background:#c0151c;z-index:9}.pin.many{transform:translate(-50%,-50%);min-width:42px;height:42px;padding:0 8px;box-sizing:border-box;border-radius:21px;line-height:38px;text-align:center;font-size:16px;background:#14181f}</style><div id="box"></div>'
+            . '<script>window.navermap_authFailure=function(){parent.postMessage({seven:"pins",error:"auth"},"*")}</script>' . ($id === '' ? '' : '<script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' . rawurlencode($id) . '&submodules=geocoder"></script>') . '<script>' . PINS . '</script></html>';
+        exit;
+    }
     echo $head . '<title>지도</title><div id="box"><p id="say">' . ($id === '' ? '지도가 아직 준비되지 않았습니다.' : '지도를 여는 중입니다.') . '</p></div>';
     if ($id !== '') echo '<script>window.navermap_authFailure=function(){document.getElementById("box").innerHTML="<p id=say>네이버 지도 인증에 실패했습니다. 프로그램 관리자가 네이버 클라우드에 등록한 주소를 확인해야 합니다.</p>";parent.postMessage({seven:"map",error:"auth"},"*")}</script>'
         . '<script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' . rawurlencode($id) . '&submodules=geocoder"></script><script>'

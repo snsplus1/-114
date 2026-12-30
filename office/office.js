@@ -193,10 +193,14 @@ const V = {
     list: () => table(['계약일', '물건', '거래', '금액', '당사자', '잔금일', '상태', '서류와 할 일'], shown('contracts').map(c => `<tr class="k"><td class="r">${esc(c.date)}${Gate.me.paperAll ? `<small>${esc(writer(c))}</small>` : ''}</td><td><b>${esc(F.full(c.prop))}</b></td>${td(c.trade)}<td class="r">${esc(price(c))}</td><td>${esc(F.names(c, 0))}<small>${esc(F.names(c, 1))}</small>${c.agents?.length ? '<small>공동중개</small>' : ''}</td>${td(c.restDate)}${td(c.state)}<td><div class="row">${!Deals.edits(c) ? `${btn('paper', c.id, '계약서 보기')}${btn('explain', c.id, '확인설명서 보기')}<small>${c[COPY] && Gate.me.admin ? '그 직원 PC가 새 버전으로 켜지면 고칠 수 있습니다' : '보기만 할 수 있습니다'}</small>` : `${btn('paper', c.id, '계약서')}${btn('explain', c.id, '확인설명서')}${btn('fixed', c.id, `확정일자${c.fixed?.length ? ` ${c.fixed.length}` : ''}`)}${btn('receipt', c.id, '영수증')}${btn('agree', c.id, '동의서')}${btn('proxy', c.id, '위임장')}${btn('edit', c.id, '수정')}${dropBtn(c.id)}`}</div></td></tr>`), find || state ? '조건에 맞는 계약이 없습니다.' : '작성한 계약이 없습니다. 물건관리에서 ‘계약서 쓰기’를 눌러도 됩니다.') },
 };
 V.calls = CallUI;
+// 지도 보기: 우리 업소의 물건만 넘긴다. 즐겨찾기는 물건관리와 같은 것을 쓴다
+const atlas = () => Atlas.open(view, { src: `${SRV || Gate.SERVER}?pins`, live: Gate.LIVE, props: () => DB.props, home: DB.shop.addr, me: Gate.me.code, types: RankCore.TYPES, states: PROP[0][1][0][2], full: F.full, price, esc,
+  pic: p => { const l = Photos.srcs(p); return l.length ? Photos.img(l[0], '') : ''; }, open: viewProp, fav: favAsk, extra: MAP.cfg.url && Gate.LIVE ? `<a class="btn" href="${safe(MAP.cfg.url)}" target="_blank" rel="noopener">손님용 세븐지도 열기</a>` : '' });
 function draw() {
   if (tab === 'admin' || tab === 'staff') return admin();
   if (tab === 'work') return WorkUI.draw();
   if (tab === 'biz') return Biz.draw();
+  if (tab === 'atlas') return atlas();
   if (tab === 'contracts' && !canDeal()) { view.innerHTML = `<p class="empty">${NODEAL}.</p>`; return; }
   if (!$('#list')) view.innerHTML = V[tab].top();
   $('#list').innerHTML = V[tab].list(); V[tab].side?.();
@@ -216,7 +220,7 @@ view.addEventListener('input', e => { if (e.target.id === 'find') find = e.targe
 const star = p => { const l = Paper.favs(p); return l.length ? `<small class="stars">${l.map(f => `★ ${esc(f.n)} (${esc(f.by)})`).join('<br>')}</small>` : ''; };
 const favOn = p => !!p[Paper.favKey(Gate.me.code)]?.n;
 const favBox = () => `<select id="favBox" aria-label="즐겨찾기">${Paper.favOpts(DB.props, Gate.me.code, favs, esc)}</select><button type="button" data-act="favDrop"${Paper.favMine(DB.props, Gate.me.code, favs).length ? '' : ' hidden'}>이 별칭 삭제</button>`;
-const favDraw = () => { if (tab !== 'props' || !$('#list')) return; $('#list').innerHTML = V.props.list(); if ($('#favBox')) $('#favBox').innerHTML = Paper.favOpts(DB.props, Gate.me.code, favs, esc); favBtn(); }, favBtn = () => { const b = $('[data-act=favDrop]'); if (b) b.hidden = !Paper.favMine(DB.props, Gate.me.code, favs).length; };
+const favDraw = () => { if (tab === 'atlas') return Atlas.refresh(); if (tab !== 'props' || !$('#list')) return; $('#list').innerHTML = V.props.list(); if ($('#favBox')) $('#favBox').innerHTML = Paper.favOpts(DB.props, Gate.me.code, favs, esc); favBtn(); }, favBtn = () => { const b = $('[data-act=favDrop]'); if (b) b.hidden = !Paper.favMine(DB.props, Gate.me.code, favs).length; };
 async function favDrop() {
   const how = favs, k = Paper.favKey(Gate.me.code), l = Paper.favMine(DB.props, Gate.me.code, how); if (!l.length) return;
   if (!await Gate.form(`<h2>이 별칭을 삭제할까요?</h2><p>내가 <b>${esc(how.slice(2))}</b> 별칭으로 저장한 즐겨찾기 <b>${l.length}건</b>을 삭제합니다.</p><p class="help">물건은 지우지 않습니다. 다른 직원이 저장한 즐겨찾기도 그대로 남습니다.</p>`, async () => ({ ok: true }), true)) return;

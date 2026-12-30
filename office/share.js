@@ -79,7 +79,7 @@ globalThis.Share = (() => {
     if (changed) paint();
     if (denied) say('등록한 직원이나 관리자만 삭제할 수 있어 물건을 되돌렸습니다.');
   }
-  const paint = () => { const el = document.querySelector('#list'); if (tab === 'props' && el) el.innerHTML = V.props.list(); };
+  const paint = () => { if (tab === 'atlas') return Atlas.refresh(); const el = document.querySelector('#list'); if (tab === 'props' && el) el.innerHTML = V.props.list(); };
   async function start() {
     bus = new BroadcastChannel('biz_props'); bus.onmessage = async () => { DB.props = (await Gate.get('biz_props')) || []; paint(); }; // 같은 PC의 다른 탭
     st = await load(); if (!able()) return;

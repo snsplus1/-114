@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw3RfvV1E2kMDkfphf2s4sQFGlSirxAlR/hSawo8lKHgTZ1NPmZAvZZcnimUwRYSa/Gpw+vsaC5SR41pAtRDZnKAliesoes9sO0l7Sr5bseNn8WctqqkAqqgILWxJ6tpN7FLcOuRU5OJZJelcqO6JhF5vTopJ6JTO5xPAeVFUMx0x/B9Z4kptQ0vmR8a8KEV7RoxePSACxHGp/eM88Zp1X+EtSulyZHQgj52clpZ+XO4tqXzbJy9lLaUpzdgTawU0btZntxRu9aC1OUmtwAMF6BZGt34fM5dNu5N+izn4VNPVeES6lbfH4sPiWdB4ZpLAoRQCzqbx3jOzARWPe/mJOwIDAQAB",
   "name": "세븐매물관리프로그램",
-  "version": "2.30.0",
+  "version": "2.31.0",
   "description": "네이버 매물 순위체크, 물건·고객·통화·계약 관리와 계약서 출력을 한곳에서 합니다.",
   "minimum_chrome_version": "116",
   "permissions": [
