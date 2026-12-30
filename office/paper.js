@@ -20,13 +20,23 @@ globalThis.Paper = (() => {
   }
   // 네이버 설명에서 ‘주요 매물 정보’의 목록만 남긴다. 없으면 전체를 쓴다
   const item = l => /^\s*(✅|☑️?|✔️?|-|•|·)/.test(l) && /[:：]/.test(l), label = l => l.replace(/^\s*(✅|☑️?|✔️?|-|•|·)\s*/, '').split(/[:：]/)[0].trim();
-  function brief(text) {
-    const l = String(text || '').replace(/\r/g, '').split('\n'), s = l.findIndex(x => /주요\s*매물\s*정보/.test(x)); let a = s >= 0 ? s + 1 : l.findIndex(item); if (a < 0) return String(text || '').trim();
-    while (a < l.length && !l[a].trim()) a++; let e = a; while (e < l.length && item(l[e])) e++;
-    return e === a ? String(text || '').trim() : l.slice(s >= 0 ? s : a, e).filter(x => !item(x) || /[:：].*[가-힣A-Za-z0-9]/.test(x)).map(x => x.trim()).join('\n');
+  function split(text) { // [목록 앞의 문구, 목록, 목록 뒤의 반복문구]
+    const l = String(text || '').replace(/\r/g, '').split('\n'), whole = ['', String(text || '').trim(), ''], s = l.findIndex(x => /주요\s*매물\s*정보/.test(x)); let a = s >= 0 ? s + 1 : l.findIndex(item); if (a < 0) return whole;
+    while (a < l.length && !l[a].trim()) a++; let e = a; while (e < l.length && item(l[e])) e++; if (e === a) return whole;
+    const top = s >= 0 ? s : a; return [l.slice(0, top).join('\n').trim(), l.slice(top, e).filter(x => !item(x) || /[:：].*[가-힣A-Za-z0-9]/.test(x)).map(x => x.trim()).join('\n'), l.slice(e).join('\n').trim()];
   }
+  const brief = text => split(text)[1];
   // 설명에서 뺀 항목을 지운 글과, 넣고 뺄 수 있는 항목 이름
   function words(text, hide) { const l = brief(text).split('\n').filter(x => x.trim()), its = l.filter(x => /[:：]/.test(x)), shown = l.filter(x => !/[:：]/.test(x) || !hide.includes(label(x))); return { items: its.map(label), text: its.length && !shown.some(x => /[:：]/.test(x)) ? '' : shown.join('\n') }; }
+
+  /* 보고서에 넣을 설명. set.desc, set.head, set.tail은 설명, 앞 문구, 마지막 반복문구를 넣을지다.
+     앞 문구는 물건마다 달라 그 매물의 것을 먼저 쓰고, 마지막 반복문구는 사무소 정보에 적어 둔 것(shop.rep2)을 먼저 쓴다.
+     다른 업소가 올린 매물이면 그 업소의 문구는 쓰지 않는다. lack은 넣기로 했지만 적어 둔 글이 없는 것 */
+  function said(text, set, shop, p) {
+    const m = p.map || {}, o = p.office || (m.office_name ? { name: m.office_name, owner: m.agent_name, tel: m.office_tel } : null), [h, , t] = !o || same(shop, o) ? split(text) : ['', '', ''], w = words(text, set.hide), body = set.desc ? w.text : '';
+    const head = h || String(shop.rep1 || '').trim(), tail = String(shop.rep2 || '').trim() || t, again = s => { const l = s.split('\n').find(x => x.trim()); return !!l && body.includes(l.trim()); }; // 설명에 이미 있으면 두 번 넣지 않는다
+    return { items: w.items, text: [set.head && !again(head) && head, body, set.tail && !again(tail) && tail].filter(Boolean).join('\n\n'), lack: [set.head && !head && '앞 문구', set.tail && !tail && '마지막 반복문구'].filter(Boolean) };
+  }
 
   // ---------- 물건 화면의 지도와 의뢰 기록 (PC와 휴대폰이 함께 쓴다) ----------
   /* 물건의 위치를 찾는 차례. 좌표가 있으면 좌표를 쓰고, 없거나 못 찾으면 소재지, 도로명주소 순으로 찾는다.
@@ -53,7 +63,7 @@ globalThis.Paper = (() => {
   const asks = p => Object.entries(p).filter(([k, v]) => ASK.test(k) && v && v.at).map(([k, v]) => ({ ...v, k })).sort((a, b) => b.at - a.at);
   const ask = (p, by, name, phone, text) => { const at = Date.now(), cut = (v, n) => String(v || '').trim().slice(0, n); return ['ask_' + at.toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => (b % 36).toString(36)).join(''), { at, by: cut(by, 30), side: side(p.trade), name: cut(name, 60), phone: cut(phone, 40), text: cut(text, 2000) }]; };
   const stamp = at => new Date(at + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
-  const bare = p => Object.fromEntries(Object.entries(p).filter(([k]) => !ASK.test(k))); // 계약서로 옮길 때는 의뢰 기록을 뺀다
+  const bare = p => Object.fromEntries(Object.entries(p).filter(([k]) => !ASK.test(k) && !/^keeper/.test(k))); // 계약서로 옮길 때는 의뢰 기록과 관리인을 뺀다
 
   // ---------- 네이버에서 읽은 매물 ----------
   // 광고를 올린 업소가 우리 사무소인지. 이름 표기가 조금 달라도 같게 보고, 등록번호나 전화가 같아도 된다
@@ -113,5 +123,5 @@ globalThis.Paper = (() => {
     para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
     pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
   }
-  return { spot, pin, side, asks, ask, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, city, tiny, TINY, report, pledge };
+  return { spot, pin, side, asks, ask, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, pledge };
 })();

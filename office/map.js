@@ -31,7 +31,7 @@ globalThis.MapSync = (() => {
     else if (st !== old.map.st) p.state = st || '광고중';
     return p;
   }
-  const kept = p => Object.keys(p).some(k => k.startsWith('ask_')) || p.owner || p.phone || p.memo || ['계약중', '거래완료'].includes(p.state) || p.map.exclusivity;
+  const kept = p => Object.keys(p).some(k => k.startsWith('ask_')) || p.owner || p.phone || p.keeper || p.keeperTel || p.memo || ['계약중', '거래완료'].includes(p.state) || p.map.exclusivity;
 
   /* 다시 등록하면 매물번호가 바뀌므로 주소(번지까지), 거래와 금액, 면적이 같으면 같은 매물로 본다.
      둘 다 적힌 층이나 동, 호가 서로 다르면 다른 매물이다. */
@@ -43,8 +43,9 @@ globalThis.MapSync = (() => {
 
   /* 지도의 모든 매물과 사진 주소를 받아 물건 목록에 반영한다. 바뀐 것만 상세를 다시 읽는다.
      pick이 없으면 지도와 똑같이 맞춘다. pick이 있으면 고른 출처의 새 매물만 더하고, 있던 매물은 지우거나 덮어쓰지 않는다.
+     drop: 물건관리에서 지운 매물의 지도 번호.
      srcs: 고르지 않은 출처라 넘긴 매물 { 지도 번호: 출처 }. 다음에 상세를 다시 읽지 않으려고 기억한다 */
-  async function pull(base, props, { full = false, log = () => {}, pick = null, srcs = {} } = {}) {
+  async function pull(base, props, { full = false, log = () => {}, pick = null, srcs = {}, drop = [] } = {}) {
     const rows = new Map(); let total = null;
     for (let n = 1; n <= 60; n++) {
       const d = await json(base, `/api/products?limit=300&page=${n}`), before = rows.size;
@@ -54,6 +55,7 @@ globalThis.MapSync = (() => {
     }
     const old = new Map(props.filter(p => p.map).map(p => [p.map.no, p]));
     if (total === null || rows.size < total * 0.8 || (!rows.size && old.size)) throw new Error(`지도 목록을 일부만 읽었습니다(${rows.size}/${total ?? '?'}건). 물건은 그대로 두었습니다`);
+    for (let i = drop.length; i--;) if (!rows.delete(drop[i])) drop.splice(i, 1); // 직원이 지운 매물은 다시 받지 않는다. 지도에서도 내려가면 잊는다
     const stat = { new: 0, changed: 0, same: 0, removed: 0, ended: 0, errors: 0, skipped: 0, kept: 0 }, got = new Map(), todo = [];
     if (pick) return add();
     const gone = props.filter(p => p.map && !rows.has(p.map.no)), moved = new Map(); // 다시 등록해 번호만 바뀐 매물은 적어 둔 의뢰인, 메모를 이어 간다

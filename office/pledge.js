@@ -35,7 +35,7 @@ globalThis.Pledge = (() => {
      관리자가 이 PC에서 고쳤으면 보내고 다른 PC나 휴대폰에서 고쳤으면 받는다. 직원 PC는 받기만 한다. 예전 이름이 남은 PC가
      새 이름을 덮어쓰지 않게 하려는 것이다. how는 설정에서 고친 뒤면 true, 1분마다 맞출 때면 'quiet'(묻지 않음).
      돌려주는 글은 화면에 보여 줄 안내다 */
-  const SENT = '저장했습니다. 다른 PC와 휴대폰에도 1분쯤 안에 반영됩니다.', LEN = { name: 60, owner: 30, reg: 40, tel: 40, addr: 120, sub: 60, brand: 20 }, pick = o => Object.fromEntries(Object.entries(LEN).map(([k, n]) => [k, String(o?.[k] || '').trim().slice(0, n)]));
+  const SENT = '저장했습니다. 다른 PC와 휴대폰에도 1분쯤 안에 반영됩니다.', LEN = { name: 60, owner: 30, reg: 40, tel: 40, addr: 120, sub: 60, brand: 20, rep1: 500, rep2: 500 }, pick = o => Object.fromEntries(Object.entries(LEN).map(([k, n]) => [k, String(o?.[k] || '').replace(/\r/g, '').trim().slice(0, n).replace(/[\uD800-\uDBFF]$/, '').trim()]));
   let line1 = Promise.resolve(); const shop = how => (line1 = line1.then(() => match(how), () => match(how)));
   async function match(how) {
     const edited = how === true, quiet = how === 'quiet';
@@ -52,7 +52,7 @@ globalThis.Pledge = (() => {
     if (base === S(mine) || me.boss) return take(); // 무엇이 맞는지는 대표 관리자에게만 묻는다
     if (quiet) return '';
     if (await Gate.get('consentMore') === undefined) return ''; // 동의 창과 겹치지 않게 다음에 묻는다
-    const line = s => esc([s.brand && `상호 ${s.brand}`, s.name, s.owner && `대표 ${s.owner}`, s.tel, s.reg && `등록번호 ${s.reg}`, s.addr].filter(Boolean).join(', '));
+    const line = s => esc([s.brand && `상호 ${s.brand}`, s.name, s.owner && `대표 ${s.owner}`, s.tel, s.reg && `등록번호 ${s.reg}`, s.addr, s.rep1 && '앞 문구 있음', s.rep2 && `마지막 반복문구 ${s.rep2.slice(0, 20)}…`].filter(Boolean).join(', '));
     const y = await Gate.form(`<h2>사무소 정보가 서로 다릅니다</h2><p>이 PC의 설정과 휴대폰 보고서에 나오는 정보가 다릅니다. 앞으로 쓸 정보를 골라 주세요. PC와 휴대폰에 똑같이 적용됩니다.</p><p><b>이 PC의 설정:</b> ${line(mine)}</p><p><b>휴대폰에 나오는 정보:</b> ${line(srv)}</p><label>앞으로 쓸 정보<select name="w"><option value="pc">이 PC의 설정: ${esc(mine.name)}</option><option value="phone">휴대폰에 나오는 정보: ${esc(srv.name)}</option></select></label>`, async v => { if (v('w') === 'phone') { await take(); return { ok: true }; } const t = await send(); return me.shop === mine ? { ok: true } : { error: t.replace(/\.$/, '') }; }, '나중에');
     return y ? '사무소 정보를 맞췄습니다.' : '';
   }

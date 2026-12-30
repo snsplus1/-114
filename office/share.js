@@ -68,6 +68,8 @@ globalThis.Share = (() => {
       if (r.reset) { st = { on: true, epoch: r.epoch, rev: 0, base: {} }; await Gate.set('biz_share', st); await Gate.set('biz_shareGone', []); continue; }
       const left = (await list()).filter(id => !ch.some(c => c.x && c.id === id) && st.base[id]), x = apply(DB.props, st.base, r.rows, ch, left), diff = x.props.length !== DB.props.length || x.props.some((p, n) => p !== DB.props[n]);
       denied += r.denied || 0;
+      const cut = r.rows.filter(y => y.x).map(y => DB.props.find(p => p.id === y.id)?.map).filter(m => m?.no && !m.gone).map(m => m.no); // 다른 직원이나 휴대폰에서 지운 지도 매물도 다시 받지 않는다
+      if (cut.length && typeof MAP !== 'undefined') { MAP.st.drop = [...new Set([...(MAP.st.drop || []), ...cut])]; await saveMap(); }
       if (diff) { DB.props = x.props; await Gate.set('biz_props', DB.props); told(); changed = true; }
       st = { on: true, epoch: r.epoch, rev: r.rev, base: x.base };
       if (r.rows.length || ch.length) { await Gate.set('biz_share', st); await Gate.set('biz_shareGone', left); }

@@ -1058,7 +1058,8 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if ($phone && ($e = $check($code, str($req, 'pw'))) !== '') return $bad($e); // 휴대폰은 30일 동안 로그인되어 있으므로 비밀번호를 다시 묻는다
         $was = $store['shop'] ?? null;
         $store['shop'] = ['name' => cut(str($req, 'name'), 60), 'owner' => cut(str($req, 'owner'), 30), 'reg' => cut(str($req, 'reg'), 40), 'tel' => cut(str($req, 'tel'), 40), 'addr' => cut(str($req, 'addr'), 120), 'sub' => cut(str($req, 'sub'), 60),
-            'brand' => isset($req['brand']) ? cut(trim(str($req, 'brand')), 20) : ($was['brand'] ?? $brand0)]; // 예전 프로그램은 상호를 보내지 않는다
+            'brand' => isset($req['brand']) ? cut(trim(str($req, 'brand')), 20) : ($was['brand'] ?? $brand0), // 예전 프로그램은 상호와 보고서 문구를 보내지 않는다
+            'rep1' => isset($req['rep1']) ? cut(trim(str($req, 'rep1')), 500) : ($was['rep1'] ?? ''), 'rep2' => isset($req['rep2']) ? cut(trim(str($req, 'rep2')), 500) : ($was['rep2'] ?? '')];
         if ($was !== $store['shop']) $log($me['name'], '사무소 정보 수정: ' . $store['shop']['name'] . ($phone ? ' (휴대폰)' : ''));
         return ['ok' => true, 'shop' => $store['shop']];
     }
