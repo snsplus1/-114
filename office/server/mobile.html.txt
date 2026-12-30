@@ -52,17 +52,19 @@ body{background:var(--fill);padding-bottom:calc(88px + env(safe-area-inset-botto
 header,.tabs,.foot{background:var(--fill);color:var(--on);border:0}header button,.foot button{border-color:var(--on);background:transparent;color:var(--on)}.tabs button{background:transparent;color:var(--on)}.tabs [aria-current]{border-color:var(--on);color:var(--on);font-weight:800}
 .foot .main{border-color:#fff;background:#fff;color:var(--deep)}:is(header,.tabs,.foot) :focus-visible{outline-color:var(--on)}:is(.pic,.shots .see,.shots img,.log img){background:#e9ecf0}
 .say1{white-space:pre-wrap}#asks .docs{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px}#asks .docs li:last-child{border:0}#asks .docs li>div{flex:1}
+.box{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px}.box li:last-child{border:0}.docs li>div:first-child:not(.row){flex:1 1 200px}.two2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.stars{display:block;color:#8a5a00;font-weight:600}.tabs button{padding:8px 2px;white-space:nowrap}.foot.many{flex-wrap:wrap;gap:8px}.foot.many button{flex:1 1 28%;min-height:42px;padding:6px 4px}.foot.many .main{flex:1 1 100%;max-width:none}main:has(.foot.many){padding-bottom:84px}.fillbox{flex:1;overflow:auto}.list.plain small{display:block}body:has(.foot.many) #say{bottom:calc(190px + env(safe-area-inset-bottom))}
 dialog{border-radius:14px}#say,.pad{border-radius:10px}
 </style>
 </head>
 <body>
 <header><h1 id="brand">세븐매물관리</h1><div class="acts"><button type="button" id="tone">색상</button><button type="button" id="out" hidden>로그아웃</button></div></header>
-<div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="todo">오늘 할 일</button></nav>
+<div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="calls">통화</button><button type="button" data-p="clients">고객</button><button type="button" data-p="todo">할 일</button></nav>
 <main id="view"><p>불러오는 중입니다.</p></main>
 <p id="say" role="status"></p>
 <dialog id="big"></dialog><dialog id="ask"></dialog><dialog id="addr"></dialog><dialog id="tones"></dialog>
 <script nonce="__NONCE__">/*__WORK__*/</script>
 <script nonce="__NONCE__">/*__PAPER__*/</script>
+<script nonce="__NONCE__">/*__CALLS__*/</script>
 <script nonce="__NONCE__">globalThis.RankCore ||= { esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`) };/*__FORMS__*/</script>
 <script nonce="__NONCE__">
 (() => {
@@ -100,7 +102,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   let me = null, epoch = '', rev = 0, rows = new Map(), find = '', state = '', page = 'list', busy = false;
   async function call(action, data = {}) {
     let r; try { r = await (await fetch(location.pathname, { method: 'POST', body: JSON.stringify({ ...data, action, token: localStorage.token, tok: localStorage.tok || '' }) })).json(); } catch { return { error: '서버에 연결하지 못했습니다. 인터넷을 확인해 주세요' }; }
-    if (r.login && action !== 'login') { localStorage.removeItem('tok'); me = papers = null; rows.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); dep = ''; drev = 0; epoch = ''; rev = 0; login(r.error); }
+    if (r.login && action !== 'login') { localStorage.removeItem('tok'); me = papers = null; rows.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); bookOut(); dep = ''; drev = 0; epoch = ''; rev = 0; login(r.error); }
     return r;
   }
 
@@ -119,7 +121,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     if (!localStorage.token || !localStorage.tok) return login();
     const r = await call('me'); if (r.login) return;
     if (r.error) { view.innerHTML = `<p class="err">${esc(r.error)}.</p><button type="button" id="retry">다시 연결</button>`; $('#retry').onclick = start; return; }
-    me = r; brand(); $('#out').hidden = $('#tabs').hidden = false; $('#dtab').hidden = !me.deals; await sync(); if (me && !['edit', 'dealEdit'].includes(page)) me.pledge ? sign() : list(); live(); if (me?.admin && localStorage.alarm && !me.push) turnOn(true).catch(() => {});
+    me = r; brand(); $('#out').hidden = $('#tabs').hidden = false; $('#dtab').hidden = !me.deals; await sync(); if (me && !['edit', 'dealEdit', 'callEdit', 'clientEdit'].includes(page)) me.pledge ? sign() : list(); live(); if (me?.admin && localStorage.alarm && !me.push) turnOn(true).catch(() => {});
   }
 
   // ---------- 물건 주고받기 (PC의 share.js와 같은 규칙) ----------
@@ -142,7 +144,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const freshShop = async () => { const r = await call('me'); if (r.ok && me) for (const k of ['shop', 'admin', 'consent']) me[k] = r[k]; brand(); };
   let fresh1 = Date.now();
   async function tick() {
-    if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'admin']) me[k] = r[k]; if (me) brand(); $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
+    if (document.hidden || !me || busy) return; live(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'admin', 'people']) me[k] = r[k]; if (me) brand(); $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
+    if (['calls', 'clients'].includes(page)) { const at = page, r = await both(); if (me && page === at && r.seen && !opened()) { $('#add').parentNode.hidden = !me.books; at === 'calls' ? callBody() : userBody(); } return; }
     if (page === 'deals' && me) { const r = await dsync(), f = await fsync(); if (page === 'deals' && me && !me.deals) { $('#dtab').hidden = true; say(r.error + '.'); return list(); } if (page === 'deals' && me && (r.seen || f.seen)) dealBody(); return; }
     if (!me || page !== 'list') return; const was = me.share, r = await sync(); if (page === 'list' && me && (r.seen || was !== me.share)) body(); }
 
@@ -169,29 +172,32 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const mark = p => document.querySelectorAll('#tabs button').forEach(b => (b.dataset.p === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   function list() {
     page = 'list'; mark('list'); fresh.clear();
-    $('#tabs').hidden = false; view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="wide">순서<select id="o">${W.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${k ? t : '최근 고친순'}</option>`).join('')}</select></label></div>${me.nv || me.admin ? `<div class="row">${me.nv ? '<button type="button" id="nv">매물번호로 보고서</button>' : ''}${me.admin ? '<button type="button" id="shop">사무소 정보</button>' : ''}</div>` : ''}<div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
-    $('#q').oninput = e => { find = e.target.value; many = 60; body(); }; $('#s').onchange = e => { state = e.target.value; many = 60; body(); }; $('#o').onchange = e => { order = e.target.value; many = 60; body(); }; $('#add').onclick = () => edit(null); if (me.nv) $('#nv').onclick = () => naver(); if (me.admin) $('#shop').onclick = shopEdit; body(); scrollTo(0, top);
+    $('#tabs').hidden = false; view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="wide">순서<select id="o">${W.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${k ? t : '최근 고친순'}</option>`).join('')}</select></label><label class="wide">즐겨찾기<select id="fv">${[['', '즐겨찾기 상관없이'], ['my', '★ 내 즐겨찾기'], ['all', '★ 직원 모두의 즐겨찾기'], ...[...new Map([...rows.values()].flatMap(P.favs).filter(x => x.code !== me.code).map(x => [x.code, x.by]))].map(([c, n]) => [`s:${c}`, `★ ${n}의 즐겨찾기`]), ['ask', '내가 맡은 의뢰']].map(([k, t]) => `<option value="${esc(k)}"${k === favs ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>${me.nv || me.admin ? `<div class="row">${me.nv ? '<button type="button" id="nv">매물번호로 보고서</button>' : ''}${me.admin ? '<button type="button" id="shop">사무소 정보</button>' : ''}</div>` : ''}<div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
+    $('#q').oninput = e => { find = e.target.value; many = 60; body(); }; $('#s').onchange = e => { state = e.target.value; many = 60; body(); }; $('#o').onchange = e => { order = e.target.value; many = 60; body(); }; $('#fv').onchange = e => { favs = e.target.value; many = 60; body(); }; $('#add').onclick = () => edit(null); if (me.nv) $('#nv').onclick = () => naver(); if (me.admin) $('#shop').onclick = shopEdit; body(); scrollTo(0, top);
   }
-  let many = 60, top = 0, order = '';
+  let many = 60, top = 0, order = '', favs = '';
   function body() {
     const el = $('#body'); if (!el) return; $('#add').parentNode.hidden = !me.share;
     if (!me.share) { el.innerHTML = `<h3>함께 보기가 꺼져 있습니다</h3><p>관리자가 PC 프로그램의 설정에서 ‘물건 함께 보기’를 켜면 여기에 물건이 나타납니다.</p>`; return; }
-    const q = find.trim().toLowerCase(), l = W.arrange([...rows.values()].filter(p => (state ? p.state === state : p.state !== '광고종료') && (!q || [full(p), p.title, p.owner, p.phone, p.memo, p.type, p.trade, p.naver].join(' ').toLowerCase().includes(q))).sort((a, b) => String(b.edited || '').localeCompare(String(a.edited || ''))), order);
-    el.innerHTML = `<p class="help">${l.length.toLocaleString()}건</p>${l.length ? `<ul class="list">${l.slice(0, many).map(p => { const s = pics(p); return `<li><button type="button" data-id="${esc(p.id)}"><span class="pic">${s.length ? `${img(s[0], '')}<i>${s.length}장</i>` : '사진 없음'}</span><span><b>${esc(full(p))}</b><span class="won">${esc([p.trade, price(p)].filter(Boolean).join(' '))}</span><small>${esc([p.type, floor(p), p.state, p.by].filter(Boolean).join(' · '))}</small></span></button></li>`; }).join('')}</ul>${l.length > many ? '<p><button type="button" id="more">더 보기</button></p>' : ''}` : '<p>조건에 맞는 물건이 없습니다.</p>'}`;
+    const q = find.trim().toLowerCase(), l = W.arrange([...rows.values()].filter(p => P.picked(p, favs, me.code) && (state ? p.state === state : p.state !== '광고종료') && (!q || [full(p), ...P.favs(p).map(x => x.n), p.title, p.owner, p.phone, p.memo, p.type, p.trade, p.naver].join(' ').toLowerCase().includes(q))).sort((a, b) => String(b.edited || '').localeCompare(String(a.edited || ''))), order);
+    el.innerHTML = `<p class="help">${l.length.toLocaleString()}건</p>${l.length ? `<ul class="list">${l.slice(0, many).map(p => { const s = pics(p); return `<li><button type="button" data-id="${esc(p.id)}"><span class="pic">${s.length ? `${img(s[0], '')}<i>${s.length}장</i>` : '사진 없음'}</span><span><b>${esc(full(p))}</b><span class="won">${esc([p.trade, price(p)].filter(Boolean).join(' '))}</span><small>${esc([p.type, floor(p), p.state, p.by].filter(Boolean).join(' · '))}</small>${stars(p)}</span></button></li>`; }).join('')}</ul>${l.length > many ? '<p><button type="button" id="more">더 보기</button></p>' : ''}` : '<p>조건에 맞는 물건이 없습니다.</p>'}`;
     el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'more') { many += 60; return body(); } top = scrollY; show(b.dataset.id); }; look();
   }
   const shots = (l, del) => `<div class="shots">${l.map((s, i) => `<figure><button type="button" class="see" data-see="${i}">${fresh.has(s.id) ? `<img src="${fresh.get(s.id).t}" alt="사진 ${i + 1} 크게 보기">` : img(s, `사진 ${i + 1} 크게 보기`)}</button>${del ? `<figcaption>${i ? `<button type="button" data-first="${i}">대표로</button>` : '<b>대표</b>'}<button type="button" data-del="${i}" aria-label="사진 ${i + 1} 빼기">빼기</button></figcaption>` : ''}</figure>`).join('')}</div>`;
   function show(id) {
     const p = rows.get(id); if (!p) return list(); page = 'show'; $('#tabs').hidden = false; const s = pics(p), tel = String(p.phone || '').replace(/[^\d+]/g, ''), tel2 = String(p.keeperTel || '').replace(/[^\d+]/g, '');
     const kv = FORM.flatMap(g => g[1]).filter(([k]) => gv(p, k) && !(k === 'rent' && p.trade !== '월세')).map(([k, t, w]) => [k === 'owner' ? P.side(p.trade) : k === 'phone' ? `${P.side(p.trade)} 전화` : t, w === 'won' ? comma(p[k]) + '원' : k === 'area' || k === 'land' ? `${p[k]} (${(num(p[k]) / 3.305785).toFixed(1)}평)` : gv(p, k)]);
-    view.innerHTML = `<div class="row"><button type="button" id="back">목록</button>${tel ? `<a class="btn" href="tel:${tel}">${P.side(p.trade)} 전화</a>` : ''}${tel2 ? `<a class="btn" href="tel:${tel2}">관리인 전화</a>` : ''}</div><h2>${esc(full(p))}</h2><p><b>${esc([p.type, p.trade, price(p)].filter(Boolean).join(' '))}</b></p>${s.length ? shots(s) : '<p class="help">사진이 없습니다.</p>'}<dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl><h3>매물 의뢰 정보</h3><div id="asks"></div><h3>위치</h3><div id="spot"><p class="help">지도를 불러오는 중입니다.</p></div><div class="row"><a class="btn" href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도로 보기</a></div><div class="foot"><button type="button" class="main" id="fix">수정</button>${me.noDel ? '' : '<button type="button" id="del">삭제</button>'}<button type="button" id="rep">보고서</button>${me.deals ? '<button type="button" id="con">계약서</button>' : ''}</div>`; if (me.deals) $('#con').onclick = () => newDeal(p);
+    view.innerHTML = `<div class="row"><button type="button" id="back">목록</button>${tel ? `<a class="btn" href="tel:${tel}">${P.side(p.trade)} 전화</a>` : ''}${tel2 ? `<a class="btn" href="tel:${tel2}">관리인 전화</a>` : ''}<button type="button" id="fav">${p[P.favKey(me.code)] ? '★ 즐겨찾기' : '☆ 즐겨찾기'}</button></div><h2>${esc(full(p))}</h2>${stars(p)}<p><b>${esc([p.type, p.trade, price(p)].filter(Boolean).join(' '))}</b></p>${s.length ? shots(s) : '<p class="help">사진이 없습니다.</p>'}<dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl><h3>매물 의뢰 정보</h3><div id="asks"></div><div id="pcalls"></div><h3>위치</h3><div id="spot"><p class="help">지도를 불러오는 중입니다.</p></div><div class="row"><a class="btn" href="https://map.naver.com/p/search/${encodeURIComponent(p.addr || '')}" target="_blank" rel="noopener">네이버 지도로 보기</a></div><div class="foot many"><button type="button" class="main" id="toCall">통화관리</button><button type="button" id="fix">수정</button>${me.noDel ? '' : '<button type="button" id="del">삭제</button>'}<button type="button" id="rep">보고서</button>${me.deals ? '<button type="button" id="con">계약서</button>' : ''}</div>`; if (me.deals) $('#con').onclick = () => newDeal(p);
     const spot = $('#spot'); P.pin(p, O(me.shop).addr, call).then(r => { if (!spot.isConnected) return; spot.innerHTML = r.src ? `<img class="page" src="${r.src}" alt="물건 위치 지도">` : `<p class="help">${esc(r.error)}.${/찾지 못했/.test(r.error) ? ' ‘수정’의 ‘소재지 검색’으로 주소를 다시 골라 주세요.' : ''}</p>`; });
+    const pc = () => { const l = L('calls').filter(c => c.propId === id && !c.anon).sort(byTime), el = $('#pcalls'); if (!el || !l.length) return; el.innerHTML = `<h3>이 매물의 통화 ${l.length}건</h3><ul class="list plain">${l.slice(0, 30).map(callRow).join('')}</ul>`; el.onclick = e => { const b = e.target.closest('[data-call]'); if (b) callShow(b.dataset.call, () => show(id)); }; }; pc(); both().then(() => { if (me && spot.isConnected) pc(); });
+    $('#fav').onclick = () => favAsk(p, () => { if (page === 'show') show(id); }); $('#toCall').onclick = async e => { const b = e.target; b.disabled = true; const r = await both(); if (!me || !b.isConnected) return; b.disabled = false; if (r.error) return say(r.off ? '관리자가 PC 설정에서 ‘통화와 고객 함께 쓰기’를 켜야 쓸 수 있습니다.' : r.error + '.'); callEdit(null, { propId: id }, () => show(id)); };
     askBox(id); $('#back').onclick = list; $('#fix').onclick = () => edit(id); $('#rep').onclick = () => report(id); if (!me.noDel) $('#del').onclick = () => remove(p); view.querySelectorAll('[data-see]').forEach(b => { b.onclick = () => big(s[b.dataset.see]); }); look(); scrollTo(0, 0);
   }
   // 물건을 의뢰한 사람과 의뢰 내용. 기록할 때마다 시각과 적은 사람이 저절로 남는다
   function askBox(id) {
-    const p = rows.get(id), l = P.asks(p); $('#asks').innerHTML = `<button type="button" id="askNew">의뢰 기록하기</button>${l.length ? `<ul class="docs">${l.map(a => `<li><div><b>${P.stamp(a.at)}</b><small>${esc([a.side, a.name, a.phone].filter(Boolean).join(' '))}</small>${a.text ? `<div class="say1">${esc(a.text)}</div>` : ''}<small>적은 사람: ${esc(a.by)}</small></div>${me.noDel ? '' : `<button type="button" data-ask="${esc(a.k)}" aria-label="${P.stamp(a.at)} 기록 삭제">삭제</button>`}</li>`).join('')}</ul>` : '<p class="help">아직 의뢰 기록이 없습니다.</p>'}`;
+    const p = rows.get(id), l = P.asks(p); $('#asks').innerHTML = `<button type="button" id="askNew">의뢰 기록하기</button>${l.length ? `<ul class="docs">${l.map(a => `<li><div><b>${P.stamp(a.at)}</b><small>${esc([a.side, a.name, a.phone].filter(Boolean).join(' '))}</small>${a.text ? `<div class="say1">${esc(a.text)}</div>` : ''}<small>적은 사람: ${esc(a.by)} · 담당: ${esc(a.who || a.by)}</small>${(a.log || []).map(x => `<small>${P.stamp(x.at)} ${esc(x.by)}: ${esc(x.text)}</small>`).join('')}</div><div class="row"><button type="button" data-give="${esc(a.k)}">이관</button>${me.noDel ? '' : `<button type="button" data-ask="${esc(a.k)}" aria-label="${P.stamp(a.at)} 기록 삭제">삭제</button>`}</div></li>`).join('')}</ul>` : '<p class="help">아직 의뢰 기록이 없습니다.</p>'}`;
     $('#askNew').onclick = () => askNew(id);
+    $('#asks').querySelectorAll('[data-give]').forEach(b => { b.onclick = () => askGive(id, b.dataset.give); });
     $('#asks').querySelectorAll('[data-ask]').forEach(b => { b.onclick = async () => { if (!await sure('의뢰 기록을 삭제할까요?', 'PC에서도 사라지고 되돌릴 수 없습니다.', '삭제')) return; const r = await sync([{ id, set: {}, del: [b.dataset.ask] }]); if (!me) return; say(r.error ? r.error + '.' : '삭제했습니다.'); if (!r.error && page === 'show') show(id); }; });
   }
   function askNew(id) {
@@ -199,7 +205,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     d.innerHTML = `<form><h2>매물 의뢰 기록</h2><p>${esc(full(p))}</p><label>${who} (소유자명)<input name="name" maxlength="60" autocomplete="off" value="${esc(p.owner || '')}"></label><label>${who} 전화<input name="phone" type="tel" maxlength="40" autocomplete="off" value="${esc(p.phone || '')}"></label><label>관리인<input name="keeper" maxlength="60" autocomplete="off" value="${esc(p.keeper || '')}"></label><label>관리인 전화<input name="keeperTel" type="tel" maxlength="40" autocomplete="off" value="${esc(p.keeperTel || '')}"></label><label>의뢰 내용<textarea name="text" rows="4" maxlength="2000" placeholder="예: 2월 말까지 거래 희망"></textarea></label><p class="help">기록하면 날짜와 시각이 저절로 남습니다.</p><p class="err" role="alert"></p><div class="row"><button class="main">의뢰 기록</button><button type="button">닫기</button></div></form>`;
     const f = d.querySelector('form'), [y, n] = d.querySelectorAll('button'); d.onclick = null; d.oncancel = null; n.onclick = () => d.close();
     f.onsubmit = async e => {
-      e.preventDefault(); if (y.disabled) return; const [k, v] = P.ask(p, me.name, f.elements.namedItem('name').value, f.phone.value, f.text.value), keeper = f.keeper.value.trim(), keeperTel = f.keeperTel.value.trim();
+      e.preventDefault(); if (y.disabled) return; const [k, v] = P.ask(p, me.name, f.elements.namedItem('name').value, f.phone.value, f.text.value, me.code), keeper = f.keeper.value.trim(), keeperTel = f.keeperTel.value.trim();
       const keep = keeper !== (p.keeper || '') || keeperTel !== (p.keeperTel || ''), log = v.text || v.name !== (p.owner || '') || v.phone !== (p.phone || '') || (v.name && !keep); if (!log && !keep) { f.querySelector('.err').textContent = '적은 내용이 없습니다.'; return; } y.disabled = true;
       const r = await sync([{ id, set: Object.fromEntries(Object.entries({ ...(log ? { [k]: v } : {}), owner: v.name, phone: v.phone, keeper, keeperTel, edited: day() }).map(([a, b]) => [a, JSON.stringify(b)])) }]); if (!me) return d.close();
       if (r.error || !rows.has(id)) { y.disabled = false; f.querySelector('.err').textContent = r.error ? r.error + '.' : '그사이 다른 직원이 삭제한 물건입니다.'; return; }
@@ -250,7 +256,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
       const set = diff(), news = ph.filter(x => fresh.has(x) && !fresh.get(x).up), label = full(Object.fromEntries(['addr', 'name', 'dong', 'ho'].map(k => [k, f.elements.namedItem(k).value.trim()])));
       for (const [i, x] of news.entries()) { ok.textContent = `사진 ${i + 1}/${news.length} 올리는 중`; const r = fresh.get(x), a = await call('photoPut', { id: x, t: r.t.split(',')[1], f: r.f.split(',')[1], name: `${label} ${ph.indexOf(x) + 1}` }); if (!me) { busy = false; return; } if (a.error) return stop(`저장하지 못했습니다. ${a.error}`); r.up = true; got.set(x, r.t); }
       const all = id ? {} : Object.fromEntries(FORM.flatMap(g => g[1]).map(([k]) => [k.split('/')[0], ''])); // 새 물건은 PC와 같은 칸을 모두 만든다
-      const v = { ...all, ...(id ? {} : { state: p.state, type: p.type, trade: p.trade, src: '직접 등록', by: me.name }), ...set, edited: day() }; if (f.ask.value.trim()) { const [k, a] = P.ask({ ...p, ...set }, me.name, f.elements.namedItem('owner').value, f.phone.value, f.ask.value); v[k] = a; } const c = { id: key, set: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, JSON.stringify(x)])) };
+      const v = { ...all, ...(id ? {} : { state: p.state, type: p.type, trade: p.trade, src: '직접 등록', by: me.name }), ...set, edited: day() }; if (f.ask.value.trim()) { const [k, a] = P.ask({ ...p, ...set }, me.name, f.elements.namedItem('owner').value, f.phone.value, f.ask.value, me.code); v[k] = a; } const c = { id: key, set: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, JSON.stringify(x)])) };
       if (JSON.stringify(ph) !== JSON.stringify(was)) { c.set.photos = JSON.stringify(ph); if (id) c.ph = { add: ph.filter(x => !was.includes(x)), rem: was.filter(x => !ph.includes(x)) }; } if (!id) c.n = 1;
       ok.textContent = '저장하는 중'; const r = await sync([c]); if (!me) { busy = false; return; } if (r.error) return stop(`저장하지 못했습니다. ${r.error}`);
       busy = false; if (!rows.has(key)) { say('그사이 다른 직원이 삭제한 물건이라 저장하지 않았습니다.'); return list(); } say('저장했습니다. PC에도 곧 나타납니다.'); show(key);
@@ -261,6 +267,156 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     const d = $('#addr'); d.innerHTML = `<div class="row"><b>소재지 검색</b><button type="button">닫기</button></div><iframe src="${location.pathname}?addr" title="주소 검색"></iframe>`;
     const got = e => { if (e.source !== d.querySelector('iframe')?.contentWindow || e.data?.seven !== 'addr') return; const t = k => String(e.data[k] || '').slice(0, 200).trim(); done({ jibun: t('jibun'), road: t('road'), name: t('name') }); d.close(); };
     addEventListener('message', got); d.onclose = () => { removeEventListener('message', got); d.innerHTML = ''; }; d.querySelector('button').onclick = () => d.close(); d.showModal();
+  }
+
+  // ---------- 통화관리와 고객관리 (직원 모두가 함께 쓴다. PC의 share.js Team, calls-ui.js와 같은 규칙) ----------
+  const C = globalThis.Calls, book = { calls: { ep: '', rev: 0, m: new Map() }, clients: { ep: '', rev: 0, m: new Map() } }, CLS = ['상담중', '답사', '계약완료', '타사계약', '보류'], KINDS = ['매수', '임차', '매도', '임대'];
+  const bookOut = () => { for (const b of Object.values(book)) { b.ep = ''; b.rev = 0; b.m.clear(); } }, L = k => [...book[k].m.values()], whoIs = code => (me.people || []).find(p => p.code === code)?.name || code;
+  const packed = o => Object.fromEntries(Object.entries(o).filter(([k, v]) => k !== 'id' && v !== undefined).map(([k, v]) => [k, JSON.stringify(v)]));
+  let bline = Promise.resolve(), cq = '', cwho = '', cst = '', cmany = 40, uq = '', uwho = '', ust = '', dueMine = true;
+  const bsync = (k, changes = []) => (bline = bline.then(() => bpull(k, changes), () => bpull(k, changes)));
+  async function bpull(k, changes) {
+    const b = book[k]; let denied = 0, seen = false;
+    for (let i = 0; i < 300; i++) {
+      const r = await call('bookSync', { k, epoch: b.ep, since: b.rev, changes }); if (r.error) return r; if (!me) return { error: '다시 로그인해 주세요' };
+      if (r.off) { const was = me.books; me.books = false; bookOut(); return { off: true, seen: !!was, error: '통화와 고객 함께 쓰기가 꺼져 있습니다' }; } seen ||= !me.books; me.books = true; if (r.people) me.people = r.people;
+      if (r.reset) { b.ep = r.epoch; b.rev = 0; b.m.clear(); continue; } changes = []; denied += r.denied || 0;
+      for (const x of r.rows) { seen = true; if (x.x) { b.m.delete(x.id); continue; } const o = { id: x.id }; for (const [q, s] of Object.entries(x.v)) try { o[q] = JSON.parse(s); } catch {} b.m.set(x.id, o); }
+      b.rev = r.rev; if (!r.more) return { ok: true, denied, seen };
+    }
+    return { error: '기록을 모두 받지 못했습니다' };
+  }
+  const both = async () => { const a = await bsync('calls'); if (a.error || !me) return a; const b = await bsync('clients'); return b.error ? b : { ok: true, seen: a.seen || b.seen }; };
+  /* 최신 기록을 받은 다음 work(통화들, 고객들)로 고치고, 바뀐 칸만 보낸다. work가 글자를 돌려주면 저장하지 않고 그 글자를 알린다 */
+  async function bsave(work) {
+    const r = await both(); if (r.error) return r; const calls = structuredClone(L('calls')), clients = structuredClone(L('clients')), no = work(calls, clients); if (typeof no === 'string') return { error: no };
+    for (const [k, list] of [['clients', clients], ['calls', calls]]) {
+      const ch = []; for (const o of list) { const was = book[k].m.get(o.id), v = packed(o); if (!was) { ch.push({ id: o.id, n: 1, set: v }); continue; } const w = packed(was), set = Object.fromEntries(Object.entries(v).filter(([q, s]) => s !== w[q])), del = Object.keys(w).filter(q => !(q in v)); if (Object.keys(set).length || del.length) ch.push({ id: o.id, set, del }); }
+      for (let i = 0; i < ch.length; i += 200) { const x = await bsync(k, ch.slice(i, i + 200)); if (x.error) return x; }
+    }
+    return { ok: true };
+  }
+  const newId = () => rand(16).map(b => b.toString(16).padStart(2, '0')).join(''), byTime = (a, b) => C.stamp(b).localeCompare(C.stamp(a)), telOf = v => String(v || '').replace(/[^\d+]/g, ''), dialTo = v => (telOf(v) ? `<a class="btn" href="tel:${telOf(v)}">전화 걸기</a>` : '');
+  const staffOpts = (v, name) => { const l = [...(me.people || [{ code: me.code, name: me.name }])]; if (v && !l.some(p => p.code === v)) l.push({ code: v, name: name || v }); return l.map(p => `<option value="${esc(p.code)}"${p.code === v ? ' selected' : ''}>${esc(p.name)}${p.code === me.code ? ' (나)' : ''}</option>`).join(''); }, whoSel = (id, v) => `<label>담당자<select id="${id}"><option value="">모든 담당자</option>${staffOpts(v)}</select></label>`;
+  const opts = (l, v) => l.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join(''), propName = p => [full(p), p.trade, price(p)].filter(Boolean).join(' · '), md = d => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
+  const offText = () => `<h3>함께 쓰기가 꺼져 있습니다</h3><p>관리자가 PC 프로그램의 설정에서 ‘통화와 고객 함께 쓰기’를 켜면 직원 모두가 휴대폰에서 쓸 수 있습니다.</p>`;
+  const story = x => `<h3>바뀐 기록</h3><ul class="docs box">${C.logs(x).map(l => `<li><div><b>${P.stamp(l.at)}</b> ${esc(l.by)}<div class="say1">${esc(l.text)}</div></div></li>`).join('')}<li><div><b>${esc(x.at ? P.stamp(x.at) : x.day ? C.stamp(x) : x.edited || '')}</b> ${esc(x.by)}<div>${x.dir ? '통화 저장' : '고객 등록'}</div></div></li></ul>`;
+  const callRow = c => `<li><button type="button" data-call="${esc(c.id)}"><span><b>${esc(c.anon ? '지운 고객' : C.client(L('clients'), c.phone)?.name || c.name || C.pretty(c.phone) || '이름 모름')}</b><span class="won">${esc([C.stamp(c), c.dir].join(' '))}</span>${c.memo ? `<span class="two2">${esc(c.memo)}</span>` : ''}${c.prop ? `<small>매물: ${esc(c.prop)}</small>` : ''}<small>적은 사람 ${esc(c.by)} · 담당 ${esc(c.who || c.by)}</small></span></button></li>`;
+  // 화면을 열 때 서버에서 받아 다시 그린다. 그사이 다른 화면으로 갔으면 그리지 않는다
+  async function fill(p, paint) { paint(); const r = await both(); if (!me || page !== p) return; if (r.error && !r.off) say(r.error + '.'); if ($('#add')) $('#add').parentNode.hidden = !me.books; paint(); }
+
+  function callList() {
+    page = 'calls'; mark('calls'); $('#tabs').hidden = false; cmany = 40;
+    view.innerHTML = `<div id="due"></div><h2>통화 기록</h2><div class="find"><label>찾기<input id="q" type="search" value="${esc(cq)}" placeholder="이름, 전화, 내용, 매물"></label><label>구분<select id="s"><option value="">모든 통화</option>${opts(C.DIRS, cst)}</select></label>${whoSel('w', cwho)}</div><div id="body"></div><div class="foot"><button type="button" class="main" id="add">통화 적기</button></div>`;
+    $('#q').oninput = e => { cq = e.target.value; cmany = 40; callBody(); }; $('#s').onchange = e => { cst = e.target.value; callBody(); }; $('#w').onchange = e => { cwho = e.target.value; callBody(); }; $('#add').onclick = () => callEdit(null, {}, callList); $('#add').parentNode.hidden = !me.books; scrollTo(0, 0); return fill('calls', callBody);
+  }
+  function callBody() {
+    const el = $('#body'), due = $('#due'); if (!me.books) { due.innerHTML = ''; el.innerHTML = me.books === undefined ? '<p>불러오는 중입니다.</p>' : offText(); return; }
+    const all = L('calls'), us = L('clients'), l = C.due(all, us, day(), dueMine && me.code); // 오늘 할 전화
+    due.innerHTML = `<h2>오늘 할 전화 ${l.length}</h2><label class="check"><input type="checkbox" id="dm"${dueMine ? ' checked' : ''}><span>내가 맡은 것만 보기</span></label>${l.length ? `<ul class="docs box">${l.map((r, i) => `<li><div><b>${esc(r.name || '이름 모름')}</b> ${esc(C.pretty(r.phone))}<small>${r.rank ? r.rank === 1 ? '오늘 연락하기로 함' : `${md(r.when)}에 연락하기로 함 (지남)` : `부재중 ${r.when.slice(5)}`}${r.who && !dueMine ? ` · 담당 ${esc(r.who)}` : ''}</small>${r.memo ? `<small>${esc(r.memo.slice(0, 80))}</small>` : ''}</div><div class="row">${dialTo(r.phone)}<button type="button" data-done="${i}">통화 적기</button><button type="button" data-later="${i}">내일로</button><button type="button" data-out="${i}">빼기</button></div></li>`).join('')}</ul>` : '<p class="help">오늘 할 전화가 없습니다.</p>'}`;
+    $('#dm').onchange = e => { dueMine = e.target.checked; callBody(); };
+    due.querySelectorAll('[data-done],[data-later],[data-out]').forEach(b => { b.onclick = async () => {
+      const [k] = ['done', 'later', 'out'].filter(x => x in b.dataset), r = l[b.dataset[k]]; if (k === 'done') return callEdit(null, { phone: C.pretty(r.phone), name: r.name, dir: '건 전화', key: r.key }, callList); b.disabled = true;
+      const x = await bsave((cs, cl) => { C.move(cs, cl, r.key, k === 'later' ? C.add(day(), 1) : '', day(), dueMine && me.code); }); if (!me) return; say(x.error ? x.error + '.' : k === 'later' ? '내일로 미뤘습니다.' : '오늘 할 전화에서 뺐습니다. 통화 기록은 그대로 있습니다.'); if (page === 'calls') callBody(); }; });
+    const q = cq.trim().toLowerCase(), n = C.norm(q), rows1 = all.filter(c => (!cst || c.dir === cst) && (!cwho || c.staff === cwho) && (!q || [c.name, c.phone, c.memo, c.prop, c.by, c.who, C.client(us, c.phone)?.name].join(' ').toLowerCase().includes(q) || (n.length > 3 && C.norm(c.phone).includes(n)))).sort(byTime);
+    el.innerHTML = rows1.length ? `<p class="help">${rows1.length.toLocaleString()}건</p><ul class="list plain">${rows1.slice(0, cmany).map(callRow).join('')}</ul>${rows1.length > cmany ? '<p><button type="button" id="more">더 보기</button></p>' : ''}` : `<p>${q || cst || cwho ? '조건에 맞는 통화가 없습니다.' : '아직 통화 기록이 없습니다.'}</p>`;
+    el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'more') { cmany += 40; return callBody(); } callShow(b.dataset.call, callList); };
+  }
+  // back: 닫거나 저장한 뒤 돌아갈 화면
+  function callShow(id, back) {
+    const c = book.calls.m.get(id); if (!c) return back(); page = 'call'; mark('calls'); $('#tabs').hidden = false; const u = C.client(L('clients'), c.phone), p = rows.get(c.propId), kv = [['구분', c.dir], ['때', C.stamp(c)], ['전화', C.pretty(c.phone)], ['경로', c.src], ['통화 내용', c.memo], ['매물', c.prop], ['다음 연락일', c.done ? u?.next : c.next], ['담당', c.who || c.by], ['적은 사람', c.by]].filter(x => x[1]);
+    view.innerHTML = `<div class="row"><button type="button" id="back">뒤로</button>${dialTo(c.phone)}</div><h2>${esc(c.anon ? '지운 고객' : u?.name || c.name || '이름 모름')}</h2><dl>${kv.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl><div class="row">${p ? '<button type="button" id="toP">매물 보기</button>' : ''}${u ? '<button type="button" id="toU">고객 정보</button>' : c.anon ? '' : '<button type="button" id="mkU">고객관리에 저장</button>'}${me.noDel ? '' : '<button type="button" id="del">삭제</button>'}</div>${story(c)}${c.anon ? '' : '<div class="foot"><button type="button" class="main" id="give">담당자 이관</button><button type="button" id="fix">수정</button></div>'}`;
+    const again = () => callShow(id, back); $('#back').onclick = back; if (p) $('#toP').onclick = () => show(p.id); if (u) $('#toU').onclick = () => userShow(u.id, again); if ($('#mkU')) $('#mkU').onclick = () => userEdit(null, { name: c.name || '', phone: c.phone || '', staff: c.staff, next: c.done ? '' : c.next, ask: true }, again);
+    if ($('#fix')) { $('#fix').onclick = () => callEdit(id, {}, again); $('#give').onclick = () => give('calls', id, again); } if ($('#del')) $('#del').onclick = () => bdrop('calls', id, `${C.stamp(c)} ${c.name || c.phone || c.dir}`, back); scrollTo(0, 0);
+  }
+  async function bdrop(k, id, what, back) {
+    if (!await sure('삭제할까요?', `${esc(what)}<br>PC와 다른 직원에게서도 사라지고 되돌릴 수 없습니다.${k === 'clients' ? '<br>이 고객과의 통화에서도 이름, 전화, 내용을 지웁니다.' : ''}`, '삭제')) return; const u = k === 'clients' && book.clients.m.get(id);
+    const r = await bsync(k, [{ id, x: 1 }]); if (!me) return; if (r.error || r.denied) return say(r.error ? r.error + '.' : '등록한 직원이나 관리자만 삭제할 수 있습니다.');
+    if (u && C.norm(u.phone) && !C.client(L('clients'), u.phone)) { const x = await bsave((cs, cl) => { const l = C.scrub(cs, u.phone, newId()); cs.splice(0, cs.length, ...l); }); if (!me) return; if (x.error) { say(`고객은 삭제했지만 통화 내용은 지우지 못했습니다. ${x.error}.`); return back(); } } say('삭제했습니다.'); back();
+  }
+  // 담당자 넘기기
+  function give(k, id, back) {
+    const x = book[k].m.get(id), d = $('#ask'); if (!x) return back(); const u = k === 'clients' ? x : C.client(L('clients'), x.phone), nx = u?.next || x.next || '';
+    d.innerHTML = `<form><h2>담당자 이관</h2><p><b>${esc(x.name || x.phone || '이름 모름')}</b> 지금 담당: ${esc(x.who || x.by || '없음')}</p><label>새 담당자<select name="to" required><option value="">고르세요</option>${(me.people || []).filter(p => p.code !== x.staff).map(p => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('')}</select></label><label>전할 말<input name="why" maxlength="200" autocomplete="off"></label><label>연락할 날<input name="next" type="date" value="${esc(nx >= day() ? nx : day())}"></label><p class="help">그날 새 담당자의 ‘오늘 할 전화’에 나옵니다. 넘긴 사람과 시각은 기록에 남습니다.</p><p class="err" role="alert"></p><div class="row"><button class="main">넘기기</button><button type="button">닫기</button></div></form>`;
+    const f = d.querySelector('form'), [y, n] = d.querySelectorAll('button'); d.onclick = d.oncancel = null; n.onclick = () => d.close();
+    f.onsubmit = async e => { e.preventDefault(); if (y.disabled) return; y.disabled = true; const to = { code: f.to.value, name: whoIs(f.to.value) }, why = f.why.value.trim(), next = f.next.value, r = await bsave((cs, cl) => { const o = (k === 'calls' ? cs : cl).find(q => q.id === id); if (!o) return '그사이 다른 직원이 삭제했습니다'; C.hand(cs, cl, o, to, me.name, why, next); }); if (!me) return d.close(); if (r.error) { y.disabled = false; f.querySelector('.err').textContent = r.error + '.'; return; } d.close(); say(`${to.name}에게 넘겼습니다.`); back(); };
+    d.showModal();
+  }
+  const CFIX = [['dir', '통화 구분'], ['phone', '전화번호'], ['name', '이름'], ['day', '날짜'], ['time', '시각'], ['src', '경로'], ['prop', '매물'], ['memo', '통화 내용'], ['next', '다음 연락일']];
+  function callEdit(id, o, back) {
+    const old = id ? book.calls.m.get(id) : null; if (id && !old) return back(); page = 'callEdit'; $('#tabs').hidden = true; let pid = old ? old.propId || '' : o.propId || '';
+    const c = old || { dir: C.DIRS[0], staff: me.code, ...o, prop: rows.has(pid) ? propName(rows.get(pid)) : '' }; let ptext = c.prop || '';
+    view.innerHTML = `<form><h2>${id ? '통화 수정' : '통화 적기'}</h2><h3>통화한 매물</h3><div id="pp"></div><h3>통화한 사람</h3><div id="tels"></div><label>통화 구분<select name="dir">${opts(C.DIRS, c.dir)}</select></label><label>전화번호<input name="phone" type="tel" autocomplete="off" value="${esc(c.phone || '')}"></label><p class="help" id="known" role="status"></p><label>이름<input name="name" autocomplete="off" value="${esc(c.name || '')}"></label>${id ? `<label>날짜<input name="day" type="date" required value="${esc(c.day)}"></label><label>시각<input name="time" type="time" required value="${esc(c.time)}"></label>` : ''}<label>어떻게 알고 전화했나<select name="src"><option value=""></option>${opts(C.SOURCES, c.src)}</select></label><label>통화 내용<textarea name="memo" rows="4">${esc(c.memo || '')}</textarea></label><label>다음 연락일<input name="next" type="date" value="${esc(c.next || '')}"></label>${id ? '' : `<label>담당자<select name="staff">${staffOpts(c.staff)}</select></label><div id="jo"><label class="check"><input type="checkbox" name="join"><span><b>고객관리에 저장</b></span></label><p class="help">계약 가능 고객만 고객관리 체크하세요.</p><label id="jk" hidden>고객 구분<select name="kind">${opts(KINDS)}</select></label></div>`}<p class="help">저장하면 적은 사람(${esc(me.name)})과 날짜, 시각이 저절로 남습니다.</p><div class="foot"><button type="button" id="no">닫기</button><button class="main" id="ok">저장</button></div></form>`;
+    const f = view.querySelector('form'), v = k => f.elements.namedItem(k)?.value.trim() ?? '', was = () => JSON.stringify([...new FormData(f)].concat([[pid, ptext]])); let first = '';
+    const know = () => { const u = C.client(L('clients'), v('phone')), last = C.norm(v('phone')).length > 7 && L('calls').filter(x => x.id !== id && C.norm(x.phone) === C.norm(v('phone'))).sort(byTime)[0]; $('#known').textContent = [u && `${u.name} 고객 (${[u.kind, u.state, u.who && `담당 ${u.who}`].filter(Boolean).join(', ')})`, last && `지난 통화 ${C.stamp(last)}${last.memo ? `: ${last.memo.slice(0, 60)}` : ''}`].filter(Boolean).join(' / '); if ($('#jo')) $('#jo').hidden = !!u; };
+    const pp = () => { const p = rows.get(pid), l = p && !id ? [[P.side(p.trade), p.owner, p.phone], ['관리인', p.keeper, p.keeperTel]].filter(x => telOf(x[2])) : []; $('#pp').innerHTML = `<p>${ptext ? `<b>${esc(ptext)}</b>` : '고른 매물이 없습니다.'}</p><div class="row"><button type="button" id="pickP">${ptext ? '다른 매물 고르기' : '매물 고르기'}</button>${ptext ? '<button type="button" id="noP">매물 빼기</button>' : ''}</div>`; $('#pickP').onclick = () => pickProp(x => { pid = x.id; ptext = propName(x); pp(); }); if ($('#noP')) $('#noP').onclick = () => { pid = ptext = ''; pp(); };
+      $('#tels').innerHTML = l.length ? `<div class="row">${l.map(([t, n], i) => `<button type="button" data-t="${i}">${esc(t)} ${esc(n || '')} 번호 넣기</button>`).join('')}</div>` : ''; $('#tels').querySelectorAll('button').forEach(b => { b.onclick = () => { const [, n, t] = l[b.dataset.t]; f.phone.value = C.pretty(t); if (!v('name')) f.elements.namedItem('name').value = n || ''; know(); }; }); };
+    pp(); know(); first = was(); f.oninput = know; if (f.join) f.join.onchange = () => { $('#jk').hidden = !f.join.checked; };
+    $('#no').onclick = async () => { if (busy) return; if (was() !== first && !await sure('저장하지 않고 닫을까요?', '적은 내용이 사라집니다.', '저장하지 않기')) return; back(); };
+    const key = newId(), key2 = newId();
+    f.onsubmit = async e => {
+      e.preventDefault(); if (busy) return; const phone = C.pretty(v('phone')), join = f.join?.checked && !C.client(L('clients'), phone), ok = $('#ok'); if (!C.norm(phone) && !v('name') && !v('memo')) return say('전화번호나 이름을 적어 주세요.'); if (join && (!v('name') || !C.norm(phone))) return say('고객관리에 저장하려면 이름과 전화번호가 필요합니다.');
+      busy = true; ok.disabled = true; ok.textContent = '저장하는 중'; const at = new Date(), base = { dir: v('dir'), phone, name: v('name'), src: v('src'), prop: ptext, propId: pid, memo: v('memo'), next: v('next') };
+      const r = await bsave((cs, cl) => {
+        if (id) { const i = cs.findIndex(x => x.id === id); if (i < 0) return '그사이 다른 직원이 삭제한 통화입니다'; const w = cs[i], n = { ...w }; for (const [k, x] of Object.entries({ ...base, day: v('day'), time: v('time') })) if (String(x) !== String(old[k] ?? '')) n[k] = x; C.noted(w, n, CFIX, me.name); C.revise(cl, w, n); cs[i] = n; return; }
+        if (cs.some(x => x.id === key)) return; // 응답을 못 받아 다시 누른 경우
+        const staff = v('staff'), who = whoIs(staff); if (join && !C.client(cl, phone)) cl.unshift(C.log({ id: key2, at: +at, by: me.name, staff, who, edited: day(), name: base.name, phone, kind: v('kind'), state: '상담중', memo: '' }, me.name, '통화관리에서 고객관리에 저장'));
+        if (o.key && !C.norm(phone)) C.move(cs, cl, o.key, '', day(), me.code); C.record(cs, cl, { id: key, at: +at, by: me.name, code: me.code, staff, who, day: day(), time: at.toTimeString().slice(0, 5), ...base, name: base.name || C.client(cl, phone)?.name || '' });
+      });
+      busy = false; if (!me) return; if (r.error) { if (ok.isConnected) { ok.disabled = false; ok.textContent = '저장'; } return say(`저장하지 못했습니다. ${r.error}.`); } say('저장했습니다. PC에도 곧 나타납니다.'); back();
+    }; scrollTo(0, 0);
+  }
+  function pickProp(done) {
+    const d = $('#addr'); d.innerHTML = '<div class="row"><b>매물 고르기</b><button type="button" data-no>닫기</button></div><label>찾기<input type="search" placeholder="주소, 건물 이름, 의뢰인, 별칭"></label><div class="fillbox"></div>'; const q = d.querySelector('input'), box = d.querySelector('.fillbox');
+    const put = () => { const s = q.value.trim().toLowerCase(), l = [...rows.values()].filter(p => p.state !== '광고종료' && (!s || [propName(p), p.owner, p.phone, ...P.favs(p).map(x => x.n)].join(' ').toLowerCase().includes(s))).sort((a, b) => !!b[P.favKey(me.code)] - !!a[P.favKey(me.code)]); box.innerHTML = l.length ? `<ul class="docs">${l.slice(0, 50).map(p => `<li><button type="button" class="wide" data-id="${esc(p.id)}">${p[P.favKey(me.code)] ? '★ ' : ''}${esc(full(p))}<small>${esc([p.trade, price(p)].join(' '))}</small></button></li>`).join('')}</ul>${l.length > 50 ? '<p class="help">50건까지 보입니다. 이름을 적어 찾으세요.</p>' : ''}` : '<p>찾는 매물이 없습니다.</p>'; };
+    put(); q.oninput = put; d.onclose = () => { d.onclick = null; d.innerHTML = ''; }; d.onclick = e => { const b = e.target.closest('button'); if (!b) return; const p = rows.get(b.dataset.id); d.close(); if (p) done(p); }; d.showModal();
+  }
+
+  // ---------- 고객관리 ----------
+  const UF = [['name', '이름 (법인은 법인 이름)', 'must'], ['phone', '전화', 'tel'], ['kind', '구분', KINDS], ['state', '고객등급', CLS], ['type', '찾는 물건종류', ['', ...TYPES]], ['area', '희망 지역'], ['budget', '예산'], ['pyMin', '면적 최소(평)'], ['pyMax', '면적 최대(평)'], ['next', '다음 연락일', 'date'], ['agreed', '개인정보 동의서를 받은 날', 'date'], ['memo', '상담 내용', 'area']];
+  function userList() {
+    page = 'clients'; mark('clients'); $('#tabs').hidden = false;
+    view.innerHTML = `<h2>고객관리</h2><div class="find"><label>찾기<input id="q" type="search" value="${esc(uq)}" placeholder="이름, 전화, 지역"></label><label>등급<select id="s"><option value="">모든 등급</option>${opts(CLS, ust)}</select></label>${whoSel('w', uwho)}</div><div id="body"></div><div class="foot"><button type="button" class="main" id="add">고객 등록</button></div>`;
+    $('#q').oninput = e => { uq = e.target.value; userBody(); }; $('#s').onchange = e => { ust = e.target.value; userBody(); }; $('#w').onchange = e => { uwho = e.target.value; userBody(); }; $('#add').onclick = () => userEdit(null, { ask: true }, userList); $('#add').parentNode.hidden = !me.books; scrollTo(0, 0); return fill('clients', userBody);
+  }
+  function userBody() {
+    const el = $('#body'); if (!me.books) { el.innerHTML = me.books === undefined ? '<p>불러오는 중입니다.</p>' : offText(); return; }
+    const q = uq.trim().toLowerCase(), n = C.norm(q), l = L('clients').filter(c => (!ust || c.state === ust) && (!uwho || c.staff === uwho) && (!q || [c.name, c.phone, c.area, c.type, c.budget, c.memo, c.who].join(' ').toLowerCase().includes(q) || (n.length > 3 && C.norm(c.phone).includes(n)))).sort((a, b) => String(b.edited || '').localeCompare(String(a.edited || '')) || (b.at || 0) - (a.at || 0));
+    el.innerHTML = l.length ? `<p class="help">${l.length.toLocaleString()}명</p><ul class="list plain">${l.slice(0, 200).map(c => `<li><button type="button" data-id="${esc(c.id)}"><span><b>${esc(c.name)}</b><span class="won">${esc([c.kind, c.state].filter(Boolean).join(' · '))}</span><small>${esc([c.area, c.type, c.budget].filter(Boolean).join(' · '))}</small><small>${esc([c.next && `다음 연락 ${c.next}`, `담당 ${c.who || c.by || '없음'}`].filter(Boolean).join(' · '))}</small></span></button></li>`).join('')}</ul>${l.length > 200 ? '<p class="help">200명까지 보입니다. 이름이나 전화로 찾으세요.</p>' : ''}` : `<p>${q || ust || uwho ? '조건에 맞는 고객이 없습니다.' : '등록한 고객이 없습니다.'}</p>`;
+    el.onclick = e => { const b = e.target.closest('[data-id]'); if (b) userShow(b.dataset.id, userList); };
+  }
+  function userShow(id, back) {
+    const c = book.clients.m.get(id); if (!c) return back(); page = 'client'; mark('clients'); $('#tabs').hidden = false; const l = C.norm(c.phone) ? L('calls').filter(x => C.norm(x.phone) === C.norm(c.phone)).sort(byTime) : [], again = () => userShow(id, back);
+    view.innerHTML = `<div class="row"><button type="button" id="back">뒤로</button>${dialTo(c.phone)}<button type="button" id="cn">통화 적기</button></div><h2>${esc(c.name)}</h2><dl>${[...UF.slice(1).map(([k, t]) => [t, c[k]]), ['담당', c.who || c.by], ['등록한 사람', c.by]].filter(x => x[1]).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${me.noDel ? '' : '<div class="row"><button type="button" id="del">삭제</button></div>'}<h3>통화 ${l.length}건</h3>${l.length ? `<ul class="list plain" id="cl">${l.slice(0, 50).map(callRow).join('')}</ul>` : '<p class="help">통화 기록이 없습니다.</p>'}${story(c)}<div class="foot"><button type="button" class="main" id="give">담당자 이관</button><button type="button" id="fix">수정</button></div>`;
+    $('#back').onclick = back; $('#cn').onclick = () => callEdit(null, { phone: c.phone, name: c.name, dir: '건 전화' }, again); $('#fix').onclick = () => userEdit(id, {}, again); $('#give').onclick = () => give('clients', id, again); if ($('#del')) $('#del').onclick = () => bdrop('clients', id, c.name, back); if ($('#cl')) $('#cl').onclick = e => { const b = e.target.closest('[data-call]'); if (b) callShow(b.dataset.call, again); }; scrollTo(0, 0);
+  }
+  function userEdit(id, o, back) {
+    const old = id ? book.clients.m.get(id) : null; if (id && !old) return back(); page = 'clientEdit'; $('#tabs').hidden = true; const c = old || { kind: KINDS[0], state: CLS[0], ...o };
+    view.innerHTML = `<form><h2>${id ? '고객 수정' : '고객 등록'}</h2>${o.ask ? '<p class="help">계약 가능 고객만 고객관리 체크하세요.</p>' : ''}${UF.map(([k, t, w]) => `<label>${t}${Array.isArray(w) ? `<select name="${k}">${opts(w.includes(c[k] ?? '') ? w : [c[k] ?? '', ...w], c[k])}</select>` : w === 'area' ? `<textarea name="${k}" rows="4">${esc(c[k] || '')}</textarea>` : `<input name="${k}" autocomplete="off" value="${esc(c[k] || '')}"${w === 'date' ? ' type="date"' : k === 'phone' ? ' type="tel" required' : w === 'must' ? ' required' : ''}>`}</label>`).join('')}${id ? '' : `<label>담당자<select name="staff">${staffOpts(c.staff || me.code)}</select></label>`}<div class="foot"><button type="button" id="no">닫기</button><button class="main" id="ok">저장</button></div></form>`;
+    const f = view.querySelector('form'), v = k => f.elements.namedItem(k).value.trim(), was = () => JSON.stringify([...new FormData(f)]), first = was(), key = newId(); $('#no').onclick = async () => { if (busy) return; if (was() !== first && !await sure('저장하지 않고 닫을까요?', '적은 내용이 사라집니다.', '저장하지 않기')) return; back(); };
+    f.onsubmit = async e => {
+      e.preventDefault(); if (busy) return; const ok = $('#ok'), twin = !id && C.client(L('clients'), v('phone')); if (twin) return say(`이미 등록한 고객입니다: ${twin.name} (담당 ${twin.who || twin.by || '없음'})`); busy = true; ok.disabled = true; ok.textContent = '저장하는 중';
+      const r = await bsave((cs, cl) => {
+        const vals = Object.fromEntries(UF.map(([k]) => [k, v(k)])); if (id) { const i = cl.findIndex(x => x.id === id); if (i < 0) return '그사이 다른 직원이 삭제한 고객입니다'; const n = { ...cl[i], edited: day() }; for (const k in vals) if (vals[k] !== String(old[k] ?? '')) n[k] = vals[k]; cl[i] = C.noted(cl[i], n, UF, me.name); return; }
+        if (cl.some(x => x.id === key)) return; const staff = v('staff'); cl.unshift({ id: key, at: Date.now(), by: me.name, staff, who: whoIs(staff), edited: day(), ...vals });
+        for (const x of cs) if (C.norm(x.phone) && C.norm(x.phone) === C.norm(vals.phone) && x.next && !x.done) x.done = true; // 통화에 적은 다음 연락일은 고객에게 옮겼다
+      });
+      busy = false; if (!me) return; if (r.error) { if (ok.isConnected) { ok.disabled = false; ok.textContent = '저장'; } return say(`저장하지 못했습니다. ${r.error}.`); } say('저장했습니다. PC에도 곧 나타납니다.'); back();
+    }; scrollTo(0, 0);
+  }
+
+  // ---------- 즐겨찾기 ----------
+  function favAsk(p, back) {
+    const d = $('#ask'), k = P.favKey(me.code), was = p[k]; d.innerHTML = `<form><h2>즐겨찾기</h2><p>${esc(full(p))}</p><label>별칭<input name="n" maxlength="40" required autocomplete="off" value="${esc(was?.n || '')}" placeholder="예: 추천 1순위"></label><p class="help">즐겨찾기는 직원마다 따로 저장합니다. 별칭은 다른 직원도 볼 수 있습니다.</p><p class="err" role="alert"></p><div class="row"><button class="main">저장</button>${was ? '<button type="button" data-off>즐겨찾기에서 빼기</button>' : ''}<button type="button" data-no>닫기</button></div></form>`;
+    const f = d.querySelector('form'), send = async c => { f.querySelectorAll('button').forEach(b => { b.disabled = true; }); const r = await sync([{ id: p.id, ...c }]); if (!me) return d.close(); if (r.error) { f.querySelectorAll('button').forEach(b => { b.disabled = false; }); f.querySelector('.err').textContent = r.error + '.'; return; } d.close(); say(c.del ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 저장했습니다.'); back(); };
+    d.onclick = d.oncancel = null; f.onsubmit = e => { e.preventDefault(); const n = f.n.value.trim(); if (!n) { f.querySelector('.err').textContent = '별칭을 적어 주세요.'; return; } send({ set: { [k]: JSON.stringify(P.fav(me.code, me.name, n)) } }); }; if (was) d.querySelector('[data-off]').onclick = () => send({ set: {}, del: [k] }); d.querySelector('[data-no]').onclick = () => d.close(); d.showModal();
+  }
+  const stars = p => { const l = P.favs(p); return l.length ? `<small class="stars">${l.map(x => `★ ${esc(x.n)} (${esc(x.by)})`).join('<br>')}</small>` : ''; };
+  function askGive(id, k) {
+    const a = rows.get(id)?.[k], d = $('#ask'); if (!a) return; d.innerHTML = `<form><h2>의뢰 담당자 이관</h2><p>${P.stamp(a.at)} 의뢰, 지금 담당: ${esc(a.who || a.by)}</p><label>새 담당자<select name="to" required><option value="">고르세요</option>${(me.people || []).filter(p => p.code !== a.staff).map(p => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('')}</select></label><label>전할 말<input name="why" maxlength="200" autocomplete="off"></label><p class="help">넘긴 사람과 시각은 이 의뢰 기록에 남습니다. 새 담당자는 물건 목록에서 ‘내가 맡은 의뢰’를 고르면 볼 수 있습니다.</p><p class="err" role="alert"></p><div class="row"><button class="main">넘기기</button><button type="button">닫기</button></div></form>`;
+    const f = d.querySelector('form'), [y, n] = d.querySelectorAll('button'); d.onclick = d.oncancel = null; n.onclick = () => d.close();
+    f.onsubmit = async e => { e.preventDefault(); if (y.disabled) return; y.disabled = true; const to = { code: f.to.value, name: whoIs(f.to.value) }, r0 = await sync(), cur = rows.get(id)?.[k]; if (!me) return d.close(); const r = r0.error ? r0 : !cur ? { error: '그사이 삭제된 기록입니다' } : await sync([{ id, set: { [k]: JSON.stringify(P.askHand({ ...cur, k }, to, me.name, f.why.value.trim())) } }]); if (!me) return d.close(); if (r.error) { y.disabled = false; f.querySelector('.err').textContent = r.error + '.'; return; } d.close(); say(`${to.name}에게 넘겼습니다.`); if (page === 'show') show(id); };
+    d.showModal();
   }
 
   // ---------- 오늘 할 일 ----------
@@ -548,16 +704,16 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     let s = await reg.pushManager.getSubscription(); if (s && !quiet) { await s.unsubscribe(); s = null; } s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); const j = s.toJSON(), r = await call('pushSet', { e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth }); if (r.error) throw Error(r.error);
     me.push = true; localStorage.alarm = '1'; return '알림을 켰습니다.';
   }
-  $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; p === 'todo' ? todo() : p === 'deals' ? dealList() : list(); };
+  $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; p === 'todo' ? todo() : p === 'calls' ? callList() : p === 'clients' ? userList() : p === 'deals' ? dealList() : list(); };
   // 휴대폰의 뒤로(취소) 버튼: 화면 깊이만큼 방문 기록을 쌓아, 누를 때마다 앱을 닫지 않고 한 단계씩 돌아간다.
   // 크롬은 손을 대지 않고 쌓은 기록을 건너뛰므로 누를 때 쌓는다. 새로고침해도 기록은 남아 있다
-  const DEPTH = { todo: 2, show: 2, sign: 2, naver: 2, deals: 2, edit: 3, report: 3, deal: 3, dealEdit: 4, deed: 4 }, opened = () => document.querySelector('dialog[open]');
+  const DEPTH = { todo: 2, show: 2, sign: 2, naver: 2, deals: 2, calls: 2, clients: 2, call: 3, client: 3, callEdit: 4, clientEdit: 4, edit: 3, report: 3, deal: 3, dealEdit: 4, deed: 4 }, opened = () => document.querySelector('dialog[open]');
   let deep = history.state?.d || 0, rewind = false;
   const hold = () => { const n = (DEPTH[page] || 1) + (opened() ? 1 : 0); while (deep < n) history.pushState({ d: ++deep }, ''); };
   function stepBack() {
     const d = opened(); if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return true; }
     if (!DEPTH[page]) return false; if (busy) return true;
-    const b = $({ edit: '#no', report: '#back', sign: '#skip', naver: '#back', deal: '#back', dealEdit: '#no', deed: '#back' }[page] || '#none'); b ? b.click() : list(); return true;
+    const b = $({ edit: '#no', report: '#back', sign: '#skip', naver: '#back', deal: '#back', dealEdit: '#no', deed: '#back', call: '#back', client: '#back', callEdit: '#no', clientEdit: '#no' }[page] || '#none'); b ? b.click() : list(); return true;
   }
   addEventListener('click', hold);
   addEventListener('popstate', e => {
@@ -565,8 +721,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     if (stepBack()) return hold();
     if (deep) { rewind = true; history.go(-deep); } say('한 번 더 누르면 앱이 닫힙니다.');
   });
-  addEventListener('beforeunload', e => { if (page === 'edit' && (busy || fresh.size) || page === 'dealEdit') e.preventDefault(); });
-  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); dep = ''; drev = 0; work = papers = null; epoch = ''; rev = 0; login(); };
+  addEventListener('beforeunload', e => { if (page === 'edit' && (busy || fresh.size) || ['dealEdit', 'callEdit', 'clientEdit'].includes(page)) e.preventDefault(); });
+  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); bookOut(); dep = ''; drev = 0; work = papers = null; epoch = ''; rev = 0; login(); };
   start();
 })();
 </script>

@@ -99,3 +99,7 @@ dialog.gate h3{margin:16px 0 4px}
 
 #list tr[data-row]{cursor:pointer}#asks{margin:12px 0 18px}#asks .desc{white-space:pre-wrap}#asks textarea{width:100%}
 #askSay{margin-left:12px}#askList td:first-child{white-space:nowrap}
+/* 즐겨찾기, 담당자, 바뀐 기록 */
+.star{min-width:44px;padding-inline:0;font-size:19px;line-height:1}.star[aria-pressed=true]{color:#8a5a00;border-color:#c98a00;background:#fff6dc}small.stars{color:#8a5a00;font-weight:600}
+.story{list-style:none;margin:8px 0;padding:0;max-height:38vh;overflow:auto}.story li{padding:10px 0;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}#list .link{padding:0;min-height:0;border:0;background:none;color:var(--deep);text-align:left;text-decoration:underline;font:inherit}
+.calls .head{margin:0 0 8px}.calls .head :is(h2,select){width:auto;margin:0}#callProp:empty{display:none}#callNew .help{flex-basis:100%;margin:0}#bookNote{margin:0 0 12px}

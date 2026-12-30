@@ -61,9 +61,18 @@ globalThis.Paper = (() => {
   // 의뢰 기록은 한 건마다 ask_로 시작하는 칸 하나를 쓴다. 두 사람이 함께 적어도 서로 지우지 않는다
   const ASK = /^ask_\w+$/, side = trade => (trade === '매매' ? '매도인' : '임대인');
   const asks = p => Object.entries(p).filter(([k, v]) => ASK.test(k) && v && v.at).map(([k, v]) => ({ ...v, k })).sort((a, b) => b.at - a.at);
-  const ask = (p, by, name, phone, text) => { const at = Date.now(), cut = (v, n) => String(v || '').trim().slice(0, n); return ['ask_' + at.toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => (b % 36).toString(36)).join(''), { at, by: cut(by, 30), side: side(p.trade), name: cut(name, 60), phone: cut(phone, 40), text: cut(text, 2000) }]; };
+  const ask = (p, by, name, phone, text, code = '') => { const at = Date.now(), cut = (v, n) => String(v || '').trim().slice(0, n); return ['ask_' + at.toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => (b % 36).toString(36)).join(''), { at, by: cut(by, 30), side: side(p.trade), name: cut(name, 60), phone: cut(phone, 40), text: cut(text, 2000), staff: cut(code, 30), who: cut(by, 30) }]; };
+  // 의뢰의 담당자를 넘긴다. 언제 누가 누구에게 넘겼는지 log에 남는다
+  const askHand = ({ k, ...a }, to, by, why = '') => ({ ...a, staff: to.code, who: to.name, log: [...(Array.isArray(a.log) ? a.log : []), { at: Date.now(), by, text: `담당 이관: ${a.who || a.by || '없음'} → ${to.name}${why ? ` (${String(why).slice(0, 200)})` : ''}` }].slice(-50) });
+  const askWho = p => asks(p)[0]?.staff || '';
+
+  // 즐겨찾기는 직원마다 fav_로 시작하는 칸 하나를 쓴다. 별칭과 이름은 사무소 직원이 함께 본다
+  const FAV = /^fav_\w+$/, favKey = code => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of String(code)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); } return 'fav_' + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+  const favs = p => Object.entries(p).filter(([k, v]) => FAV.test(k) && v?.n).map(([k, v]) => ({ ...v, k })).sort((a, b) => a.at - b.at), fav = (code, by, n) => ({ code: String(code), by, n: String(n).trim().slice(0, 40), at: Date.now() });
+  // 목록에서 고른 것: my 내 즐겨찾기, all 직원 모두의 즐겨찾기, ask 내가 맡은 의뢰, 그 밖은 그 직원의 즐겨찾기
+  const picked = (p, how, me) => !how || (how === 'ask' ? asks(p).some(a => a.staff === me) : how === 'all' ? favs(p).length > 0 : favs(p).some(f => f.code === (how === 'my' ? me : how.slice(2))));
   const stamp = at => new Date(at + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
-  const bare = p => Object.fromEntries(Object.entries(p).filter(([k]) => !ASK.test(k) && !/^keeper/.test(k))); // 계약서로 옮길 때는 의뢰 기록과 관리인을 뺀다
+  const bare = p => Object.fromEntries(Object.entries(p).filter(([k]) => !ASK.test(k) && !FAV.test(k) && !/^keeper/.test(k))); // 계약서로 옮길 때는 의뢰 기록과 관리인을 뺀다
 
   // ---------- 네이버에서 읽은 매물 ----------
   // 광고를 올린 업소가 우리 사무소인지. 이름 표기가 조금 달라도 같게 보고, 등록번호나 전화가 같아도 된다
@@ -123,5 +132,5 @@ globalThis.Paper = (() => {
     para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
     pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
   }
-  return { spot, pin, side, asks, ask, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, pledge };
+  return { spot, pin, side, asks, ask, askHand, askWho, favKey, favs, fav, picked, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, pledge };
 })();

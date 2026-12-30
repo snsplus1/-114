@@ -94,7 +94,7 @@ globalThis.Share = (() => {
     return `<h2>물건 함께 보기</h2>${!m.hosted ? '<p>서버를 연결하면 사무소 직원들이 같은 물건 목록을 함께 보고 고칠 수 있습니다. 지금은 이 PC에서 등록한 물건만 보입니다.</p>' : m.share === undefined ? '<p>관리자 서버가 아직 새 버전이 아닙니다. 프로그램 관리자가 서버 파일을 새로 올리면 쓸 수 있습니다.</p>' : m.share ? `<p>켜져 있습니다. 직원이 등록하거나 고친 물건이 30초 안에 다른 직원 PC에도 나타납니다.</p>${b('shareOff', '함께 보기 끄기')}` : m.consent ? `<p>켜면 사무소 직원들이 같은 물건 목록을 함께 보고 고칩니다.</p>${b('shareOn', '함께 보기 켜기', 1)}` : '<p>먼저 자료 보관에 동의해야 켤 수 있습니다.</p>'}`;
   }
   async function act(a) {
-    const go = a === 'shareOn', r = await Gate.form(go ? `<h2>물건을 함께 볼까요?</h2><ul class="help"><li>이 사무소의 모든 직원이 <b>의뢰인 이름과 전화, 메모, 사진까지</b> 모든 물건을 봅니다.</li><li>각 PC에 이미 등록한 물건도 모두 합칩니다. 같은 물건을 두 PC에 따로 등록했으면 두 번 보이니 하나를 지워 주세요.</li><li>누구나 고칠 수 있고, 삭제는 등록한 직원과 관리자만 할 수 있습니다.</li><li>고객, 통화, 계약은 함께 보지 않습니다.</li></ul>` : '<h2>함께 보기를 끌까요?</h2><p>서버의 공유 목록을 지웁니다. 각 PC에는 지금까지 받은 물건이 남고, 이후에 고친 내용은 서로 보이지 않습니다.</p>', () => Gate.call('shareSet', { on: go }), true);
+    const go = a === 'shareOn', r = await Gate.form(go ? `<h2>물건을 함께 볼까요?</h2><ul class="help"><li>이 사무소의 모든 직원이 <b>의뢰인 이름과 전화, 메모, 사진까지</b> 모든 물건을 봅니다.</li><li>각 PC에 이미 등록한 물건도 모두 합칩니다. 같은 물건을 두 PC에 따로 등록했으면 두 번 보이니 하나를 지워 주세요.</li><li>누구나 고칠 수 있고, 삭제는 등록한 직원과 관리자만 할 수 있습니다.</li><li>계약은 함께 보지 않습니다. 통화와 고객은 ‘통화와 고객 함께 쓰기’에서 따로 켭니다.</li></ul>` : '<h2>함께 보기를 끌까요?</h2><p>서버의 공유 목록을 지웁니다. 각 PC에는 지금까지 받은 물건이 남고, 이후에 고친 내용은 서로 보이지 않습니다.</p>', () => Gate.call('shareSet', { on: go }), true);
     if (!r) return; Gate.me.share = go; await sync(); await window.admin(); say(go ? '함께 보기를 켰습니다.' : '함께 보기를 껐습니다.');
   }
   return { pack, unpack, plan, apply, rebase, gone, soon, sync, start, restored, html, box, act, get on() { return on(); } };
@@ -176,4 +176,65 @@ globalThis.Firm = (() => {
   // 지우기. 이 PC에 있는 직원 계약도 서버에서 함께 지운다
   async function drop(id) { const x = at.get(id); if (!x?.of) return; clearTimeout(wait); ver++; const r = await Gate.call('dealEdit', { c: x.of, changes: [{ id, x: 1 }] }); if (r.error || r.denied) throw Error(r.error || '관리자가 삭제를 막아 두었습니다'); at.delete(id); tag = ''; }
   return { load, soon, put, drop, get: id => only(id)?.c, of: id => at.get(id)?.of || '', who: id => at.get(id)?.who || '', list: () => [...at.keys()].map(id => only(id)?.c).filter(Boolean) };
+})();
+
+/* 통화 기록과 고객을 사무소 직원 모두가 PC와 휴대폰에서 함께 쓴다. 관리자가 설정에서 켠다. 합치는 규칙은 물건과 같다.
+   이 PC에 남길 것(biz_books): { calls: { epoch, rev, base, gone }, clients: { … } }. 서버 규칙은 office.php의 bookSync */
+globalThis.Team = (() => {
+  const S = Share, KINDS = { calls: '통화', clients: '고객' }, able = () => Gate.LIVE && Gate.me?.hosted && Gate.me.books !== undefined, on = () => able() && !!Gate.me.books;
+  const all = async () => (await Gate.get('biz_books')) || {}, fresh = () => ({ epoch: '', rev: 0, base: {}, gone: [] });
+  const save = async (k, st) => { const d = await all(); await Gate.set('biz_books', { ...d, [k]: { ...(d[k] || fresh()), ...st } }); };
+  let timer = 0, note = '', bus = null;
+  // 담당자로 고를 사람. 지금 담당자가 그만둔 직원이면 그 이름도 남긴다
+  const people = (code, name) => { const l = Gate.me?.people || [{ code: Gate.me?.code, name: Gate.me?.name }]; return code && !l.some(p => p.code === code) ? [...l, { code, name: name || code }] : l; };
+  const nameOf = code => people().find(p => p.code === code)?.name || code;
+  const me = () => ({ staff: Gate.me.code, who: Gate.me.name });
+  // 담당자를 적기 전의 기록은 적은 사람을 담당으로 본다. 이름이 같은 직원이 둘이면 정하지 않는다
+  function adopt(k) { for (const x of DB[k]) if (!x.staff && !x.anon && x.by) { const l = people().filter(p => p.name === x.by); if (l.length === 1) { x.staff = l[0].code; x.who = l[0].name; } } }
+  const told = () => bus?.postMessage(1), soon = () => { told(); if (able()) { clearTimeout(timer); timer = setTimeout(sync, 1000); } };
+  // wait이면 다른 탭이 맞추는 중이어도 기다렸다가 맞춘다
+  const sync = wait => (able() ? navigator.locks.request('books', wait === true ? {} : { ifAvailable: true }, async l => { if (!l) return void soon(); try { let c = false; for (const k in KINDS) c = await run(k) || c; note = ''; if (c) { told(); paint(); } } catch (e) { note = `통화와 고객을 서버와 맞추지 못했습니다: ${e.message}. 이 PC에는 저장되어 있고, 연결되면 다시 보냅니다.`; } tell(); }) : Promise.resolve());
+  async function run(k) {
+    let changed = false, denied = 0;
+    for (let i = 0; i < 200; i++) {
+      const st = (await all())[k] || fresh(); if (on() && !st.epoch) adopt(k);
+      const ch = st.epoch && on() ? S.plan(DB[k], st.base, st.gone) : [], r = await Gate.call('bookSync', { k, epoch: st.epoch, since: st.rev, changes: ch }); if (r.error) throw Error(r.error);
+      if (r.off) { if (st.epoch) await save(k, fresh()); const was = Gate.me.books; Gate.me.books = false; return !!was; }
+      const was = Gate.me.books; Gate.me.books = true; if (r.people) Gate.me.people = r.people; if (!was) changed = true;
+      if (r.reset) { adopt(k); await save(k, { ...fresh(), epoch: r.epoch }); continue; }
+      const gone = ((await all())[k]?.gone || []).filter(id => !ch.some(c => c.x && c.id === id)), x = S.apply(DB[k], st.base, r.rows, ch, gone); denied += r.denied || 0;
+      if (x.props.length !== DB[k].length || x.props.some((o, n) => o !== DB[k][n])) { DB[k] = x.props; await Gate.set('biz_' + k, DB[k]); changed = true; if (k === 'clients' && Gate.me.consent) await Gate.set('copyDirty', Date.now()); }
+      if (r.rows.length || ch.length || r.rev !== st.rev) await save(k, { epoch: r.epoch, rev: r.rev, base: x.base, gone });
+      if (!r.more && !S.plan(DB[k], x.base, gone).length) break;
+    }
+    if (denied) say(`등록한 직원이나 관리자만 삭제할 수 있어 ${KINDS[k]} 기록을 되돌렸습니다.`);
+    return changed;
+  }
+  // 지우기. 서버가 막으면 되돌아오므로, 정말 지워졌는지를 돌려준다
+  async function drop(k, id) {
+    DB[k] = DB[k].filter(x => x.id !== id); const st = on() ? (await all())[k] : null, shared = !!st?.base[id]; if (shared) await save(k, { gone: [...new Set([...st.gone, id])] });
+    await persist(k); if (shared) await sync(true); return !DB[k].some(x => x.id === id);
+  }
+  const using = () => !!document.querySelector('dialog[open]');
+  const paint = () => { CallUI.count(); if (!['calls', 'clients'].includes(tab)) return; const el = document.querySelector('#list'); if (!el) return; el.innerHTML = V[tab].list(); if (tab === 'calls' && !using()) V.calls.side(); };
+  const tell = () => { const el = document.querySelector('#bookNote'); if (el) el.innerHTML = text(); };
+  const text = () => (!able() || on() ? esc(note || (on() ? '사무소 직원 모두가 PC와 휴대폰에서 함께 씁니다.' : '이 PC에만 저장합니다. 백업에는 함께 들어갑니다.')) : `지금은 이 PC에만 저장합니다. ${Gate.me.admin ? '<button type="button" data-act="bookGo">직원·휴대폰과 함께 쓰기</button>' : '관리자가 설정에서 ‘통화와 고객 함께 쓰기’를 켜면 직원 모두가 휴대폰에서도 씁니다.'}`);
+  const html = () => `<p id="bookNote" class="help">${text()}</p>`;
+  async function start() {
+    bus = new BroadcastChannel('biz_books'); bus.onmessage = async () => { for (const k in KINDS) DB[k] = (await Gate.get('biz_' + k)) || []; paint(); }; // 같은 PC의 다른 탭
+    await Gate.set('biz_me', Gate.me.code); if (!able()) return;
+    sync(); setInterval(() => { if (!document.hidden) sync(); }, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  }
+  const restored = async (k, list) => { const b = on() && (await all())[k]?.base; return b ? list.map(x => (b[x.id] ? S.unpack(x.id, b[x.id]) : x)) : list; };
+
+  // ---------- 설정 ----------
+  function box() {
+    const m = Gate.me, b = (act, t, main) => `<p><button type="button"${main ? ' class="main"' : ''} data-act="${act}">${t}</button></p>`; if (!m.hosted) return '';
+    return `<h2>통화와 고객 함께 쓰기</h2>${m.books === undefined ? '<p>관리자 서버가 아직 새 버전이 아닙니다. 프로그램 관리자가 서버 파일을 새로 올리면 쓸 수 있습니다.</p>' : m.books ? `<p>켜져 있습니다. 직원 모두가 통화관리와 고객관리를 PC와 휴대폰에서 함께 씁니다.</p>${b('bookOff', '함께 쓰기 끄기')}` : m.consent ? `<p>켜면 직원 모두가 휴대폰에서도 통화관리와 고객관리를 쓰고, 담당자를 서로 넘길 수 있습니다.</p>${b('bookOn', '함께 쓰기 켜기', 1)}` : '<p>먼저 자료 보관에 동의해야 켤 수 있습니다.</p>'}`;
+  }
+  async function act(a) {
+    const go = a === 'bookOn', r = await Gate.form(go ? '<h2>통화와 고객을 함께 쓸까요?</h2><ul class="help"><li>이 사무소의 <b>모든 직원이 모든 통화 기록과 고객 정보</b>(이름, 전화, 상담 내용)를 PC와 휴대폰에서 봅니다.</li><li>각 PC에 이미 적은 통화와 고객도 모두 합칩니다. 같은 고객이 두 PC에 있으면 두 번 보이니 하나를 지워 주세요.</li><li>통화 기록과 고객을 주식회사 세븐텔비즈 서버에 암호화해 저장합니다. 끄면 서버에서 지웁니다.</li><li>누구나 고칠 수 있고 고친 사람과 시각이 남습니다. 삭제는 등록한 직원과 관리자만 할 수 있습니다.</li></ul>' : '<h2>함께 쓰기를 끌까요?</h2><p>서버의 통화 기록과 고객을 지우고, 휴대폰에서는 볼 수 없게 됩니다. 각 PC에는 지금까지 받은 것이 그대로 남습니다.</p>', async () => Gate.call('bookSet', { on: go }), true);
+    if (!r) return; if (!go) await sync(true); Gate.me.books = go; await sync(true); await window.admin(); say(go ? '함께 쓰기를 켰습니다. 직원 PC에는 1분 안에, 휴대폰에는 다시 열면 나타납니다.' : '함께 쓰기를 껐습니다.');
+  }
+  return { sync, soon, drop, start, restored, html, box, act, people, nameOf, me, get on() { return on(); } };
 })();

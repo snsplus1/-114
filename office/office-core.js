@@ -57,7 +57,7 @@ globalThis.officeHandle = function officeHandle(store, req, env) {
   if (!ses || ses.exp < now) return { error: '다시 로그인해 주세요', login: true };
   const code = ses.code, owner = isAdmin(code), admin = owner || isBoss(code), me = owner ? { name: '관리자', use: true, excel: true } : store.staff[code];
   if (!me || !me.use) { delete store.sessions[req.tok]; return { error: '관리자가 사용을 막아 둔 코드입니다', login: true }; }
-  if (a === 'me') return { ok: true, code, name: me.name, admin, boss: admin && !owner, excel: admin || !!me.excel, noDel: !admin && !!me.noDel, paper: admin || !!me.paper, paperAll: admin || me.paper === 'all', work: true, waiting: admin ? store.requests.filter((r) => r.state === '대기').length : 0 };
+  if (a === 'me') return { ok: true, code, name: me.name, admin, boss: admin && !owner, excel: admin || !!me.excel, noDel: !admin && !!me.noDel, paper: admin || !!me.paper, paperAll: admin || me.paper === 'all', work: true, people: [{ code: '관리자', name: '관리자' }].concat(Object.keys(store.staff).filter((c) => store.staff[c].use).sort().map((c) => ({ code: c, name: store.staff[c].name }))), waiting: admin ? store.requests.filter((r) => r.state === '대기').length : 0 };
   if (a === 'logout') { delete store.sessions[req.tok]; return { ok: true }; }
   if (a === 'mail') return { ok: true, mail: { subject: String(req.subject || '').slice(0, 200), html: String(req.html || '') } };
   if (a === 'excel') { // 엑셀 저장. 비밀번호를 다시 확인하고, 권한이나 승인이 있을 때만 허락한다

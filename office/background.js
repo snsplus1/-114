@@ -4,7 +4,7 @@ importScripts('geo.js', 'calls.js', 'land/common.js', 'land/naver.js', 'relay.js
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 // 아이콘에 오늘 할 전화 수를 보인다. 통화나 고객이 바뀔 때와 30분마다 다시 센다.
 async function badge() {
-  const d = await chrome.storage.local.get(['biz_calls', 'biz_clients']), n = Calls.due(d.biz_calls || [], d.biz_clients || [], new Date().toLocaleDateString('sv')).length;
+  const d = await chrome.storage.local.get(['biz_calls', 'biz_clients', 'biz_me']), n = Calls.due(d.biz_calls || [], d.biz_clients || [], new Date().toLocaleDateString('sv'), d.biz_me || '').length;
   await chrome.action.setBadgeBackgroundColor({ color: '#b3141a' }); await chrome.action.setBadgeText({ text: n ? String(n) : '' });
 }
 chrome.alarms.get('badge').then(a => a || chrome.alarms.create('badge', { periodInMinutes: 30 }));
