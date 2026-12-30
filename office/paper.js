@@ -155,6 +155,17 @@ globalThis.Paper = (() => {
   // 한 쪽에 한 건이면 매물 보고서를 그대로 A4에 맞춰 넣는다
   async function alone(p, o) { const r = await report(p, o), W = 2480, H = 3508, [c, g] = canvas(W, H), k = Math.min(W / r.width, H / r.height), w = r.width * k; g.drawImage(r, (W - w) / 2, 0, w, r.height * k); r.width = r.height = 0; return c; }
 
+  /* 지도 그림 한 장을 A4에. 지도가 넓으면 가로, 길면 세로로 놓는다. o: { shop, color, title } */
+  async function mapPage(blob, o) {
+    const u = URL.createObjectURL(blob), i = await load(u); URL.revokeObjectURL(u); if (!i) throw Error('그림');
+    const [, C, , , phone] = THEMES[o.color] || THEMES.blue, wide = i.naturalWidth > i.naturalHeight, [W, H] = wide ? [1754, 1240] : [1240, 1754], L = 44, R = W - L, [c, g] = canvas(W * 2, H * 2), s = o.shop; g.scale(2, 2);
+    const f = (z, w = 400) => { g.font = `${w} ${z}px ${FONT}`; }, put = (t, x, y, k, a = 'left') => { g.textAlign = a; g.fillStyle = k; g.fillText(t, x, y); }, cut = (t, w) => { if (g.measureText(t).width <= w) return t; while (t && g.measureText(t + '…').width > w) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+    f(20); put(new Date().toLocaleDateString('sv').replace(/-/g, '.'), R, 46, '#555', 'right'); f(30, 800); put(cut(o.title, R - L - 160), L, 36, C); g.fillStyle = C; g.fillRect(L, 80, R - L, 4);
+    const top = 96, bot = H - 108, k = Math.min((R - L) / i.naturalWidth, (bot - top) / i.naturalHeight), w = i.naturalWidth * k, h = i.naturalHeight * k, x = (W - w) / 2, y = top + (bot - top - h) / 2; g.drawImage(i, x, y, w, h); g.strokeStyle = '#bbb'; g.lineWidth = 1; g.strokeRect(x, y, w, h);
+    g.fillStyle = '#222'; g.fillRect(L, H - 96, R - L, 3); f(34, 800); const tel = s.tel ? `☎ ${s.tel}` : ''; put(tel, R, H - 80, phone, 'right'); const fw = R - L - g.measureText(tel).width - 24; f(24, 800); put(cut(s.name || '업소명', fw), L, H - 84, '#222'); f(17); put(cut([s.owner && `대표 공인중개사 ${s.owner}`, s.reg && `등록번호 ${s.reg}`].filter(Boolean).join(' · '), fw), L, H - 54, '#444');
+    return c;
+  }
+
   /* 서명한 서약서를 A4 그림으로. d: 서버가 준 서류 { title, lines, shop, owner, name, code, at, sig } */
   async function pledge(d) {
     const sig = d.sig ? await load(d.sig) : null; let l; for (const k of [1, .95, .9, .85]) { l = pledgeAt(d, sig, k); if (l.length === 1) break; } return l.length === 1 ? l : pledgeAt(d, sig, 1); // 한 장에 들어가면 글자를 조금 줄인다
@@ -169,5 +180,5 @@ globalThis.Paper = (() => {
     para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
     pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
   }
-  return { spot, pin, side, asks, ask, askHand, askWho, favKey, favs, fav, names, favOpts, favMine, favPick, picked, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, sheet, alone, pledge };
+  return { spot, pin, side, asks, ask, askHand, askWho, favKey, favs, fav, names, favOpts, favMine, favPick, picked, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, sheet, alone, mapPage, pledge };
 })();

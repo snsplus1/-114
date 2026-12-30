@@ -35,33 +35,65 @@ const GUARD = "<?php http_response_code(404); exit; ?>\n";
 // 여러 매물 지도의 동작. 가까운 매물은 묶어 건수로 보이고, 좌표가 없는 매물은 주소로 찾아 프로그램에 알려 준다
 const PINS = <<<'JS'
 (function(){
-var P=[],M=[],map=null,moved=false,sel='',turn=0,W={},box=document.getElementById('box'),post=function(d){d.seven='pins';parent.postMessage(d,'*')};
+var P=[],M=[],V=[],map=null,moved=false,sel='',turn=0,W={},box=document.getElementById('box'),post=function(d){d.seven='pins';parent.postMessage(d,'*')};
 if(!window.naver||!naver.maps||!naver.maps.Map)return post({error:'load'});
 var N=naver.maps,LL=function(p){return new N.LatLng(p.y,p.x)},h=function(t){return String(t).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})};
 function start(){if(map)return;map=new N.Map(box,{center:new N.LatLng(37.5444,127.0557),zoom:14,minZoom:6,zoomControl:true,zoomControlOptions:{position:N.Position.RIGHT_TOP}});N.Event.addListener(map,'idle',seen);['pointerdown','wheel','touchstart'].forEach(function(k){box.addEventListener(k,function(){moved=true},{capture:true,passive:true})})}
 function edge(){var b=map.getBounds(),s=b.getSW(),n=b.getNE();return [s.lng(),s.lat(),n.lng(),n.lat()]}
 function seen(){draw();post({box:edge()})}
 var pen=document.createElement('canvas').getContext('2d'),wide={},big=function(t){if(!wide[t]){pen.font='700 13px "Malgun Gothic",sans-serif';wide[t]=Math.ceil(pen.measureText(t).width)+18}return wide[t]};
-// 말풍선은 묶지 않고, 제자리에서 가까운 빈 곳으로 조금씩 옮겨 겹치지 않게 놓는다. 옮긴 것은 실제 위치와 선으로 잇는다
+// 가까이 보면 말풍선을 묶지 않고, 제자리에서 가까운 빈 곳으로 조금씩 옮겨 겹치지 않게 놓는다. 옮긴 것은 실제 위치와 선으로 잇는다
 var OFF=[];for(var ax=-8;ax<=8;ax++)for(var ay=-13;ay<=13;ay++)OFF.push([ax*26,ay*15]);OFF.sort(function(m,n){return m[0]*m[0]+m[1]*m[1]*1.6-n[0]*n[0]-n[1]*n[1]*1.6});
 function draw(){
  M.forEach(function(m){m.setMap(null)});M=[];
  var b=edge(),dx=(b[2]-b[0])*.05,dy=(b[3]-b[1])*.05,pr=map.getProjection(),C={},L=[];
  P.forEach(function(p){if(!p.x||p.x<b[0]-dx||p.x>b[2]+dx||p.y<b[1]-dy||p.y>b[3]+dy)return;L.push({p:p,o:pr.fromCoordToOffset(LL(p)),w:big((p.s?'★ ':'')+p.t),h:p.e?43:26})});
  L.sort(function(m,n){return (n.p.id===sel)-(m.p.id===sel)||n.p.y-m.p.y||m.p.x-n.p.x||(m.p.id<n.p.id?-1:1)});
+ var J=[];if(map.getZoom()<16){ // 멀리서 보면 가까이 있는 매물끼리 묶어 건수만 보인다
+  L.forEach(function(g){for(var i=0;i<J.length;i++){var q=J[i],x=q.x/q.l.length-g.o.x,y=q.y/q.l.length-g.o.y;if(x*x+y*y<3600){q.l.push(g);q.x+=g.o.x;q.y+=g.o.y;return}}J.push({l:[g],x:g.o.x,y:g.o.y})});
+  L=J.filter(function(q){return q.l.length<2}).map(function(q){return q.l[0]});J=J.filter(function(q){return q.l.length>1})}
+ V=[];
  function cells(r,f){for(var i=Math.floor(r[0]/120);i<=Math.floor(r[2]/120);i++)for(var j=Math.floor(r[1]/60);j<=Math.floor(r[3]/60);j++)f(i+','+j)}
  function hit(r,max){var n=0;cells(r,function(k){var l=C[k];if(l&&n<max)for(var i=0;i<l.length&&n<max;i++){var q=l[i];if(r[0]<q[2]-2&&r[2]-2>q[0]&&r[1]<q[3]-2&&r[3]-2>q[1])n++}});return n}
+ J.forEach(function(q){var n=q.l.length,y=0,x=0,s=n<10?38:n<50?46:56;q.l.forEach(function(g){x+=g.p.x/n;y+=g.p.y/n});q.x/=n;q.y/=n;
+  cells([q.x-s/2,q.y-s/2,q.x+s/2,q.y+s/2],function(k){(C[k]=C[k]||[]).push([q.x-s/2,q.y-s/2,q.x+s/2,q.y+s/2])});V.push({x:x,y:y,n:n,s:s});
+  var m=new N.Marker({position:new N.LatLng(y,x),map:map,zIndex:20,icon:{content:'<div class="grp" style="left:'+(-s/2)+'px;top:'+(-s/2)+'px;width:'+s+'px;height:'+s+'px;font-size:'+(n<50?15:17)+'px">'+n+'</div>',anchor:new N.Point(0,0)}});
+  N.Event.addListener(m,'click',function(){moved=true;map.setCenter(new N.LatLng(y,x));map.setZoom(Math.max(16,map.getZoom()+1))});M.push(m)});
  L.forEach(function(g){var p=g.p,o=g.o,best=null,few=1e9,r;
   for(var i=0;i<OFF.length&&few;i++){r=[o.x+OFF[i][0]-g.w/2,o.y+OFF[i][1]-g.h-7,o.x+OFF[i][0]+g.w/2,o.y+OFF[i][1]-7];var n=hit(r,few);if(n<few){few=n;best={r:r,x:OFF[i][0],y:OFF[i][1]}}}
   cells(best.r,function(k){(C[k]=C[k]||[]).push(best.r)});
   var on=p.id===sel,c=/^#[0-9a-f]{6}$/i.test(p.c||'')?p.c:p.k==='월세'?'#0b6b4f':p.k==='전세'?'#7a4300':'#1a4fb8',ty=best.y-7-g.h/2,len=Math.sqrt(best.x*best.x+ty*ty),far=best.x||best.y;
+  V.push({p:p,c:c,dx:best.x,dy:best.y,w:g.w,h:g.h});
   M.push(new N.Marker({position:LL(p),map:map,clickable:false,zIndex:1,icon:{content:(far?'<i class="ln" style="width:'+len+'px;transform:rotate('+Math.atan2(ty,best.x)+'rad);background:'+c+'"></i>':'')+'<i class="dt" style="background:'+c+'"></i>',anchor:new N.Point(0,0)}}));
   var m=new N.Marker({position:LL(p),map:map,zIndex:on?999:10,icon:{content:'<div class="pin'+(on?' on':'')+'" style="left:'+(best.x-g.w/2)+'px;top:'+(best.y-7-g.h)+'px;width:'+g.w+'px;height:'+g.h+'px;background:'+c+'">'+(p.s?'★ ':'')+h(p.t)+(p.e?'<b>'+h(p.e)+'</b>':'')+'</div>',anchor:new N.Point(0,0)}});
   N.Event.addListener(m,'click',function(){sel=p.id;draw();post({pick:[p.id]})});M.push(m)})}
+// 지금 보이는 지도를 그림으로 만든다. 지도 조각은 두 배로 또렷한 것을 받아 쓰고, 말풍선은 다시 그린다
+function shot(){
+ var W2=box.clientWidth,H2=box.clientHeight,K=Math.min(2,Math.sqrt(14e6/(W2*H2))),cv=document.createElement('canvas'),g=cv.getContext('2d'),b0=box.getBoundingClientRect(),pr=map.getProjection(),c0=pr.fromCoordToOffset(map.getCenter()),R=[];
+ cv.width=Math.round(W2*K);cv.height=Math.round(H2*K);g.scale(K,K);g.fillStyle='#eef0f2';g.fillRect(0,0,W2,H2);g.imageSmoothingQuality='high';
+ [].forEach.call(box.querySelectorAll('img'),function(i){var r=i.getBoundingClientRect();if(r.width>=200&&i.complete&&i.naturalWidth&&r.right>b0.left&&r.left<b0.right&&r.bottom>b0.top&&r.top<b0.bottom)R.push([i,r])});
+ return Promise.all(R.map(function(a){return new Promise(function(ok){var i=new Image(),u=a[0].src.replace(/(\/\d+)\.png/,'$1@2x.png'),end=function(x){ok([x,a[1]])},t=setTimeout(function(){end(a[0])},4000);i.crossOrigin='anonymous';i.onload=function(){clearTimeout(t);end(i)};i.onerror=function(){clearTimeout(t);end(a[0])};i.src=u})})).then(function(l){
+  l.forEach(function(a){g.drawImage(a[0],a[1].left-b0.left,a[1].top-b0.top,a[1].width,a[1].height)});
+  var F='"Malgun Gothic","Apple SD Gothic Neo",sans-serif',at=function(p){var o=pr.fromCoordToOffset(LL(p));return [o.x-c0.x+W2/2,o.y-c0.y+H2/2]},rr=function(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+  g.textAlign='center';g.textBaseline='middle';
+  V.forEach(function(v){if(v.n)return;var o=at(v.p);g.strokeStyle=g.fillStyle=v.c;g.lineWidth=2;if(v.dx||v.dy){g.globalAlpha=.75;g.beginPath();g.moveTo(o[0],o[1]);g.lineTo(o[0]+v.dx,o[1]+v.dy-7-v.h/2);g.stroke();g.globalAlpha=1}g.beginPath();g.arc(o[0],o[1],3.5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1;g.stroke()});
+  V.forEach(function(v){var o=at(v.n?v:v.p);if(v.n){g.fillStyle='#10243e';g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(o[0],o[1],v.s/2-1,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='700 '+(v.n<50?15:17)+'px '+F;g.fillText(v.n,o[0],o[1]+1);return}
+   var x=o[0]+v.dx-v.w/2,y=o[1]+v.dy-7-v.h;g.save();rr(x,y,v.w,v.h,6);g.fillStyle=v.c;g.fill();if(v.p.e){g.clip();g.fillStyle='#000';g.fillRect(x,y+24,v.w,v.h)}g.restore();rr(x,y,v.w,v.h,6);g.strokeStyle='#fff';g.lineWidth=1;g.stroke();g.fillStyle='#fff';g.font='700 13px '+F;g.fillText((v.p.s?'★ ':'')+v.p.t.replace(/^✓ /,''),o[0]+v.dx,y+13);if(v.p.e){g.font='700 12px '+F;g.fillText(v.p.e,o[0]+v.dx,y+33)}});
+  g.font='700 13px '+F;g.lineWidth=3;g.strokeStyle='#fff';g.textAlign='left';g.strokeText('© NAVER Corp.',10,H2-14);g.fillStyle='#222';g.fillText('© NAVER Corp.',10,H2-14);
+  return new Promise(function(ok,no){cv.toBlob(function(b){b?b.arrayBuffer().then(ok,no):no()},'image/png')})}).then(function(b){post({shot:b})}).catch(function(){post({shot:0})})}
 var again=0;addEventListener('resize',function(){clearTimeout(again);again=setTimeout(function(){if(!map)return;if(map.autoResize)map.autoResize();seen()},150)});
-function fit(){var l=P.filter(function(p){return p.x});if(!l.length)return;var up=function(m,n){return m-n},X=l.map(function(p){return +p.x}).sort(up),Y=l.map(function(p){return +p.y}).sort(up),k=l.length>20?Math.floor(l.length*.05):0,z=l.length-1-k,a=X[k],b=X[z],c=Y[k],d=Y[z]; // 멀리 떨어진 몇 건 때문에 지도가 너무 작아지지 않게 한다
-
- if(b-a<.002&&d-c<.002){map.setCenter(new N.LatLng((c+d)/2,(a+b)/2));map.setZoom(17)}else map.fitBounds(new N.LatLngBounds(new N.LatLng(c,a),new N.LatLng(d,b)),{top:60,right:80,bottom:40,left:80})}
+// 매물이 가장 많이 모인 곳을 가운데에 둔다. 몇 건뿐이거나 모두 가까이 있으면 다 보이게 한다
+function fit(){
+ var l=P.filter(function(p){return p.x}).map(function(p){return [+p.x,+p.y]}),n=l.length;if(!n)return;
+ var X=l.map(function(p){return p[0]}),Y=l.map(function(p){return p[1]}),a=Math.min.apply(0,X),b=Math.max.apply(0,X),c=Math.min.apply(0,Y),d=Math.max.apply(0,Y);
+ if(b-a<.002&&d-c<.002){map.setCenter(new N.LatLng((c+d)/2,(a+b)/2));map.setZoom(17);return}
+ if(n<9||(b-a<.012&&d-c<.008)){map.fitBounds(new N.LatLngBounds(new N.LatLng(c,a),new N.LatLng(d,b)),{top:60,right:80,bottom:40,left:80});return}
+ var G={},R=.004,top=0,at=l[0];l.forEach(function(p){var k=Math.floor(p[0]/R)+','+Math.floor(p[1]/R);(G[k]=G[k]||[]).push(p)});
+ var near=function(p){var o=[],x=Math.floor(p[0]/R),y=Math.floor(p[1]/R);for(var i=-1;i<2;i++)for(var j=-1;j<2;j++)(G[(x+i)+','+(y+j)]||[]).forEach(function(q){if(Math.abs(q[0]-p[0])<R&&Math.abs(q[1]-p[1])<R)o.push(q)});return o};
+ for(var i=0,st=Math.ceil(n/800);i<n;i+=st){var o=near(l[i]);if(o.length>top){top=o.length;at=o.reduce(function(s,q){return [s[0]+q[0]/o.length,s[1]+q[1]/o.length]},[0,0])}}
+ var z=16,seenAt=function(z){var k=360/256/Math.pow(2,z),w=box.clientWidth*k/2,h=box.clientHeight*k*.79/2;return l.filter(function(p){return Math.abs(p[0]-at[0])<w&&Math.abs(p[1]-at[1])<h}).length};
+ while(z>12&&seenAt(z)<n*.25)z--;
+ map.setCenter(new N.LatLng(at[1],at[0]));map.setZoom(z)}
 function ask(q,done){var k=JSON.stringify(q);if(k in W)return done(W[k]);if(q.x)return done([q.x,q.y]);if(!N.Service)return done(null);
  N.Service.geocode({query:q.addr},function(st,r){if(st!==N.Service.Status.OK&&st!==N.Service.Status.ZERO_RESULT&&st!==200)return done(null);var a=r&&r.v2&&r.v2.addresses&&r.v2.addresses[0],ok=a&&(!q.exact||(a.addressElements||[]).some(function(e){return (e.types||[]).indexOf('LAND_NUMBER')>=0&&e.longName}));done(W[k]=ok?[+a.x,+a.y]:0)})}
 function find(was){
@@ -71,6 +103,7 @@ function find(was){
  for(var c=0;c<4;c++)next()}
 addEventListener('message',function(e){var d=e.data;if(e.source!==parent||!d||d.seven!=='pins')return;start();
  if(d.pins){P=d.pins;sel='';if(d.fit){moved=false;fit()}seen();find(d.fit)}
+ if(d.shot===1)return map?shot():post({shot:0});
  if(d.go){var p=P.filter(function(p){return p.id===d.go})[0];if(p&&p.x){sel=p.id;if(map.getZoom()<17)map.setZoom(17);map.setCenter(LL(p));draw()}}});
 post({ready:1})})()
 JS;
@@ -133,7 +166,7 @@ JS;
     $id = secret_open(read_file(path('list', office_id(TOKEN)))['keys'] ?? '')['nid'] ?? '';
     header("Content-Security-Policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self' chrome-extension:");
     if ($k === 'pins') { // 여러 매물을 올리는 지도. 매물은 이 화면을 띄운 프로그램이 넘기고, 서버는 매물을 싣지 않는다
-        echo $head . '<title>매물 지도</title><style>.pin{position:absolute;box-sizing:border-box;padding:3px 0 0;border:1px solid #fff;border-radius:6px;color:#fff;font:700 13px/18px "Malgun Gothic",sans-serif;text-align:center;white-space:nowrap;overflow:hidden;box-shadow:0 1px 4px #0008;cursor:pointer}.pin b{display:block;margin-top:2px;background:#000;color:#fff;font-size:12px;line-height:18px}.pin.on{outline:3px solid #ffd60a;box-shadow:0 0 0 5px #14181f}.dt{position:absolute;left:-4px;top:-4px;width:6px;height:6px;border:1px solid #fff;border-radius:50%}.ln{position:absolute;left:0;top:-1px;height:2px;transform-origin:0 50%;opacity:.75;pointer-events:none}</style><div id="box"></div>'
+        echo $head . '<title>매물 지도</title><style>.pin{position:absolute;box-sizing:border-box;padding:3px 0 0;border:1px solid #fff;border-radius:6px;color:#fff;font:700 13px/18px "Malgun Gothic",sans-serif;text-align:center;white-space:nowrap;overflow:hidden;box-shadow:0 1px 4px #0008;cursor:pointer}.pin b{display:block;margin-top:2px;background:#000;color:#fff;font-size:12px;line-height:18px}.grp{position:absolute;box-sizing:border-box;display:grid;place-items:center;border:3px solid #fff;border-radius:50%;background:#10243e;color:#fff;font:700 15px/1 "Malgun Gothic",sans-serif;box-shadow:0 1px 5px #0009;cursor:pointer}.pin.on{outline:3px solid #ffd60a;box-shadow:0 0 0 5px #14181f}.dt{position:absolute;left:-4px;top:-4px;width:6px;height:6px;border:1px solid #fff;border-radius:50%}.ln{position:absolute;left:0;top:-1px;height:2px;transform-origin:0 50%;opacity:.75;pointer-events:none}</style><div id="box"></div>'
             . '<script>window.navermap_authFailure=function(){parent.postMessage({seven:"pins",error:"auth"},"*")}</script>' . ($id === '' ? '' : '<script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' . rawurlencode($id) . '&submodules=geocoder"></script>') . '<script>' . PINS . '</script></html>';
         exit;
     }

@@ -137,3 +137,9 @@ main:has(>.aroot){padding-block:10px 0!important}.abar{gap:6px 10px;margin:0 0 6
 @media(min-width:1280px){.abar label select{width:auto;max-width:100%}}
 .abar label>:is(input,select){display:block}@media(min-width:1280px){.abar label:nth-child(3){flex:none}.abar fieldset{flex-basis:156px}}
 @media(min-width:1500px){.abar label:nth-child(2) select{min-width:122px}.abar label:nth-child(3) select{min-width:118px}.abar label:nth-child(4) select{min-width:176px}.abar label:nth-child(5) select{min-width:184px}}
+/* 지도 보기: 좌우와 아래 여백 없이 채운다 */
+main:has(>.aroot){max-width:none!important;padding:8px 0 0!important;margin:0!important;width:100%;box-sizing:border-box}.aroot>.atop{padding-inline:12px}.aroot .atlas{border-inline:0;border-bottom:0;border-radius:0}.aroot.full{padding:8px 0 0}
+.ahalf{display:flex;gap:4px}.ahalf>*,[data-look] #view .ahalf>*{flex:1 1 0;min-width:32px;width:32px;min-height:38px;padding:0;margin:0;display:grid;place-items:center;border:1px solid var(--edge);border-radius:6px}.ahalf .apk{background:var(--panel,#fff)}.aact{width:92px;box-sizing:border-box;padding:8px 10px 8px 2px}.aact>button{margin:0;min-height:36px;padding-block:4px}
+.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acard,[data-look] #view .acard{padding-left:10px;gap:10px}.aout{flex:none;min-height:34px;padding:4px 12px;margin:0;white-space:nowrap}.aline .akey{flex:1 1 auto}
+#mr label[hidden]{display:none}#mr .mrt{flex:1 1 220px}#mr .mrt input{margin:4px 0 0}@page manyw{size:A4 landscape;margin:0}@media print{body.mrp.mrw>#mrPrint{page:manyw}body.mrw #mrPrint img{width:297mm;height:209.5mm}}
+.acard .dot{width:.75em;height:.75em;margin-right:.35em}

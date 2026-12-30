@@ -195,10 +195,10 @@ const V = {
 V.calls = CallUI;
 // 지도 보기: 우리 업소의 물건만 넘긴다. 즐겨찾기는 물건관리와 같은 것을 쓴다
 const atlas = () => Atlas.open(view, { src: `${SRV || Gate.SERVER}?pins`, live: Gate.LIVE, props: () => DB.props, home: DB.shop.addr, me: Gate.me.code, types: RankCore.TYPES, states: PROP[0][1][0][2], full: F.full, price, esc, photos: p => Photos.srcs(p).slice(0, 12).map((s, i) => Photos.img(s, `사진 ${i + 1}`)).join(''),
-  pic: p => { const l = Photos.srcs(p); return l.length ? Photos.img(l[0], '') : ''; }, open: viewProp, fav: favAsk, say, report: manyReport });
+  pic: p => { const l = Photos.srcs(p); return l.length ? Photos.img(l[0], '') : ''; }, open: viewProp, fav: favAsk, say, report: l => manyReport(l), mapOut: b => mapOut(b) });
 // 선택한 매물을 한 쪽에 여러 건씩 넣은 보고서
-const manyReport = l => Many.open(l, { esc, say, shop: async () => { const r = (await Gate.get('biz_report')) || {}; return { ...DB.shop, ...Object.fromEntries(Object.entries(r.shop || {}).filter(([, v]) => v)) }; }, set: async () => (await Gate.get('biz_report')) || {}, keep: { get: async () => Gate.get('biz_many'), set: v => Gate.set('biz_many', v) },
-  photos: Photos.srcs, grab: Report.grab, map: async p => (Gate.LIVE && Gate.me?.hosted && (p.addr || F.n(p.lat)) ? (await Paper.pin(p, DB.shop.addr, Gate.call)).src : ''), print: true });
+const manyOpt = { esc, say, shop: async () => { const r = (await Gate.get('biz_report')) || {}; return { ...DB.shop, ...Object.fromEntries(Object.entries(r.shop || {}).filter(([, v]) => v)) }; }, set: async () => (await Gate.get('biz_report')) || {}, keep: { get: async () => Gate.get('biz_many'), set: v => Gate.set('biz_many', v) },
+  photos: Photos.srcs, grab: Report.grab, map: async p => (Gate.LIVE && Gate.me?.hosted && (p.addr || F.n(p.lat)) ? (await Paper.pin(p, DB.shop.addr, Gate.call)).src : ''), print: true }, manyReport = l => Many.open(l, manyOpt), mapOut = b => Many.map(b, manyOpt);
 // 순위체크: 하기는 옆 패널에서, 결과는 여기에서 본다. 서버에 보관하지 않는 업소는 이 PC의 마지막 결과를 보인다
 const rankTab = async () => {
   const me = Gate.me, kept = me.hosted && me.consent && me.rankShare !== undefined && await Gate.get('consentMore'); if (tab !== 'rank') return;
