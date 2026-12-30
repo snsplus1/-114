@@ -8,9 +8,17 @@ globalThis.Gate = (() => {
   const id = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   const URL_RX = /^https:\/\/[\w.-]+(:\d+)?\/\S+$/;
   let me = null, box = null, step = ''; // step: 직원·설정을 여는 동안만 메모리에 두는 관리자 열쇠
-  const ADMIN = ['staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'driveLink', 'driveCut', 'pledgeDel'];
+  const ADMIN = ['staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'bookSet', 'driveLink', 'driveCut', 'pledgeDel'];
 
+  /* 관리자 확인은 30분 동안만 유효하다. 지났으면 비밀번호를 다시 받아 이어서 한다.
+     창 안에서 부른 일이면 form이 그 창에 비밀번호 칸을 보이고, 아니면 확인 창을 띄운다 */
+  let asking = null;
   async function call(action, data = {}) {
+    const r = await send(action, data); if (!ADMIN.includes(action) || !r.error || !(r.step || r.login)) return r;
+    if (!asking && document.querySelector('dialog[open]')) return { error: '관리자 확인이 필요합니다. 비밀번호를 넣어 주세요', step: true };
+    asking ||= unlock().finally(() => { asking = null; }); return await asking ? send(action, data) : { error: '관리자 확인을 하지 않아 바꾸지 않았습니다' };
+  }
+  async function send(action, data) {
     const conn = await get('conn'), req = { ...data, action, tok: ADMIN.includes(action) ? step : data.tok || await ses.get() };
     if (conn) {
       try { return await (await fetch(conn.url, { method: 'POST', body: JSON.stringify({ ...req, token: conn.token }) })).json(); }
@@ -39,7 +47,9 @@ globalThis.Gate = (() => {
     if (cancel) $('.no').onclick = () => end(null);
     $('form').onsubmit = async e => {
       e.preventDefault(); const b = $('.main'); b.disabled = true; $('.err').textContent = '';
-      const r = await work(n => $(`[name=${n}]`)?.value ?? '').catch(x => ({ error: x.message }));
+      const run = () => work(n => $(`[name=${n}]`)?.value ?? '').catch(x => ({ error: x.message })), again = $('.again');
+      let r = again ? await prove(again.querySelector('input').value) : null; if (again && !r.error) again.remove(); if (!r?.error) r = await run();
+      if (r?.error && r.step && !$('.again')) { $('.err').insertAdjacentHTML('beforebegin', `<label class="again">${me?.boss ? '내' : '관리자'} 비밀번호<input type="password" autocomplete="off" required></label>`); $('.again input').focus(); }
       b.disabled = false;
       if (r?.error) $('.err').textContent = r.error + '.'; else end(r);
     };
@@ -149,9 +159,13 @@ globalThis.Gate = (() => {
   }
   // 직원·설정: 관리자로 로그인했어도 비밀번호를 다시 묻는다. 직원 PC에서도 관리자가 비밀번호를 넣으면 열린다.
   // 관리자 권한을 받은 직원은 자기 비밀번호로 연다
+  async function prove(pw) {
+    const r = await call('login', { code: me?.boss ? me.code : '관리자', pw, step: true }); if (!r.tok) return r.error ? { error: r.error } : { error: '확인하지 못했습니다' };
+    if (me?.boss && !(await call('me', { tok: r.tok })).admin) return { error: '관리자 권한이 없어졌습니다. 다시 로그인해 주세요' };
+    step = r.tok; return r;
+  }
   async function unlock() {
-    const r = await form(`<h2>관리자 확인</h2><p>직원관리, 손익관리, 설정을 열려면 ${me?.boss ? '내' : '관리자'} 비밀번호가 필요합니다.</p><label>${me?.boss ? '내' : '관리자'} 비밀번호<input name="p" type="password" autocomplete="off" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, async v => { const r = await call('login', { code: me?.boss ? me.code : '관리자', pw: v('p'), step: true }); if (me?.boss && r.tok && !(await call('me', { tok: r.tok })).admin) return { error: '관리자 권한이 없어졌습니다. 다시 로그인해 주세요' }; return r; }, true);
-    if (r?.tok) step = r.tok;
+    const r = await form(`<h2>관리자 확인</h2><p>직원관리, 손익관리, 설정을 열려면 ${me?.boss ? '내' : '관리자'} 비밀번호가 필요합니다.</p><label>${me?.boss ? '내' : '관리자'} 비밀번호<input name="p" type="password" autocomplete="off" required></label>${LIVE ? '' : '<p>데모 비밀번호는 demo1234입니다.</p>'}`, v => prove(v('p')), true);
     return !!r?.tok;
   }
   /* 관리자가 권한을 빼거나 사용을 막으면 서버가 그 직원의 로그인을 끊는다. 30초마다 확인해 열려 있던 화면을 가리고 로그인부터 다시 받는다.

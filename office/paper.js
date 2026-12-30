@@ -79,6 +79,8 @@ globalThis.Paper = (() => {
     const by = new Map(props.flatMap(favs).filter(f => f.code !== me).map(f => [f.code, f.by])), o = ([k, t]) => `<option value="${esc(k)}"${k === how ? ' selected' : ''}>${esc(t)}</option>`, g = (t, l) => (l.length ? `<optgroup label="${t}">${l.map(o).join('')}</optgroup>` : ''), l = names(props, me); if (how.startsWith('n:') && !l.some(x => x.n === how.slice(2))) l.push({ n: how.slice(2), count: 0 });
     return [['', '즐겨찾기 상관없이'], ['my', '★ 내 즐겨찾기'], ['all', '★ 직원 모두의 즐겨찾기'], ['ask', '내가 맡은 의뢰']].map(o).join('') + g('별칭별로 모아 보기', l.map(x => [`n:${x.n}`, `★ ${x.n} (${x.count})`])) + g('직원별로 보기', [...by].map(([c, n]) => [`s:${c}`, `★ ${n}의 즐겨찾기`]));
   }
+  // 내가 그 별칭으로 저장한 물건들
+  const favMine = (props, me, how) => (how.startsWith('n:') ? props.filter(p => p[favKey(me)]?.n === how.slice(2)) : []);
   const favPick = (props, me, esc) => { const l = names(props, me); return l.length ? `<label>쓰던 별칭에서 고르기<select name="old"><option value="">새 별칭 적기</option>${l.map(x => `<option value="${esc(x.n)}">${esc(x.n)} (${x.count}건)</option>`).join('')}</select></label>` : ''; };
   const bare = p => Object.fromEntries(Object.entries(p).filter(([k]) => !ASK.test(k) && !FAV.test(k) && !/^keeper/.test(k))); // 계약서로 옮길 때는 의뢰 기록과 관리인을 뺀다
 
@@ -140,5 +142,5 @@ globalThis.Paper = (() => {
     para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
     pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
   }
-  return { spot, pin, side, asks, ask, askHand, askWho, favKey, favs, fav, names, favOpts, favPick, picked, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, pledge };
+  return { spot, pin, side, asks, ask, askHand, askWho, favKey, favs, fav, names, favOpts, favMine, favPick, picked, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, pledge };
 })();

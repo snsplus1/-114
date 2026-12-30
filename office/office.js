@@ -209,18 +209,26 @@ async function go(t) {
   await draw();
 }
 $('#tabs').onclick = e => { if (e.target.dataset.t) go(e.target.dataset.t); };
-view.addEventListener('input', e => { if (e.target.id === 'find') find = e.target.value.trim(); else if (e.target.id === 'stateBox') state = e.target.value; else if (e.target.id === 'orderBox') order = e.target.value; else if (e.target.id === 'favBox') favs = e.target.value; else if (e.target.id === 'wideBox') wideView = !!e.target.value; else return; $('#list').innerHTML = V[tab].list(); });
+view.addEventListener('input', e => { if (e.target.id === 'find') find = e.target.value.trim(); else if (e.target.id === 'stateBox') state = e.target.value; else if (e.target.id === 'orderBox') order = e.target.value; else if (e.target.id === 'favBox') { favs = e.target.value; favBtn(); } else if (e.target.id === 'wideBox') wideView = !!e.target.value; else return; $('#list').innerHTML = V[tab].list(); });
 
 // ---------- 즐겨찾기 ----------
 // 직원마다 따로 저장하고, 별칭과 저장한 사람은 함께 보는 직원 모두에게 보인다
 const star = p => { const l = Paper.favs(p); return l.length ? `<small class="stars">${l.map(f => `★ ${esc(f.n)} (${esc(f.by)})`).join('<br>')}</small>` : ''; };
 const favOn = p => !!p[Paper.favKey(Gate.me.code)]?.n;
-const favBox = () => `<select id="favBox" aria-label="즐겨찾기">${Paper.favOpts(DB.props, Gate.me.code, favs, esc)}</select>`;
+const favBox = () => `<select id="favBox" aria-label="즐겨찾기">${Paper.favOpts(DB.props, Gate.me.code, favs, esc)}</select><button type="button" data-act="favDrop"${Paper.favMine(DB.props, Gate.me.code, favs).length ? '' : ' hidden'}>이 별칭 삭제</button>`;
+const favDraw = () => { if (tab !== 'props' || !$('#list')) return; $('#list').innerHTML = V.props.list(); if ($('#favBox')) $('#favBox').innerHTML = Paper.favOpts(DB.props, Gate.me.code, favs, esc); favBtn(); }, favBtn = () => { const b = $('[data-act=favDrop]'); if (b) b.hidden = !Paper.favMine(DB.props, Gate.me.code, favs).length; };
+async function favDrop() {
+  const how = favs, k = Paper.favKey(Gate.me.code), l = Paper.favMine(DB.props, Gate.me.code, how); if (!l.length) return;
+  if (!await Gate.form(`<h2>이 별칭을 삭제할까요?</h2><p>내가 <b>${esc(how.slice(2))}</b> 별칭으로 저장한 즐겨찾기 <b>${l.length}건</b>을 삭제합니다.</p><p class="help">물건은 지우지 않습니다. 다른 직원이 저장한 즐겨찾기도 그대로 남습니다.</p>`, async () => ({ ok: true }), true)) return;
+  let n = 0; for (const p of Paper.favMine(DB.props, Gate.me.code, how)) { delete p[k]; n++; } if (favs === how && !Paper.names(DB.props, Gate.me.code).some(x => x.n === how.slice(2))) favs = '';
+  await persist('props'); favDraw(); say(`즐겨찾기 ${n}건을 삭제했습니다.`);
+}
 async function favAsk(p) {
-  const k = Paper.favKey(Gate.me.code), was = p[k], ask = Gate.form(`<h2>즐겨찾기</h2><p>${esc(F.full(p))}</p>${Paper.favPick(DB.props, Gate.me.code, esc)}<label>별칭<input name="n" maxlength="40" autocomplete="off" value="${esc(was?.n || '')}" placeholder="예: 김사장님 추천 1순위"></label>${was ? '<label class="inline"><input type="checkbox" name="off"> 즐겨찾기에서 빼기</label>' : ''}<p class="help">즐겨찾기는 직원마다 따로 저장합니다. 같은 별칭끼리 모아 볼 수 있고, 별칭은 다른 직원도 볼 수 있습니다.</p>`, async v => (document.querySelector('.gate [name=off]')?.checked ? { off: true } : v('n').trim() ? { n: v('n') } : { error: '별칭을 적어 주세요' }), true), old = document.querySelector('.gate [name=old]'); if (old) old.onchange = () => { const n = document.querySelector('.gate [name=n]'); n.value = old.value; if (!old.value) n.focus(); };
+  const k = Paper.favKey(Gate.me.code), was = p[k], ask = Gate.form(`<h2>즐겨찾기</h2><p>${esc(F.full(p))}</p>${Paper.favPick(DB.props, Gate.me.code, esc)}<label>별칭<input name="n" maxlength="40" autocomplete="off" value="${esc(was?.n || '')}" placeholder="예: 김사장님 추천 1순위"></label>${was ? '<input type="hidden" name="off"><p><button type="button" data-off>즐겨찾기 삭제</button></p>' : ''}<p class="help">즐겨찾기는 직원마다 따로 저장합니다. 같은 별칭끼리 모아 볼 수 있고, 별칭은 다른 직원도 볼 수 있습니다.</p>`, async v => (v('off') ? { off: true } : v('n').trim() ? { n: v('n') } : { error: '별칭을 적어 주세요' }), true), old = document.querySelector('.gate [name=old]'); if (old) old.onchange = () => { const n = document.querySelector('.gate [name=n]'); n.value = old.value; if (!old.value) n.focus(); };
+  const cut = document.querySelector('.gate [data-off]'); if (cut) cut.onclick = () => { cut.form.off.value = '1'; cut.form.requestSubmit(); };
   const r = await ask;
   const c = r && byId('props', p.id); if (!c) return false; if (r.off) delete c[k]; else c[k] = Paper.fav(Gate.me.code, Gate.me.name, r.n);
-  await persist('props'); if (tab === 'props' && $('#list')) { $('#list').innerHTML = V.props.list(); if ($('#favBox')) $('#favBox').innerHTML = Paper.favOpts(DB.props, Gate.me.code, favs, esc); } say(r.off ? '즐겨찾기에서 뺐습니다.' : '즐겨찾기에 저장했습니다.'); return true;
+  await persist('props'); favDraw(); say(r.off ? '즐겨찾기를 삭제했습니다.' : '즐겨찾기에 저장했습니다.'); return true;
 }
 
 // ---------- 할 일 ----------
@@ -317,7 +325,7 @@ async function propExcel() {
 view.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'), tr = !b && tab === 'props' && !e.target.closest('a,button,input,select,label') && !String(getSelection()) && e.target.closest('tr[data-row]');
   if (tr) { const p = byId('props', tr.dataset.row); return p && viewProp(p); } // 줄을 눌러도 물건을 연다
-  if (!b) return; if (b.dataset.act === 'naver') return await naverReport();
+  if (!b) return; if (b.dataset.act === 'naver') return await naverReport(); if (b.dataset.act === 'favDrop') return await favDrop();
   const { act, id } = b.dataset, x = id && !['admin', 'staff', 'work', 'biz'].includes(tab) ? byId(tab, id) : null;
   if (act === 'sort') { const k = b.dataset.k; order = k + (order === k + '+' ? '-' : '+'); const s = $('#orderBox'); s.value = order; if (s.selectedIndex < 0) s.value = 'head'; $('#list').innerHTML = V.props.list(); return $(`#list [data-k=${k}]`)?.focus(); }
   if (act === 'slide') return Photos.slide(Photos.srcs(x).filter(s => s.id || safe(s.u)));
