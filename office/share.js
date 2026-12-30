@@ -201,6 +201,7 @@ globalThis.Team = (() => {
       const ch = st.epoch && on() ? S.plan(DB[k], st.base, st.gone) : [], r = await Gate.call('bookSync', { k, epoch: st.epoch, since: st.rev, changes: ch }); if (r.error) throw Error(r.error);
       if (r.off) { if (st.epoch) await save(k, fresh()); const was = Gate.me.books; Gate.me.books = false; return !!was; }
       const was = Gate.me.books; Gate.me.books = true; if (r.people) Gate.me.people = r.people; if (!was) changed = true;
+      if (r.all !== undefined && Gate.me.callsAll !== r.all) { Gate.me.callsAll = r.all; changed = true; if (tab === 'calls' && !using()) setTimeout(() => { view.innerHTML = ''; draw(); }); } // 관리자가 ‘다른 직원 통화기록’을 바꿨다
       if (r.reset) { adopt(k); await save(k, { ...fresh(), epoch: r.epoch }); continue; }
       const gone = ((await all())[k]?.gone || []).filter(id => !ch.some(c => c.x && c.id === id)), x = S.apply(DB[k], st.base, r.rows, ch, gone); denied += r.denied || 0;
       if (x.props.length !== DB[k].length || x.props.some((o, n) => o !== DB[k][n])) { DB[k] = x.props; await Gate.set('biz_' + k, DB[k]); changed = true; if (k === 'clients' && Gate.me.consent) await Gate.set('copyDirty', Date.now()); }
@@ -233,7 +234,7 @@ globalThis.Team = (() => {
     return `<h2>통화와 고객 함께 쓰기</h2>${m.books === undefined ? '<p>관리자 서버가 아직 새 버전이 아닙니다. 프로그램 관리자가 서버 파일을 새로 올리면 쓸 수 있습니다.</p>' : m.books ? `<p>켜져 있습니다. 직원 모두가 통화관리와 고객관리를 PC와 휴대폰에서 함께 씁니다.</p>${b('bookOff', '함께 쓰기 끄기')}` : m.consent ? `<p>켜면 직원 모두가 휴대폰에서도 통화관리와 고객관리를 쓰고, 담당자를 서로 넘길 수 있습니다.</p>${b('bookOn', '함께 쓰기 켜기', 1)}` : '<p>먼저 자료 보관에 동의해야 켤 수 있습니다.</p>'}`;
   }
   async function act(a) {
-    const go = a === 'bookOn', r = await Gate.form(go ? '<h2>통화와 고객을 함께 쓸까요?</h2><ul class="help"><li>이 사무소의 <b>모든 직원이 모든 통화 기록과 고객 정보</b>(이름, 전화, 상담 내용)를 PC와 휴대폰에서 봅니다.</li><li>각 PC에 이미 적은 통화와 고객도 모두 합칩니다. 같은 고객이 두 PC에 있으면 두 번 보이니 하나를 지워 주세요.</li><li>통화 기록과 고객을 주식회사 세븐텔비즈 서버에 암호화해 저장합니다. 끄면 서버에서 지웁니다.</li><li>누구나 고칠 수 있고 고친 사람과 시각이 남습니다. 삭제는 등록한 직원과 관리자만 할 수 있습니다.</li></ul>' : '<h2>함께 쓰기를 끌까요?</h2><p>서버의 통화 기록과 고객을 지우고, 휴대폰에서는 볼 수 없게 됩니다. 각 PC에는 지금까지 받은 것이 그대로 남습니다.</p>', async () => Gate.call('bookSet', { on: go }), true);
+    const go = a === 'bookOn', r = await Gate.form(go ? '<h2>통화와 고객을 함께 쓸까요?</h2><ul class="help"><li>이 사무소의 <b>모든 직원이 고객 정보</b>(이름, 전화, 상담 내용)를 PC와 휴대폰에서 봅니다.</li><li>통화 기록은 관리자만 모두 봅니다. 직원은 자기가 적었거나 맡은 통화만 보고, 직원관리에서 ‘다른 직원 통화기록’을 켜 준 직원은 모두 봅니다.</li><li>각 PC에 이미 적은 통화와 고객도 모두 합칩니다. 같은 고객이 두 PC에 있으면 두 번 보이니 하나를 지워 주세요.</li><li>통화 기록과 고객을 주식회사 세븐텔비즈 서버에 암호화해 저장합니다. 끄면 서버에서 지웁니다.</li><li>누구나 고칠 수 있고 고친 사람과 시각이 남습니다. 삭제는 등록한 직원과 관리자만 할 수 있습니다.</li></ul>' : '<h2>함께 쓰기를 끌까요?</h2><p>서버의 통화 기록과 고객을 지우고, 휴대폰에서는 볼 수 없게 됩니다. 각 PC에는 지금까지 받은 것이 그대로 남습니다.</p>', async () => Gate.call('bookSet', { on: go }), true);
     if (!r) return; if (!go) await sync(true); Gate.me.books = go; await sync(true); await window.admin(); say(go ? '함께 쓰기를 켰습니다. 직원 PC에는 1분 안에, 휴대폰에는 다시 열면 나타납니다.' : '함께 쓰기를 껐습니다.');
   }
   return { sync, soon, drop, start, restored, html, box, act, people, nameOf, me, get on() { return on(); } };

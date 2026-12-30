@@ -48,6 +48,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     }
     if (isset($_GET['state'])) drive_back();
     if (isset($_GET['form']) && isset(FORMS[str($_GET, 'form')])) { header('Content-Type: image/png'); header('Cache-Control: max-age=86400'); echo base64_decode(FORMS[str($_GET, 'form')]); exit; }
+    if (isset($_GET['tick'])) { bell_tick(); header('Content-Type: text/plain'); echo 'ok'; exit; } // 호스팅의 예약 작업(Cron)이 1분마다 부른다
     foreach (['addr', 'map', 'sw', 'manifest', 'icon'] as $k) if (isset($_GET[$k])) page($k);
     header('Content-Type: text/plain; charset=utf-8');
     echo is_writable(__DIR__) ? '세븐매물관리프로그램이 저절로 연결하는 주소입니다. 여기서 하실 일은 없습니다.' : '이 폴더에 파일을 저장할 수 없습니다. 폴더 권한을 755로 바꿔 주세요.';
@@ -72,8 +73,8 @@ function page(string $k): void
         echo <<<'JS'
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('push', e => { let d = {}; try { d = e.data.json(); } catch {} e.waitUntil(self.registration.showNotification(d.t || '세븐매물관리', { body: d.b || '', icon: '?icon', tag: d.g || undefined })); });
-self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => (l[0] ? l[0].focus() : self.clients.openWindow('?m')))); });
+self.addEventListener('push', e => { let d = {}; try { d = e.data.json(); } catch {} e.waitUntil(self.registration.showNotification(d.t || '세븐매물관리', { body: d.b || '', icon: '?icon', data: d.u || '', ...(d.g ? { tag: d.g, renotify: true, requireInteraction: true, vibrate: [400, 200, 400] } : {}) })); });
+self.addEventListener('notificationclick', e => { const b = e.notification.data === 'bell'; e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => { if (!l[0]) return self.clients.openWindow(b ? '?m#bell' : '?m'); if (b) l[0].postMessage('bell'); return l[0].focus(); })); });
 JS;
         exit;
     }
@@ -597,8 +598,8 @@ function push_jwt(string $url, array $k): string
     return $m . '.' . b64u($fit($r) . $fit($s));
 }
 
-// 관리자의 휴대폰들에 보낸다. 없어진 휴대폰은 지운다. 보낸 수를 돌려준다
-function push_send(string $oid, string $title, string $text, string $only = ''): int
+// 관리자의 휴대폰들에 보낸다. codes를 주면 그 직원들의 휴대폰에 통화 알람으로 보낸다. 없어진 휴대폰은 지운다. 보낸 수를 돌려준다
+function push_send(string $oid, string $title, string $text, string $only = '', ?array $codes = null): int
 {
     $k = push_keys();
     if (!$k || !function_exists('curl_multi_init')) return 0;
@@ -607,8 +608,9 @@ function push_send(string $oid, string $title, string $text, string $only = ''):
     $all = read_file(path('data', $oid));
     foreach ($all['sessions'] ?? [] as $tok => $s) {
         $x = $all['staff'][$s['code']] ?? [];
-        if (empty($s['push']) || ($s['code'] !== '관리자' && (empty($x['boss']) || empty($x['use']))) || $s['exp'] < microtime(true) * 1000 || ($only !== '' && $only !== (string) $tok)) continue;
-        $body = push_seal($s['push'], (string) json_encode(['t' => $title, 'b' => $text], JSON_UNESCAPED_UNICODE));
+        $ok = $codes !== null ? in_array((string) $s['code'], $codes, true) : ($only !== '' || !empty($x['boss']));
+        if (empty($s['push']) || ($s['code'] !== '관리자' && empty($x['use'])) || (!$ok && ($codes !== null || $s['code'] !== '관리자')) || $s['exp'] < microtime(true) * 1000 || ($only !== '' && $only !== (string) $tok)) continue;
+        $body = push_seal($s['push'], (string) json_encode(['t' => $title, 'b' => $text] + ($codes !== null ? ['g' => 'bell', 'u' => 'bell'] : []), JSON_UNESCAPED_UNICODE));
         if ($body === '') continue;
         $h = curl_init($s['push']['e']);
         curl_setopt_array($h, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4,
@@ -771,6 +773,81 @@ function people(array $store): array
     $l = [['code' => '관리자', 'name' => '관리자']];
     foreach ($store['staff'] as $c => $p) if (!empty($p['use'])) $l[] = ['code' => (string) $c, 'name' => (string) $p['name']];
     return $l;
+}
+
+/* ---------- 통화 알람 (휴대폰) ----------
+   규칙은 프로그램의 calls.js stage와 같다. 통화와 고객이 바뀔 때 앞으로의 약속만 추려 두고(이름과 전화는 넣지 않는다), 1분에 한 번 때가 된 것을 보낸다.
+   누가 서버에 접속할 때마다 보고, 호스팅의 예약 작업이 ?tick을 부르면 접속이 없어도 본다. 이 함수들은 파일 앞쪽에서도 불리므로 뒤에 정한 상수를 쓰지 않는다 */
+function book_bells(string $oid, string $k): array
+{
+    $f = path('share', "$oid-$k");
+    $d = is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];
+    $today = gmdate('Y-m-d', time() + 32400);
+    $out = [];
+    $first = [];
+    foreach ($d['rows'] ?? [] as $i => $row) {
+        if (!empty($row['x'])) continue;
+        $g = fn(string $n) => json_decode($row['v'][$n] ?? 'null', true);
+        $next = $g('next');
+        if (!is_string($next) || !preg_match('/^\d{4}-\d\d-\d\d$/D', $next) || $next < $today || !empty($g('done')) || in_array($g('state'), ['타사계약', '보류'], true)) continue;
+        $at = $g('nextAt');
+        $at = is_string($at) && preg_match('/^\d\d:\d\d$/D', $at) ? $at : '';
+        $b = $g('bell');
+        $tel = preg_replace('/\D/', '', (string) (is_scalar($g('phone')) ? $g('phone') : ''));
+        $who = $g('staff');
+        if (!is_string($who) || $who === '') continue;
+        $same = $tel === '' ? (string) $i : ($first["$tel $next $who"] ??= (string) $i); // 같은 사람은 한 명으로 센다
+        $out[] = ['i' => (string) $i, 'p' => $same, 's' => $who, 'd' => $next, 'a' => $at, 'n' => is_numeric($g('nextOn')) ? (int) $g('nextOn') : 0, 'b' => is_array($b) && ($b['k'] ?? '') === trim("$next $at") ? [(string) ($b['s'] ?? ''), (string) ($b['t'] ?? '')] : null];
+    }
+    return $out;
+}
+function bell_stage(array $x, string $day, string $hm): string
+{
+    if ($x['d'] !== $day) return '';
+    $at = $x['a'];
+    $st = $at !== '' ? ($hm >= $at ? $at : ($at > '09:00' && $hm >= '09:00' ? '09:00' : '')) : ($hm >= '12:00' ? '12:00' : ($hm >= '09:00' ? '09:00' : ''));
+    if ($st === '' || ($x['n'] && gmdate('Y-m-d H:i', intdiv($x['n'], 1000) + 32400) >= "$day $st")) return '';
+    if ($x['b'] && ($x['b'][0] === 'done' || $at === '' || $x['b'][1] === $st)) return '';
+    $min = fn(string $t): int => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
+    return $min($hm) - $min($st) <= ($st === $at ? 60 : 180) ? $st : ''; // 너무 늦은 알람은 보내지 않는다
+}
+// 지금 보낼 것: [직원, 사람, 단계, 정한 시각인지, 한 번만 보내려는 표시]
+function bell_due(array $s, string $day, string $hm): array
+{
+    $sent = ($s['bell']['day'] ?? '') === $day ? ($s['bell']['sent'] ?? []) : [];
+    $out = [];
+    foreach (['clients', 'calls'] as $k) foreach ($s['books'][$k]['bells'] ?? [] as $x) {
+        $st = bell_stage($x, $day, $hm);
+        if ($st !== '' && !isset($sent[$m = $x['i'] . ' ' . $x['a'] . ' ' . $st])) $out[] = [$x['s'], $x['p'], $st, $st === $x['a'], $m];
+    }
+    return $out;
+}
+function bell_tick(): void
+{
+    $now = time() + 32400;
+    $day = gmdate('Y-m-d', $now);
+    $hm = gmdate('H:i', $now);
+    $f = path('tick', 'all');
+    $lock = @fopen($f . '.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return;
+    if (is_file($f) && (string) file_get_contents($f) === GUARD . "$day $hm") return;
+    @file_put_contents($f, GUARD . "$day $hm");
+    $open = function (string $file): array { $d = is_file($file) ? json_decode(substr((string) file_get_contents($file), strlen(GUARD)), true) : null; return is_array($d) ? $d : []; }; // 한 업소의 파일이 잘못되어도 다른 업소는 알린다
+    $ids = [office_id(TOKEN)];
+    foreach ($open(path('list', $ids[0]))['offices'] ?? [] as $o => $x) if (!empty($x['use'])) $ids[] = (string) $o;
+    foreach (array_unique($ids) as $oid) {
+        $d = $open(path('data', $oid));
+        if (empty($d['books']['on']) || !bell_due($d, $day, $hm)) continue;
+        $go = edit_file(path('data', $oid), function (array &$s) use ($day, $hm): array {
+            $l = empty($s['books']['on']) ? [] : bell_due($s, $day, $hm);
+            if (($s['bell']['day'] ?? '') !== $day) $s['bell'] = ['day' => $day, 'sent' => []];
+            foreach ($l as $x) $s['bell']['sent'][$x[4]] = 1;
+            return $l;
+        });
+        $by = [];
+        foreach ($go as [$who, $p, $st, $exact]) $by[$who][$exact ? $st : ''][$p] = 1;
+        foreach ($by as $who => $l) foreach ($l as $st => $ps) push_send($oid, $st === '' ? '오늘 통화할 고객이 있습니다' : "$st 통화 약속 시각입니다", count($ps) . '명입니다. 눌러서 확인해 주세요.', '', [(string) $who]);
+    }
 }
 
 // ---------- 직원별 계약 (휴대폰과 PC) ----------
@@ -941,6 +1018,10 @@ $r = edit_file(path('data', $oid), function (array &$store) use ($req, $now, $de
     return handle($store, $req, $now, $dev, $oid, $list);
 });
 
+register_shutdown_function(function (): void { // 답을 먼저 보낸 뒤에, 때가 된 통화 알람을 보낸다
+    if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+    bell_tick();
+});
 if (isset($r['photoPut'])) out(photo_put($oid, $r['photoPut']));
 if (isset($r['pledgeFile'])) out(pledge_file($oid, $r['pledgeFile']));
 if (isset($r['photoBig'])) out(photo_big($oid, $r['photoBig']));
@@ -958,7 +1039,7 @@ if (isset($r['workDrop'])) {
 if (isset($r['geoAsk'])) out(naver_geo($r['geoAsk']));
 if (isset($r['webPic'])) out(web_pic($r['webPic']));
 if (isset($r['picAsk'])) out(naver_pic($r['picAsk']));
-if (isset($r['pushTest'])) out(push_send($oid, '세븐매물관리', '알림이 잘 됩니다. 직원이 근태를 누르면 이렇게 알려 드립니다.', $r['pushTest']) ? ['ok' => true] : ['error' => '알림을 보내지 못했습니다. 알림을 껐다가 다시 켜 주세요']);
+if (isset($r['pushTest'])) out(push_send($oid, '세븐매물관리', '알림이 잘 됩니다. 통화할 시간이 되면 이렇게 알려 드립니다.', $r['pushTest']) ? ['ok' => true] : ['error' => '알림을 보내지 못했습니다. 알림을 껐다가 다시 켜 주세요']);
 if (isset($r['notify'])) { // 직원에게 먼저 답하고 알림을 보낸다
     $n = $r['notify'];
     unset($r['notify']);
@@ -1064,7 +1145,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'me') $keys = secret_open(read_file($list)['keys'] ?? '');
     $brand0 = $dev ? '제니' : ''; // 제목에 넣을 상호를 아직 정하지 않았을 때
     if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'boss' => $admin && !$owner, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
+        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'callsAll' => $admin || !empty($me['calls']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'shopSave') { // 휴대폰의 보고서와 서약서에 넣을 사무소 정보
         if (!$admin) return $bad('관리자만 할 수 있습니다');
@@ -1115,8 +1196,8 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if ($a === 'mapPic') return ['ok' => true, 'picAsk' => $addr !== '' ? ['addr' => $addr, 'exact' => !empty($req['exact'])] : ['x' => (float) $x, 'y' => (float) $y]];
         return ['ok' => true, 'geoAsk' => [(float) $x, (float) $y]];
     }
-    if (strncmp($a, 'push', 4) === 0) { // 직원 근태 알림을 받을 관리자 휴대폰
-        if (!$admin || !$phone) return $bad('관리자 휴대폰에서만 켤 수 있습니다');
+    if (strncmp($a, 'push', 4) === 0) { // 통화 알람과, 관리자에게는 직원 근태도 알릴 휴대폰
+        if (!$phone) return $bad('휴대폰에서만 켤 수 있습니다');
         if ($a === 'pushKey') { $k = push_keys(); return $k ? ['ok' => true, 'key' => $k['pub']] : $bad('이 서버에서는 알림을 쓸 수 없습니다'); }
         if ($a === 'pushOff') { unset($store['sessions'][$tok]['push']); return ['ok' => true]; }
         if ($a === 'pushTest') return ['ok' => true, 'pushTest' => $tok];
@@ -1209,11 +1290,15 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if (!in_array($k, BOOKS, true)) return $bad('알 수 없는 자료입니다');
         if (empty($store['consent']['ok']) || empty($store['books']['on'])) return ['ok' => true, 'off' => true];
         $box = ['share' => $store['books'][$k] ?? ['on' => true, 'epoch' => $id(), 'rev' => 0]];
-        $r = share($box, $req, $now, "$oid-$k", $code, $admin, !empty($me['noDel']));
+        $all = $admin || !empty($me['calls']);
+        $rev = $box['share']['rev'];
+        // 관리자가 허락하지 않은 직원에게는 자기가 적었거나 맡은 통화만 준다
+        $r = share($box, $req, $now, "$oid-$k", $code, $admin, !empty($me['noDel']), $k === 'calls' && !$all ? fn(array $row): bool => (string) $row['c'] === $code || json_decode($row['v']['staff'] ?? '""', true) === $code || json_decode($row['v']['code'] ?? '""', true) === $code : null);
+        if ($box['share']['rev'] !== $rev || !isset($box['share']['bells'])) $box['share']['bells'] = book_bells($oid, $k);
         $store['books'][$k] = $box['share'];
         unset($r['photoDrop']);
         if (isset($r['error'])) $r['error'] = str_replace('물건', $k === 'calls' ? '통화' : '고객', $r['error']);
-        return $r + ['people' => people($store)];
+        return $r + ['people' => people($store), 'all' => $all];
     }
     if ($a === 'dealSync') { // 내 계약. 같은 직원 코드의 휴대폰과 PC끼리만 주고받는다
         if (empty($store['consent']['ok'])) return ['ok' => true, 'off' => true];
@@ -1272,7 +1357,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'staff') {
         $codes = array_map('strval', array_keys($store['staff']));
         sort($codes, SORT_STRING);
-        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'boss' => !empty($store['staff'][$c]['boss']), 'paper' => $store['staff'][$c]['paper'] ?? null, 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'boss' => !empty($store['staff'][$c]['boss']), 'calls' => !empty($store['staff'][$c]['calls']), 'paper' => $store['staff'][$c]['paper'] ?? null, 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
     }
     if ($a === 'driveLink') {
         $k = google_keys();
@@ -1322,6 +1407,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $excel = !empty($req['excel']);
         $noDel = isset($req['noDel']) ? !empty($req['noDel']) : !empty($old['noDel']); // 예전 프로그램은 이 칸을 보내지 않는다
         $paper = isset($req['paper']) ? ($req['paper'] === 'all' ? 'all' : !empty($req['paper'])) : ($old['paper'] ?? null); // 계약서 권한. null: 아직 고르지 않음, false: 못 씀, true: 본인 계약만, all: 회사 전체 보기
+        $calls = isset($req['calls']) ? !empty($req['calls']) : !empty($old['calls']); // 다른 직원의 통화 기록도 볼 수 있는지
         $docs = $old['docs'] ?? [];
         $job = $old['job'] ?? '';
         if (is_array($req['docs'] ?? null)) { // 휴대폰에서 받을 서약서와 계약 형태
@@ -1329,10 +1415,10 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
             $job = in_array(str($req, 'job'), ['free', 'work'], true) ? str($req, 'job') : '';
             if ($docs && $job === '') return $bad('서약서를 받으려면 계약 형태를 골라 주세요');
         }
-        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'paper' => $paper, 'docs' => $docs, 'job' => $job];
+        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'paper' => $paper, 'calls' => $calls, 'docs' => $docs, 'job' => $job];
         if ($pw !== '' || !$use || $was !== $up) $kick($c); // 권한이 바뀌면 다시 로그인한다
         if ($pw !== '') unset($store['fails'][$c]);
-        $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ', 계약서 ' . ($up ? '모두' : ($paper === 'all' ? '회사 전체 보기' : ($paper ? '본인 것만' : '못 함'))) . ($up ? ', 관리자 권한' : '') . ')');
+        $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ', 다른 직원 통화 ' . ($up || $calls ? '보기' : '못 봄') . ', 계약서 ' . ($up ? '모두' : ($paper === 'all' ? '회사 전체 보기' : ($paper ? '본인 것만' : '못 함'))) . ($up ? ', 관리자 권한' : '') . ')');
         return ['ok' => true];
     }
     if ($a === 'staffDelete') {
@@ -1363,23 +1449,25 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
 /* 한 업소의 직원들이 함께 쓰는 물건 목록. 프로그램의 share.js와 짝이다.
    파일: { epoch, rev, rows: { 물건: { r: 고친 순번, c: 등록한 코드, v: { 칸: JSON 글자 } } 또는 { r, x: 1 } } }
    바뀐 칸만 받아 합치고, since 뒤에 바뀐 물건을 순번대로 돌려준다. handle이 업소 파일을 잠근 동안에만 불린다 */
-function share(array &$store, array $req, int $now, string $oid, string $code, bool $admin, bool $noDel): array
+function share(array &$store, array $req, int $now, string $oid, string $code, bool $admin, bool $noDel, ?callable $sees = null): array
 {
-    $epoch = $store['share']['epoch'];
+    // sees: 이 직원이 볼 수 있는 줄인지. 볼 수 있는 것이 다르면 다른 목록으로 여겨, 권한이 바뀌었을 때 처음부터 다시 받게 한다
+    $view = $sees ? '-' . substr(hash('sha256', "view$code"), 0, 10) : '';
+    $epoch = $store['share']['epoch'] . $view;
     if (str($req, 'epoch') !== $epoch) return ['ok' => true, 'reset' => true, 'epoch' => $epoch];
     $since = (int) str($req, 'since');
     $changes = array_slice(is_array($req['changes'] ?? null) ? $req['changes'] : [], 0, 200);
     if (!$changes && $since === $store['share']['rev']) return ['ok' => true, 'epoch' => $epoch, 'rev' => $since, 'rows' => []];
     $file = path('share', $oid);
-    $d = ['epoch' => $epoch, 'rev' => 0, 'rows' => []];
+    $d = ['epoch' => $store['share']['epoch'], 'rev' => 0, 'rows' => []];
     if (is_file($file)) {
         $d = secret_open(substr((string) file_get_contents($file), strlen(GUARD)));
-        if (($d['epoch'] ?? '') !== $epoch) return ['error' => '함께 보는 물건 파일을 열지 못했습니다. 설정에서 함께 보기를 껐다가 다시 켜 주세요'];
+        if (($d['epoch'] ?? '') . $view !== $epoch) return ['error' => '함께 보는 물건 파일을 열지 못했습니다. 설정에서 함께 보기를 껐다가 다시 켜 주세요'];
     }
     if ($d['rev'] < $store['share']['rev'] || $d['rev'] < $since) { // 서버 파일이 없어졌거나 옛것으로 돌아갔다. 각 PC의 물건으로 다시 모은다
         $store['share'] = ['on' => true, 'epoch' => bin2hex(random_bytes(16)), 'rev' => 0];
         @unlink($file);
-        return ['ok' => true, 'reset' => true, 'epoch' => $store['share']['epoch']];
+        return ['ok' => true, 'reset' => true, 'epoch' => $store['share']['epoch'] . $view];
     }
     // 칸 이름과 값이 맞는 것만 남긴다
     $fields = function ($set): array {
@@ -1397,6 +1485,7 @@ function share(array &$store, array $req, int $now, string $oid, string $code, b
         if (!preg_match('/^[\w-]{1,80}$/D', $i)) continue;
         $row = $d['rows'][$i] ?? null;
         $touched[$i] = true;
+        if ($sees && $row && empty($row['x']) && !$sees($row)) continue; // 볼 수 없는 줄은 고치지도 못한다
         if (!empty($c['x'])) {
             if (!$row || !empty($row['x'])) continue;
             if (!$admin && ($noDel || $row['c'] !== $code) && !isset($row['v']['map'])) { $denied++; continue; } // 세븐지도에서 내려간 매물은 누구의 PC에서나 빠진다
@@ -1448,7 +1537,7 @@ function share(array &$store, array $req, int $now, string $oid, string $code, b
     foreach ($page + $touched as $i => $x) {
         $row = $d['rows'][$i] ?? ['x' => 1];
         if (!empty($req['lite'])) unset($row['v']['map']); // 휴대폰은 지도 원본을 받지 않는다
-        $rows[] = ['id' => (string) $i] + (empty($row['x']) ? ['v' => (object) $row['v']] : ['x' => 1]);
+        $rows[] = ['id' => (string) $i] + (empty($row['x']) && (!$sees || $sees($row)) ? ['v' => (object) $row['v']] : ['x' => 1]);
     }
     return ['ok' => true, 'epoch' => $epoch, 'rev' => count($new) > count($page) ? end($page) : $d['rev'], 'more' => count($new) > count($page), 'denied' => $denied, 'rows' => $rows, 'photoDrop' => $gone];
 }

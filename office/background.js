@@ -12,6 +12,27 @@ chrome.alarms.onAlarm.addListener(a => { if (a.name === 'badge') badge(); }); ch
 chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.biz_calls || c.biz_clients)) badge(); });
 badge();
 
+/* 통화 알람. 다음 연락일 아침 9시, 답이 없으면 12시, 시각을 정했으면 그 시각에 프로그램 화면을 앞으로 띄운다. 같은 알람은 한 번만 띄운다.
+   컴퓨터가 꺼져 있었으면 크롬을 켰을 때 띄운다. 이름과 전화는 로그인한 화면(calls-ui.js ring)에서만 보인다 */
+const bellNow = () => { const d = new Date(); return [d.toLocaleDateString('sv'), d.toTimeString().slice(0, 5)]; };
+async function bell(show) {
+  const cur = show ? null : await chrome.alarms.get('bell'); if (cur && cur.scheduledTime <= Date.now() + 2000) return; // 곧 울릴 알람을 지우지 않는다
+  const d = await chrome.storage.local.get(['biz_calls', 'biz_clients', 'biz_me', 'biz_rung']), [day, hm] = bellNow(), a = [d.biz_calls || [], d.biz_clients || [], day, hm, d.biz_me || ''];
+  if (show && d.biz_me) {
+    const was = d.biz_rung?.day === day ? d.biz_rung.keys : [], fresh = Calls.bells(...a).map(x => `${x.key} ${x.stage}`).filter(k => !was.includes(k));
+    if (fresh.length) { await chrome.storage.local.set({ biz_rung: { day, keys: [...was, ...fresh] }, biz_ring: day }); await bellOpen(); }
+  }
+  const at = Calls.nextBell(...a), when = new Date(`${at ? day : Calls.add(day, 1)}T${at || Calls.BELLS[0]}:00`).getTime(); await chrome.alarms.create('bell', { when: when + 500 });
+}
+async function bellOpen() {
+  const url = chrome.runtime.getURL('office.html'), c = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find(x => x.documentUrl?.split(/[?#]/)[0] === url);
+  if (!c) return void await chrome.windows.create({ url, type: 'popup', width: 1200, height: 860, focused: true });
+  await chrome.tabs.update(c.tabId, { active: true }); await chrome.windows.update(c.windowId, { focused: true, drawAttention: true }); await chrome.runtime.sendMessage({ type: 'BELL' }).catch(() => {});
+}
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'bell') bell(true); }); chrome.runtime.onStartup.addListener(() => bell(true));
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.biz_calls || c.biz_clients || c.biz_me)) bell(false); });
+chrome.alarms.get('bell').then(a => a || bell(false));
+
 // ---------- 사용자 등록 / 하루 1회 사용 보고 ----------
 // 보고 받을 Google Apps Script 웹앱 주소. 비어 있으면 보내지 않음.
 const REPORT_URL = 'https://script.google.com/macros/s/AKfycbzDmSd1yKxTRVS62Fd9MltOVaYYlT6OqixgDeie9KZgLkpYCUqkau1zr5TZQfoWYJk5rw/exec';
