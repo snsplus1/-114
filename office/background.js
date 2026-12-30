@@ -12,7 +12,7 @@ chrome.alarms.onAlarm.addListener(a => { if (a.name === 'badge') badge(); }); ch
 chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.biz_calls || c.biz_clients)) badge(); });
 badge();
 
-/* 통화 알람. 다음 연락일 아침 9시, 답이 없으면 12시, 시각을 정했으면 그 시각에 프로그램 화면을 앞으로 띄운다. 같은 알람은 한 번만 띄운다.
+/* 통화 알람. 다음 연락일 아침 9시, 답이 없으면 12시, 시각을 정했으면 그 30분 전에 프로그램 화면을 앞으로 띄운다. 같은 알람은 한 번만 띄운다.
    컴퓨터가 꺼져 있었으면 크롬을 켰을 때 띄운다. 이름과 전화는 로그인한 화면(calls-ui.js ring)에서만 보인다 */
 const bellNow = () => { const d = new Date(); return [d.toLocaleDateString('sv'), d.toTimeString().slice(0, 5)]; };
 async function bell(show) {

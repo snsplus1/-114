@@ -801,24 +801,35 @@ function book_bells(string $oid, string $k): array
     }
     return $out;
 }
+function bell_past(array $x, string $t): bool // 그 시각이 지난 뒤에 적은 약속
+{
+    return $x['n'] && gmdate('Y-m-d H:i', intdiv($x['n'], 1000) + 32400) >= "$x[d] $t";
+}
+function bell_at(array $x): string // 정한 시각의 30분 전. 이미 지난 뒤에 적었으면 정한 시각
+{
+    if ($x['a'] === '') return '';
+    $n = max(0, (int) substr($x['a'], 0, 2) * 60 + (int) substr($x['a'], 3, 2) - 30);
+    $t = sprintf('%02d:%02d', intdiv($n, 60), $n % 60);
+    return bell_past($x, $t) ? $x['a'] : $t;
+}
 function bell_stage(array $x, string $day, string $hm): string
 {
     if ($x['d'] !== $day) return '';
-    $at = $x['a'];
+    $at = bell_at($x);
     $st = $at !== '' ? ($hm >= $at ? $at : ($at > '09:00' && $hm >= '09:00' ? '09:00' : '')) : ($hm >= '12:00' ? '12:00' : ($hm >= '09:00' ? '09:00' : ''));
-    if ($st === '' || ($x['n'] && gmdate('Y-m-d H:i', intdiv($x['n'], 1000) + 32400) >= "$day $st")) return '';
+    if ($st === '' || bell_past($x, $st)) return '';
     if ($x['b'] && ($x['b'][0] === 'done' || $at === '' || $x['b'][1] === $st)) return '';
     $min = fn(string $t): int => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
     return $min($hm) - $min($st) <= ($st === $at ? 60 : 180) ? $st : ''; // 너무 늦은 알람은 보내지 않는다
 }
-// 지금 보낼 것: [직원, 사람, 단계, 정한 시각인지, 한 번만 보내려는 표시]
+// 지금 보낼 것: [직원, 사람, 약속 시각(9시와 12시 알람은 빈 글자), 한 번만 보내려는 표시]
 function bell_due(array $s, string $day, string $hm): array
 {
     $sent = ($s['bell']['day'] ?? '') === $day ? ($s['bell']['sent'] ?? []) : [];
     $out = [];
     foreach (['clients', 'calls'] as $k) foreach ($s['books'][$k]['bells'] ?? [] as $x) {
         $st = bell_stage($x, $day, $hm);
-        if ($st !== '' && !isset($sent[$m = $x['i'] . ' ' . $x['a'] . ' ' . $st])) $out[] = [$x['s'], $x['p'], $st, $st === $x['a'], $m];
+        if ($st !== '' && !isset($sent[$m = $x['i'] . ' ' . $x['a'] . ' ' . $st])) $out[] = [$x['s'], $x['p'], $st === bell_at($x) ? $x['a'] : '', $m];
     }
     return $out;
 }
@@ -841,12 +852,12 @@ function bell_tick(): void
         $go = edit_file(path('data', $oid), function (array &$s) use ($day, $hm): array {
             $l = empty($s['books']['on']) ? [] : bell_due($s, $day, $hm);
             if (($s['bell']['day'] ?? '') !== $day) $s['bell'] = ['day' => $day, 'sent' => []];
-            foreach ($l as $x) $s['bell']['sent'][$x[4]] = 1;
+            foreach ($l as $x) $s['bell']['sent'][$x[3]] = 1;
             return $l;
         });
         $by = [];
-        foreach ($go as [$who, $p, $st, $exact]) $by[$who][$exact ? $st : ''][$p] = 1;
-        foreach ($by as $who => $l) foreach ($l as $st => $ps) push_send($oid, $st === '' ? '오늘 통화할 고객이 있습니다' : "$st 통화 약속 시각입니다", count($ps) . '명입니다. 눌러서 확인해 주세요.', '', [(string) $who]);
+        foreach ($go as [$who, $p, $at]) $by[$who][$at][$p] = 1;
+        foreach ($by as $who => $l) foreach ($l as $at => $ps) push_send($oid, $at === '' ? '오늘 통화할 고객이 있습니다' : "$at 통화 약속이 있습니다", count($ps) . '명입니다. 눌러서 확인해 주세요.', '', [(string) $who]);
     }
 }
 

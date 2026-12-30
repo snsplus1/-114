@@ -38,19 +38,27 @@ globalThis.Calls = (() => {
   const plan = o => `${o.next || ''} ${o.nextAt || ''}`.trim(), replan = (was, o) => { if (plan(was || {}) !== plan(o)) setNext(o, o.next || '', o.nextAt); return o; };
 
   /* ---------- 통화 알람 ----------
-     연락일 아침 9시에 한 번 울리고, 아무 단추도 누르지 않으면 12시에 한 번 더 울린다. 시각을 정했으면 9시와 그 시각에 울린다.
+     연락일 아침 9시에 한 번 울리고, 아무 단추도 누르지 않으면 12시에 한 번 더 울린다. 시각을 정했으면 9시와 약속 30분 전에 울린다.
+     30분 전이 지난 뒤에 적은 약속은 정한 시각에 울린다.
      bell: { k: 어느 약속의 답인지, s: yes(오늘 통화하기로 함) | done(통화함), t: 어느 알람에서 눌렀는지 }. 서버의 bell_stage와 짝이다 */
   const BELLS = ['09:00', '12:00'], hhmm = ms => new Date(ms).toTimeString().slice(0, 5), dayOf = ms => new Date(ms).toLocaleDateString('sv');
+  const past = (o, t) => !!o.nextOn && dayOf(o.nextOn) === o.next && hhmm(o.nextOn) >= t; // 그 시각이 지난 뒤에 적은 약속
+  function ringAt(o) {
+    if (!o.nextAt) return ''; const n = Math.max(0, o.nextAt.slice(0, 2) * 60 + +o.nextAt.slice(3) - 30), t = `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+    return past(o, t) ? o.nextAt : t;
+  }
+  // 이 약속이 앞으로 울릴 시각들 (화면 안내에 쓴다)
+  const rings = (o, day, hm) => { const r = ringAt(o); return [...(!r || r > BELLS[0] ? [BELLS[0]] : []), ...(r ? [r] : [])].filter(t => o.next > day || (o.next === day && t > hm)); };
   function stage(o, day, hm) {
-    const st = o.nextAt ? (hm >= o.nextAt ? o.nextAt : o.nextAt > BELLS[0] && hm >= BELLS[0] ? BELLS[0] : '') : BELLS.filter(t => hm >= t).at(-1) || '';
-    if (!st || (o.nextOn && dayOf(o.nextOn) === day && hhmm(o.nextOn) >= st)) return '';
+    const r = ringAt(o), st = r ? (hm >= r ? r : r > BELLS[0] && hm >= BELLS[0] ? BELLS[0] : '') : BELLS.filter(t => hm >= t).at(-1) || '';
+    if (!st || past(o, st)) return '';
     return o.bell?.k === plan(o) && (o.bell.s === 'done' || !o.nextAt || o.bell.t === st) ? '' : st;
   }
   const ckey = c => norm(c.phone) || 'c:' + c.id, booked = (calls, clients, day, me) => [...clients.filter(c => c.next === day && !REST.includes(c.state) && mine(c, me)).map(c => [ckey(c), c]), ...calls.filter(c => c.next === day && !c.done && mine(c, me)).map(c => [key(c), c])];
   // 지금 울려야 할 사람들. 한 사람은 한 줄
   function bells(calls, clients, day, hm, me = '') {
     const out = new Map();
-    for (const [k, c] of booked(calls, clients, day, me)) { const st = stage(c, day, hm); if (st && !out.has(k)) { const last = calls.find(x => key(x) === k && (x.memo || x.prop)); out.set(k, { key: k, stage: st, at: c.nextAt || '', name: c.name || client(clients, c.phone)?.name || '', phone: c.phone || '', memo: last?.memo || c.memo || '', prop: c.prop || last?.prop || '', propId: c.propId || last?.propId || '' }); } }
+    for (const [k, c] of booked(calls, clients, day, me)) { const st = stage(c, day, hm); if (st && !out.has(k)) { const last = calls.find(x => key(x) === k && (x.memo || x.prop)); out.set(k, { key: k, stage: st, at: c.nextAt || '', ring: ringAt(c), name: c.name || client(clients, c.phone)?.name || '', phone: c.phone || '', memo: last?.memo || c.memo || '', prop: c.prop || last?.prop || '', propId: c.propId || last?.propId || '' }); } }
     return [...out.values()].sort((a, b) => (a.at || '99').localeCompare(b.at || '99'));
   }
   // 알람에 답한다. yes: 오늘 통화하기로 함, done: 통화함(오늘 할 전화에서도 빠진다). 고객 정보가 바뀌면 true
@@ -58,11 +66,11 @@ globalThis.Calls = (() => {
     const l = booked(calls, clients, day, me).filter(x => x[0] === k).map(x => x[1]); if (!l.length) return false; const who = clients.includes(l[0]);
     log(l[0], by, how === 'done' ? '알람: 통화하였습니다' : '알람: 오늘 통화하기로 함');
     if (how === 'done') return move(calls, clients, k, '', day, me) || who;
-    for (const o of l) o.bell = { k: plan(o), s: 'yes', t: stage({ ...o, bell: null, nextOn: 0 }, day, hm) || BELLS[0] };
+    for (const o of l) o.bell = { k: plan(o), s: 'yes', t: stage({ ...o, bell: null }, day, hm) || BELLS[0] };
     return who;
   }
   // 오늘 다음에 울릴 수 있는 시각. 없으면 빈 글자
-  const nextBell = (calls, clients, day, hm, me = '') => [...BELLS, ...booked(calls, clients, day, me).map(x => x[1].nextAt)].filter(t => t && t > hm).sort()[0] || '';
+  const nextBell = (calls, clients, day, hm, me = '') => [...BELLS, ...booked(calls, clients, day, me).map(x => ringAt(x[1]))].filter(t => t && t > hm).sort()[0] || '';
 
   // 새 통화를 넣는다. 통화가 됐으면 그 사람에게 걸려 있던 할 일을 끝낸다. 고객 정보가 바뀌면 true
   function record(calls, clients, c) {
@@ -117,5 +125,5 @@ globalThis.Calls = (() => {
     const mon = add(day, -((new Date(day + 'T12:00:00').getDay() + 6) % 7));
     return name === '지난주' ? [add(mon, -7), add(mon, -1)] : name === '최근 30일' ? [add(day, -29), day] : [mon, day];
   }
-  return { bells, answer, nextBell, replan, BELLS, log, logs, noted, mine, hand, DIRS, SOURCES, SPANS: ['이번 주', '지난주', '최근 30일'], norm, pretty, key, stamp, add, client, record, revise, due, move, scrub, stats, span };
+  return { bells, answer, nextBell, replan, rings, BELLS, log, logs, noted, mine, hand, DIRS, SOURCES, SPANS: ['이번 주', '지난주', '최근 30일'], norm, pretty, key, stamp, add, client, record, revise, due, move, scrub, stats, span };
 })();

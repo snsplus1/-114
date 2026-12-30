@@ -2,7 +2,7 @@
    관리자가 ‘통화와 고객 함께 쓰기’를 켜면 share.js의 Team가 서버를 거쳐 직원들과 맞춘다. 끄면 이 PC에만 둔다. */
 globalThis.CallUI = (() => {
   const C = Calls, KINDS = ['매수', '임차', '매도', '임대'], MAX = 200;
-  const FIELDS = [['통화', [['phone', '전화번호'], ['name', '이름'], ['dir', '통화 구분', C.DIRS], ['day', '날짜', 'date must'], ['time', '시각 (예: 14:30)'], ['src', '어떻게 알고 전화했나', ['', ...C.SOURCES]], ['prop', '문의한 물건'], ['next', '다음 연락일 (그날 아침 9시에 알람)', 'date'], ['nextAt', '통화 시각 (고르면 그 시각에도 알람)', 'time'], ['memo', '통화 내용', 'area']]]];
+  const FIELDS = [['통화', [['phone', '전화번호'], ['name', '이름'], ['dir', '통화 구분', C.DIRS], ['day', '날짜', 'date must'], ['time', '시각 (예: 14:30)'], ['src', '어떻게 알고 전화했나', ['', ...C.SOURCES]], ['prop', '문의한 물건'], ['next', '다음 연락일 (그날 아침 9시에 알람)', 'date'], ['nextAt', '통화 시각 (고르면 30분 전에도 알람)', 'time'], ['memo', '통화 내용', 'area']]]];
   const blank = () => ({ dir: C.DIRS[0], phone: '', name: '', src: '', prop: '', propId: '', memo: '', next: '', nextAt: '', kind: KINDS[0], staff: Gate.me?.code || '' });
   const LABELS = FIELDS[0][1].map(([k, t]) => [k, t.replace(/ \(.*/, '')]), propName = p => [F.full(p), p.trade, price(p)].filter(Boolean).join(' · ');
   let draft = null, period = C.SPANS[0], timer = 0, whose = 'me', by1 = ''; // 통화 중에 다른 탭을 보고 와도 적던 내용이 남는다
@@ -25,7 +25,7 @@ globalThis.CallUI = (() => {
 <fieldset><legend>어떻게 알고 전화했나</legend><div class="chips">${radio('src', C.SOURCES, draft.src)}</div></fieldset>
 <label>통화 내용<textarea name="memo" rows="3">${esc(draft.memo)}</textarea></label>
 <div class="when"><label>담당자<select name="staff">${staffs(draft.staff)}</select></label><label>다음 연락일<input name="next" type="date" value="${esc(draft.next)}"></label><label>통화 시각<input name="nextAt" type="time" value="${esc(draft.nextAt)}"></label>${[['내일', 1], ['3일 뒤', 3], ['일주일 뒤', 7]].map(([t, n]) => `<button type="button" data-act="callDay" data-n="${n}">${t}</button>`).join('')}</div>
-<p class="help">다음 연락일을 정하면 그날 아침 9시에 PC와 휴대폰에 알람이 한 번 울립니다. 통화 시각까지 고르면 그 시각에도 울립니다.</p><p class="help">저장하면 적은 사람(${esc(Gate.me.name)})과 날짜, 시각이 저절로 남습니다.</p><div class="acts"><button class="main">통화 저장</button><button type="button" data-act="callClear">비우기</button></div></form></section>
+<p class="help">다음 연락일을 정하면 그날 아침 9시에 PC와 휴대폰에 알람이 한 번 울립니다. 통화 시각까지 고르면 약속 30분 전에도 울립니다.</p><p class="help">저장하면 적은 사람(${esc(Gate.me.name)})과 날짜, 시각이 저절로 남습니다.</p><div class="acts"><button class="main">통화 저장</button><button type="button" data-act="callClear">비우기</button></div></form></section>
 <section><div class="head"><h2 id="dueTitle"></h2><select id="dueWho" aria-label="누구의 할 전화"${all() ? '' : ' hidden'}><option value="me"${whose ? ' selected' : ''}>내 담당</option><option value=""${whose ? '' : ' selected'}>모든 직원</option></select></div><div id="due"></div></section></div>
 <h2>통화 기록</h2>${all() ? '' : '<p class="help">내가 적었거나 맡은 통화만 보입니다. 다른 직원의 통화는 관리자가 직원관리에서 허락하면 볼 수 있습니다.</p>'}<div class="bar"><input type="search" id="find" placeholder="이름, 전화, 내용으로 찾기" aria-label="찾기" value="${esc(find)}"><select id="stateBox" aria-label="통화 구분"><option value="">모든 통화</option>${C.DIRS.map(d => `<option${d === state ? ' selected' : ''}>${d}</option>`).join('')}</select>${all() ? whoBox() : ''}</div><div id="list"></div>
 <div class="head"><h2>어디서 보고 전화했나</h2><select id="callSpan" aria-label="기간">${C.SPANS.map(s => `<option${s === period ? ' selected' : ''}>${s}</option>`).join('')}</select></div><div id="callStats"></div>`; };
@@ -78,7 +78,7 @@ globalThis.CallUI = (() => {
     const c = { id: Gate.id(), at: Date.now(), by: Gate.me.name, code: Gate.me.code, staff: d.staff, who: Team.nameOf(d.staff), day: today(), time: now(), dir: d.dir, phone, name: d.name || made?.name || '', src: d.src, prop: d.prop, propId: d.propId, memo: d.memo, next: d.next, nextAt: d.next ? d.nextAt : '' };
     changed = C.record(DB.calls, DB.clients, c) || changed;
     draft = blank(); await keep(changed); redraw(); $('#callForm').elements.phone.focus({ preventScroll: true });
-    say(c.next ? `저장했습니다. ${dayText(c.next)}에 ${c.staff === Gate.me.code ? '' : `${c.who}의 `}‘오늘 할 전화’에 나옵니다.${(l => (l.length ? ` 알람은 ${l.join(', ')}에 울립니다.` : ''))([C.BELLS[0], c.nextAt].filter((t, i, a) => t && a.indexOf(t) === i && (i || !c.nextAt || c.nextAt > t) && (c.next > today() || (c.next === today() && t > now()))))}` : '저장했습니다.');
+    say(c.next ? `저장했습니다. ${dayText(c.next)}에 ${c.staff === Gate.me.code ? '' : `${c.who}의 `}‘오늘 할 전화’에 나옵니다.${(l => (l.length ? ` 알람은 ${l.join(', ')}에 울립니다.` : ''))(C.rings(c, today(), now()))}` : '저장했습니다.');
   }
   async function act(b) {
     const { act: a, id } = b.dataset, c = byId('calls', id);
@@ -130,7 +130,7 @@ globalThis.CallUI = (() => {
   const propCalls = id => { const l = ofProp(id); return l.length ? `<h3>이 매물의 통화 ${l.length}건</h3>${table(['때', '이름', '통화 내용', '적은 사람', '담당'], l.slice(0, 30).map(c => `<tr><td>${esc(C.stamp(c))}<small>${esc(c.dir)}</small></td><td><b>${esc(c.name || '이름 모름')}</b><small class="tel">${esc(c.phone)}</small></td><td class="desc">${esc(c.memo)}</td>${td(c.by)}${td(c.who || c.by)}</tr>`), '')}` : ''; };
 
   /* ---------- 통화 알람 ----------
-     background.js가 9시, 12시, 정한 시각에 이 화면을 앞으로 가져오고 알린다. 먼저 서버와 맞춰, 휴대폰에서 이미 답한 알람은 띄우지 않는다 */
+     background.js가 9시, 12시, 약속 30분 전에 이 화면을 앞으로 가져오고 알린다. 먼저 서버와 맞춰, 휴대폰에서 이미 답한 알람은 띄우지 않는다 */
   let bellBox = null, waiting = 0;
   function beep() { try { const x = new AudioContext(); for (const i of [0, .35, .7]) { const o = x.createOscillator(), g = x.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g).connect(x.destination); o.start(x.currentTime + i); o.stop(x.currentTime + i + .2); } setTimeout(() => x.close(), 1500); } catch {} }
   const bellList = () => C.bells(DB.calls, DB.clients, today(), now(), Gate.me.code);
@@ -143,7 +143,7 @@ globalThis.CallUI = (() => {
       const b = e.target.closest('[data-how]'); if (!b) return; if (b.dataset.how === 'shut') return bellBox.close(); const li = b.closest('li'), how = b.dataset.how, x = l.find(o => o.key === li.dataset.k);
       if (how === 'write') { bellBox.close(); if (draft && (draft.phone || draft.name || draft.memo)) { await go('calls'); return say('적던 통화가 있어 그대로 두었습니다.'); } draft = { ...blank(), dir: C.DIRS[1], phone: C.pretty(x.phone), name: x.name, prop: x.prop, propId: x.propId }; await go('calls'); return $('#callForm').elements.memo.focus(); }
       li.querySelectorAll('button').forEach(o => { o.disabled = true; }); await keep(C.answer(DB.calls, DB.clients, x.key, how, Gate.me.name, today(), now(), Gate.me.code));
-      li.lastElementChild.innerHTML = how === 'done' ? '<span>통화하였습니다. 알람을 끝냈습니다.</span><button type="button" data-how="write">통화 내용 적기</button>' : `<span>${x.at && x.at > now() ? `${esc(x.at)}에 다시 알려 드립니다.` : '오늘은 더 울리지 않습니다.'}</span>`; if (['calls', 'clients'].includes(tab)) draw(); else count();
+      li.lastElementChild.innerHTML = how === 'done' ? '<span>통화하였습니다. 알람을 끝냈습니다.</span><button type="button" data-how="write">통화 내용 적기</button>' : `<span>${x.ring > now() ? `약속 30분 전인 ${esc(x.ring)}에 다시 알려 드립니다.` : '오늘은 더 울리지 않습니다.'}</span>`; if (['calls', 'clients'].includes(tab)) draw(); else count();
     };
     bellBox.showModal(); beep();
   }
