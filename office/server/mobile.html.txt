@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#1a4fb8">
 <meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
@@ -50,20 +50,38 @@ header .acts{display:flex;gap:8px;flex:none}.tones{display:grid;grid-template-co
 /* 고른 색을 화면 바탕, 머리글, 탭, 아래 단추 줄에 똑같이 쓰고, 글은 같은 색을 옅게 한 종이 위에 둔다 */
 body{background:var(--fill);padding-bottom:calc(88px + env(safe-area-inset-bottom))}main{width:calc(100% - 20px);margin:10px auto;padding:14px 14px 24px;border-radius:14px;background:var(--tint)}
 header,.tabs,.foot{background:var(--fill);color:var(--on);border:0}header button,.foot button{border-color:var(--on);background:transparent;color:var(--on)}.tabs button{background:transparent;color:var(--on)}.tabs [aria-current]{border-color:var(--on);color:var(--on);font-weight:800}
-.foot .main{border-color:#fff;background:#fff;color:var(--deep)}:is(header,.tabs,.foot) :focus-visible{outline-color:var(--on)}:is(.pic,.shots .see,.shots img,.log img){background:#e9ecf0}
+.foot .main{border-color:var(--on);background:color-mix(in srgb,var(--deep) 68%,#000);color:#fff}:is(header,.tabs,.foot) :focus-visible{outline-color:var(--on)}:is(.pic,.shots .see,.shots img,.log img){background:#e9ecf0}
 .say1{white-space:pre-wrap}#asks .docs{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px}#asks .docs li:last-child{border:0}#asks .docs li>div{flex:1}
 .box{padding:4px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:10px}.box li:last-child{border:0}.docs li>div:first-child:not(.row){flex:1 1 200px}.two2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.stars{display:block;color:#8a5a00;font-weight:600}.tabs button{padding:8px 2px;white-space:nowrap}.foot.many{flex-wrap:wrap;gap:8px}.foot.many button{flex:1 1 28%;min-height:42px;padding:6px 4px}.foot.many .main{flex:1 1 100%;max-width:none}main:has(.foot.many){padding-bottom:84px}.fillbox{flex:1;overflow:auto}.list.plain small{display:block}body:has(.foot.many) #say{bottom:calc(190px + env(safe-area-inset-bottom))}
 /* 지도 보기 */
-.abar{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.abar label{margin:0}.abar :is(label:first-child,[data-clear],[data-cond]){grid-column:1/-1}.abar.shut>:not(label:first-child,[data-cond]){display:none}.abar fieldset{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0;padding:0;border:0}.abar legend{padding:0;font-weight:700}.abar fieldset:disabled{opacity:.6}
+.abar{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.abar label{margin:0}.abar :is(label:first-child,[data-clear],.abtns){grid-column:1/-1}.abar.shut>:not(label:first-child,.abtns){display:none}.abar legend{float:left;flex:0 0 100%}.abar fieldset>span{flex:none}.abar fieldset input{flex:1;width:0}.abar fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;padding:0;border:0}.abar legend{padding:0;font-weight:700}.abar fieldset:disabled{opacity:.6}
 .atlas{margin-top:12px}.amap{position:relative;height:52vh;min-height:280px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e9ecf0}.amap iframe{display:block;width:100%;height:100%;border:0}.anote{position:absolute;inset:0 0 auto;margin:0;padding:12px 14px;background:#fff}
 .ahead{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;margin:14px 0 10px}.ahead small{flex-basis:100%}.alist{list-style:none;margin:0;padding:0;display:grid;gap:10px}.alist li{display:flex;border:1px solid var(--line);border-radius:12px;background:#fff}.alist .amore{justify-content:center;padding:14px}
 .acard{flex:1;display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:10px 4px 10px 10px;border:0;background:none;text-align:left;font-weight:400}.acard :is(b,small,span+span>span){display:block}.apic{display:grid;place-items:center;width:84px;height:72px;border-radius:8px;overflow:hidden;background:#e9ecf0;color:var(--soft);font-size:14px}.apic img{width:100%;height:100%;object-fit:cover}.aact{display:flex;flex-direction:column;gap:6px;justify-content:center;padding:8px}.aact button{padding:6px 8px;min-width:44px}
 dialog{border-radius:14px}#say,.pad{border-radius:10px}
+
+/* 지도: 전체 보기, 브리핑 모드, 종류별 색 */
+.abtns{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}.abtns [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg,#fff)}.aroot:not(.full) [data-side]{display:none}
+.akey{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 10px;font-size:15px}.akey span{white-space:nowrap}.akey i,.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}.aend{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:4px;background:#000;color:#fff;font-size:14px;font-weight:700}
+.aroot.full{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;padding:12px 14px;background:var(--bg,#fff)}.aroot.full .atlas{flex:1;height:auto;min-height:0;margin:0;position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.aroot.full .amap{height:auto;min-height:0}.aroot.full .amap iframe{position:absolute;inset:0}.aroot.full .aside{display:none}.aroot.full.side .atlas{grid-template-columns:minmax(0,1fr) 400px}.aroot.full.side .aside{display:flex}.aroot.full .akey{flex:none;margin-bottom:8px}body:has(.aroot.full){overflow:hidden}
+.abrief{width:min(94vw,760px)}.abrief h2{margin:0 0 12px;font-size:26px}.abpics{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}.abpics img{flex:none;max-width:100%;height:min(50vh,380px);object-fit:contain;scroll-snap-align:start;border-radius:8px;background:#e9ecf0}.abrief dl{display:block;margin:14px 0;padding:0;border:0}.abrief dl>div{display:grid;grid-template-columns:110px 1fr;padding:9px 0;border-bottom:1px solid var(--line)}.abrief :is(dt,dd){margin:0;padding:0;border:0}.abrief dt{color:var(--soft)}.abrief dd{font-weight:700}
+
+/* 순위체크 결과 */
+.rkhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:10px}.rkhead h2{margin:0}.rkshare{display:flex;gap:10px;align-items:center;margin:0}.rkshare input{width:22px;height:22px;min-height:0;margin:0;flex:none}.rkbar{display:flex;flex-wrap:wrap;gap:10px 14px;margin:14px 0}.rkbar label{margin:0;flex:0 1 260px}.rkbar :is(input,select){display:block;width:100%;margin-top:4px}
+.rksum{display:grid;grid-template-columns:repeat(5,1fr);margin:10px 0 16px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel,#fff)}.rksum>div{padding:12px 14px;border-left:1px solid var(--line)}.rksum>div:first-child{border:0}.rksum :is(dt,dd){margin:0;padding:0;border:0}.rksum dt{color:var(--soft);font-size:15px}.rksum dd{font-size:24px;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}
+.rklist{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel,#fff)}.rklist li{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;margin:0;padding:12px 14px;border-bottom:1px solid var(--line)}.rklist li:last-child{border:0}.rklist :is(span,small,div>b){display:block}.rkno{align-self:start;padding:5px 0;border:1px solid var(--edge);border-radius:6px;text-align:center}.rkno[data-top]{border-color:var(--deep);background:var(--deep);color:var(--on,#fff)}.rkno[data-none]{color:var(--soft);font-weight:400}
+
+/* 글꼴 고르기 */
+.fonts label{font-weight:700}.flist{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:8px 0}.flist label{position:relative;display:block;margin:0;padding:10px 12px;border:1px solid var(--edge);border-radius:8px;cursor:pointer}.flist label:has(:checked){border-color:var(--deep);box-shadow:0 0 0 1px var(--deep)}.flist label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:2px}.flist input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.flist b{display:block;font-size:19px;font-weight:400;line-height:1.4;white-space:nowrap;overflow:hidden}.flist span{display:block;font-size:14px;font-weight:400;color:var(--soft);overflow-wrap:anywhere}[data-mine] .flist{max-height:320px;overflow:auto;padding:4px}
+[data-font] body{font-family:var(--font)!important}
+.abtns{margin:0}.abtns button{flex:1 1 auto;padding-inline:8px;white-space:nowrap}.akey{flex-wrap:nowrap;overflow-x:auto;margin:10px 0 0;padding-bottom:4px}.abar.shut+.akey{margin-top:10px}
+.aroot.full{z-index:4;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom));background:var(--tint);gap:6px}.aroot.full .abar{flex:none;max-height:62vh;overflow:auto;gap:6px 8px}.aroot.full .atlas{display:grid}.aroot.full .akey{margin:0;flex:none}.aroot.full.side .atlas{grid-template-columns:minmax(0,1fr)}.aroot.full.side .aside{display:block;position:absolute;inset:auto 0 0;height:46%;overflow:auto;padding:0 10px 10px;background:var(--tint);border-top:1px solid var(--edge);z-index:2}
+.rkbar{display:grid}.rkbar label{flex:none}.rksum{grid-template-columns:repeat(3,1fr);border-radius:12px;overflow:hidden}.rksum>div{padding:9px 10px}.rksum>div:nth-child(4){border-left:0}.rksum>div:nth-child(n+4){border-top:1px solid var(--line)}.rklist{border-radius:12px}.rklist li{grid-template-columns:60px minmax(0,1fr);padding:12px;gap:10px}.rkhead .help{margin:0}.flist{grid-template-columns:1fr 1fr}.flist label{background:#fff}.fonts{margin:18px 0 0;padding:0;border:0}.fonts legend{padding:0;font-size:18px;font-weight:700}.abpics img{height:38vh}#tones{max-height:92vh;overflow:auto}
 </style>
 </head>
 <body>
-<header><h1 id="brand">세븐매물관리</h1><div class="acts"><button type="button" id="tone">색상</button><button type="button" id="out" hidden>로그아웃</button></div></header>
-<div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="map">지도</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="calls">통화</button><button type="button" data-p="clients">고객</button><button type="button" data-p="todo">할 일</button></nav>
+<header><h1 id="brand">세븐매물관리</h1><div class="acts"><button type="button" id="tone">화면·글꼴</button><button type="button" id="out" hidden>로그아웃</button></div></header>
+<div id="alarm" role="alert" hidden></div><nav class="tabs" id="tabs" hidden><button type="button" data-p="list">물건</button><button type="button" data-p="map">지도</button><button type="button" data-p="rank" id="rtab" hidden>순위</button><button type="button" data-p="deals" id="dtab" hidden>계약</button><button type="button" data-p="calls">통화</button><button type="button" data-p="clients">고객</button><button type="button" data-p="todo">할 일</button></nav>
 <main id="view"><p>불러오는 중입니다.</p></main>
 <p id="say" role="status"></p>
 <dialog id="big"></dialog><dialog id="ask"></dialog><dialog id="addr"></dialog><dialog id="tones"></dialog><dialog id="bell"></dialog>
@@ -71,6 +89,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
 <script nonce="__NONCE__">/*__PAPER__*/</script>
 <script nonce="__NONCE__">/*__CALLS__*/</script>
 <script nonce="__NONCE__">/*__ATLAS__*/</script>
+<script nonce="__NONCE__">/*__RANKS__*/</script>
+<script nonce="__NONCE__">/*__FONTS__*/</script>
 <script nonce="__NONCE__">globalThis.RankCore ||= { esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`) };/*__FORMS__*/</script>
 <script nonce="__NONCE__">
 (() => {
@@ -95,12 +115,12 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   // 화면 색상: PC의 ‘화면 디자인’과 같은 10가지와 분홍 2가지. 밝은 색은 [글자색, 버튼 바탕, 버튼 글자]로 적어 글씨가 보이게 한다. 이 휴대폰에만 저장하고 로그아웃해도 남는다
   const TONES = { 파랑: '#1a4fb8', 남색: '#22356b', 청록: '#0f666b', 초록: '#1f6b3f', 올리브: '#5a6120', 와인: '#7d1f3c', 벽돌: '#a13d1c', 갈색: '#6b4a2b', 보라: '#5a3a9a', 먹색: '#343a44', 핫핑크: '#e3007b', 연핑크: ['#b0245f', '#f9bcd3', '#4a1029'] };
   const toned = () => Object.hasOwn(TONES, localStorage.tone || '') ? localStorage.tone : '파랑';
-  const tint = () => { const [c, fill = c, on = '#fff'] = [TONES[toned()]].flat(), s = document.documentElement.style; s.setProperty('--deep', c); s.setProperty('--fill', fill); s.setProperty('--on', on); s.setProperty('--tint', `color-mix(in srgb, ${c} 9%, #fff)`); $('meta[name=theme-color]').content = fill; };
+  const tint = () => { const [c, fill = c, on = '#fff'] = [TONES[toned()]].flat(), s = document.documentElement.style; s.setProperty('--deep', c); s.setProperty('--fill', fill); s.setProperty('--on', on); s.setProperty('--tint', `color-mix(in srgb, ${c} 9%, #fff)`); $('meta[name=theme-color]').content = fill; $('link[rel=manifest]').href = `?manifest=${fill.slice(1)}`; document.documentElement.style.background = fill; };
   tint(); addEventListener('storage', e => { if (e.key === 'tone') tint(); });
   $('#tone').onclick = () => {
-    const d = $('#tones'); d.innerHTML = `<h2>화면 색상</h2><div class="tones" role="radiogroup" aria-label="화면 색상">${Object.keys(TONES).map(k => `<label><input type="radio" name="tone" value="${k}"${k === toned() ? ' checked' : ''}><i></i>${k}</label>`).join('')}</div><p class="help">누르면 배경까지 바로 바뀌고 이 휴대폰에 저장됩니다. 계약서와 보고서의 색은 바뀌지 않습니다.</p><div class="row"><button type="button" class="main">닫기</button></div>`;
-    d.querySelectorAll('input').forEach(i => { const [c, fill = c] = [TONES[i.value]].flat(); i.nextElementSibling.style.background = fill; i.onchange = () => { localStorage.tone = i.value; tint(); }; });
-    d.querySelector('button').onclick = () => d.close(); d.showModal();
+    const d = $('#tones'); d.innerHTML = `<h2>화면 색상과 글꼴</h2><div class="tones" role="radiogroup" aria-label="화면 색상">${Object.keys(TONES).map(k => `<label><input type="radio" name="tone" value="${k}"${k === toned() ? ' checked' : ''}><i></i>${k}</label>`).join('')}</div><p class="help">누르면 배경까지 바로 바뀌고 이 휴대폰에 저장됩니다. 계약서와 보고서의 색은 바뀌지 않습니다.</p>${Fonts.box()}<div class="row"><button type="button" class="main">닫기</button></div>`;
+    d.querySelectorAll('[name=tone]').forEach(i => { const [c, fill = c] = [TONES[i.value]].flat(); i.nextElementSibling.style.background = fill; i.onchange = () => { localStorage.tone = i.value; tint(); }; });
+    Fonts.wire(d); d.onclose = Fonts.shut; d.querySelector('.main').onclick = () => d.close(); d.showModal(); d.scrollTop = 0;
   };
 
   // 연결 암호는 주소의 # 뒤에 있어 서버 기록에 남지 않는다. 물건은 휴대폰에 저장하지 않고 열 때마다 받는다
@@ -127,7 +147,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     if (!localStorage.token || !localStorage.tok) return login();
     const r = await call('me'); if (r.login) return;
     if (r.error) { view.innerHTML = `<p class="err">${esc(r.error)}.</p><button type="button" id="retry">다시 연결</button>`; $('#retry').onclick = start; return; }
-    me = r; brand(); $('#out').hidden = $('#tabs').hidden = false; $('#dtab').hidden = !me.deals; await sync(); if (me && !['edit', 'dealEdit', 'callEdit', 'clientEdit'].includes(page)) me.pledge ? sign() : list(); live(); if (me && localStorage.alarm && !me.push) turnOn(true).catch(() => {}); if (me?.books) both().then(() => ring(wantBell));
+    me = r; brand(); $('#out').hidden = false; $('#dtab').hidden = !me.deals; rtab(); Fonts.who(me.code); await sync(); if (me && !['edit', 'dealEdit', 'callEdit', 'clientEdit'].includes(page)) me.pledge ? sign() : list(); live(); if (me && localStorage.alarm && !me.push) turnOn(true).catch(() => {}); if (me?.books) both().then(() => ring(wantBell));
   }
 
   // ---------- 물건 주고받기 (PC의 share.js와 같은 규칙) ----------
@@ -150,7 +170,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const freshShop = async () => { const r = await call('me'); if (r.ok && me) for (const k of ['shop', 'admin', 'consent']) me[k] = r[k]; brand(); };
   let fresh1 = Date.now();
   async function tick() {
-    if (document.hidden || !me || busy) return; live(); ring(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'callsAll', 'books', 'admin', 'people']) me[k] = r[k]; if (me?.books) await both(); if (!me) return; if (me) brand(); $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
+    if (document.hidden || !me || busy) return; live(); ring(); if (Date.now() - fresh1 > 300000) { fresh1 = Date.now(); const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'noDel', 'maps', 'name', 'shop', 'pledge', 'deals', 'paperAll', 'callsAll', 'books', 'admin', 'people', 'rankSee', 'rankShare']) me[k] = r[k]; rtab(); if (page === 'rank' && $('#rtab').hidden) return list(); if (me?.books) await both(); if (!me) return; if (me) brand(); $('#dtab').hidden = !me?.deals; if (me && !me.deals && ['deals', 'deal', 'deed'].includes(page)) { deals.clear(); firmOut(); say('계약서 권한이 꺼져 물건 목록으로 돌아갑니다.'); return list(); } }
     if (['calls', 'clients'].includes(page)) { const at = page, r = await both(); if (me && page === at && r.seen && !opened()) { $('#add').parentNode.hidden = !me.books; at === 'calls' ? callBody() : userBody(); } return; }
     if (page === 'deals' && me) { const r = await dsync(), f = await fsync(); if (page === 'deals' && me && !me.deals) { $('#dtab').hidden = true; say(r.error + '.'); return list(); } if (page === 'deals' && me && (r.seen || f.seen)) dealBody(); return; }
     if (me && page === 'map') { const r = await sync(); if (me && page === 'map' && r.seen) Atlas.refresh(); return; }
@@ -182,12 +202,15 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     $('#tabs').hidden = false; view.innerHTML = `<div class="find"><label>찾기<input id="q" type="search" value="${esc(find)}" placeholder="주소, 이름, 전화"></label><label>상태<select id="s"><option value="">광고종료 빼고</option>${STATES.map(x => `<option${x === state ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label class="wide">순서<select id="o">${W.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${k ? t : '최근 고친순'}</option>`).join('')}</select></label><label class="wide">즐겨찾기<select id="fv">${P.favOpts([...rows.values()], me.code, favs, esc)}</select></label></div><div class="row" id="fdRow" hidden><button type="button" id="fd">이 별칭 삭제</button></div>${me.nv || me.admin ? `<div class="row">${me.nv ? '<button type="button" id="nv">매물번호로 보고서</button>' : ''}${me.admin ? '<button type="button" id="shop">사무소 정보</button>' : ''}</div>` : ''}<div id="body"></div><div class="foot"><button type="button" class="main" id="add">물건 등록</button></div>`;
     $('#q').oninput = e => { find = e.target.value; many = 60; body(); }; $('#s').onchange = e => { state = e.target.value; many = 60; body(); }; $('#o').onchange = e => { order = e.target.value; many = 60; body(); }; const fdShow = () => { $('#fdRow').hidden = !P.favMine([...rows.values()], me.code, favs).length; }; fdShow(); $('#fd').onclick = () => favDrop(() => { if (page === 'list') list(); }); $('#fv').onchange = e => { favs = e.target.value; many = 60; fdShow(); body(); }; $('#add').onclick = () => edit(null); if (me.nv) $('#nv').onclick = () => naver(); if (me.admin) $('#shop').onclick = shopEdit; body(); scrollTo(0, top);
   }
+  // 순위체크 결과: PC에서 한 순위체크의 마지막 결과를 본다. 순위체크는 크롬 확장 기능이라 PC에서만 한다
+  const rtab = () => { $('#rtab').hidden = !me || me.rankSee === undefined || me.rankSee === false || !me.consent; };
+  function ranks() { page = 'rank'; mark('rank'); $('#tabs').hidden = false; view.innerHTML = '<div id="ranks"></div>'; Ranks.open($('#ranks'), { me, call, esc, say }); scrollTo(0, 0); }
   let many = 60, top = 0, order = '', favs = '';
   // 지도 보기: 로그인한 직원에게만, 우리 업소의 물건만 나온다. 물건을 보고 ‘목록’을 누르면 지도로 돌아온다
   let from = 'list';
   function atlas() {
     page = 'map'; mark('map'); $('#tabs').hidden = false; if (!me.share) { view.innerHTML = '<h2>지도 보기</h2><p>관리자가 PC 프로그램의 설정에서 ‘물건 함께 보기’를 켜면 여기에 물건이 나타납니다.</p>'; return; }
-    view.innerHTML = '<div id="atlas"></div>'; Atlas.open($('#atlas'), { src: '?pins', live: true, small: true, props: () => [...rows.values()], home: O(me.shop).addr, me: me.code, types: TYPES, states: STATES, full, price, esc, pic: p => { const s = pics(p); return s.length ? img(s[0], '') : ''; }, look, open: p => { from = 'map'; show(p.id); }, fav: p => favAsk(p, Atlas.refresh) }); scrollTo(0, 0);
+    view.innerHTML = '<div id="atlas"></div>'; Atlas.open($('#atlas'), { src: '?pins', live: true, small: true, props: () => [...rows.values()], home: O(me.shop).addr, me: me.code, types: TYPES, states: STATES, full, price, esc, pic: p => { const s = pics(p); return s.length ? img(s[0], '') : ''; }, look: d => (d || view).querySelectorAll('img[data-photo]:not([src])').forEach(x => eye.observe(x)), photos: p => pics(p).slice(0, 12).map((s, i) => img(s, `사진 ${i + 1}`)).join(''), open: p => { from = 'map'; show(p.id); }, fav: p => favAsk(p, Atlas.refresh) }); scrollTo(0, 0);
   }
   function body() {
     const el = $('#body'); if (!el) return; $('#add').parentNode.hidden = !me.share;
@@ -751,10 +774,10 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     let s = await reg.pushManager.getSubscription(); if (s && !quiet) { await s.unsubscribe(); s = null; } s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); const j = s.toJSON(), r = await call('pushSet', { e: j.endpoint, p: j.keys.p256dh, a: j.keys.auth }); if (r.error) throw Error(r.error);
     me.push = true; localStorage.alarm = '1'; return '알림을 켰습니다.';
   }
-  $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; from = 'list'; p === 'map' ? atlas() : p === 'todo' ? todo() : p === 'calls' ? callList() : p === 'clients' ? userList() : p === 'deals' ? dealList() : list(); };
+  $('#tabs').onclick = e => { const p = e.target.dataset.p; if (!p || busy) return; top = 0; from = 'list'; p === 'map' ? atlas() : p === 'rank' ? ranks() : p === 'todo' ? todo() : p === 'calls' ? callList() : p === 'clients' ? userList() : p === 'deals' ? dealList() : list(); };
   // 휴대폰의 뒤로(취소) 버튼: 화면 깊이만큼 방문 기록을 쌓아, 누를 때마다 앱을 닫지 않고 한 단계씩 돌아간다.
   // 크롬은 손을 대지 않고 쌓은 기록을 건너뛰므로 누를 때 쌓는다. 새로고침해도 기록은 남아 있다
-  const DEPTH = { todo: 2, show: 2, sign: 2, naver: 2, deals: 2, calls: 2, clients: 2, call: 3, client: 3, callEdit: 4, clientEdit: 4, edit: 3, report: 3, deal: 3, dealEdit: 4, deed: 4 }, opened = () => document.querySelector('dialog[open]');
+  const DEPTH = { rank: 2, todo: 2, show: 2, sign: 2, naver: 2, deals: 2, calls: 2, clients: 2, call: 3, client: 3, callEdit: 4, clientEdit: 4, edit: 3, report: 3, deal: 3, dealEdit: 4, deed: 4 }, opened = () => document.querySelector('dialog[open]');
   let deep = history.state?.d || 0, rewind = false;
   const hold = () => { const n = (DEPTH[page] || 1) + (opened() ? 1 : 0); while (deep < n) history.pushState({ d: ++deep }, ''); };
   function stepBack() {

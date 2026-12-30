@@ -52,6 +52,7 @@ function show() {
   if ($('#result').hidden) return;
   const o = options();
   rep = C.analyze(state, o);
+  if (Gate.me?.rankSee === false) { $('#result').hidden = true; return; } // 결과는 관리자가 본다
   table('#sum', ['물건종류', ...C.COLS.map(c => c[1])], [...Object.entries(rep.byType), ['전체', rep.sum]].map(([t, r]) => [td(t), ...C.COLS.map(c => td(r[c[0]]))]));
   $('#others').textContent = `내 매물을 뺀 다른 업체 매물은 ${rep.others.listings.toLocaleString()}건이고, 그중 나에게 없는 물건은 ${rep.others.groups.toLocaleString()}개입니다.${rep.noRegion ? ` 지역을 알 수 없는 물건 ${rep.noRegion}개도 포함했습니다.` : ''}`;
   $('#gapTitle').textContent = `등록하면 좋은 매물 ${rep.gaps.length}건`;
@@ -90,6 +91,7 @@ $('#form').addEventListener('submit', async e => {
   if (!LIVE) { useDemo(); return say('예시 매물을 읽었습니다.'); }
   const who = await Gate.call('me');
   if (who.error) { say(`${who.error}.`); return who.login ? location.reload() : undefined; }
+  if (who.rankRun === false) return say('관리자가 순위체크를 꺼 둔 직원 코드입니다.');
   const o = options();
   if (!o.id && !o.office) { $('#id').focus(); return say('내 중개사 ID나 상호를 넣어 주세요.'); }
   $('#start').disabled = true;
@@ -159,8 +161,10 @@ $('#clear').onclick = () => { state = C.empty(); own = null; if (LIVE) chrome.st
 async function saveRank() {
   if (!LIVE) return;
   show();
-  await Gate.set('biz_rank', { at: Date.now(), where: where(), rows: rep.all.slice(0, 3000).map(a => ({ no: a.no, address: C.address(state, a), road: C.road(state, a), building: C.building(state, a), name: a.name, dong: a.dong, floor: a.floor, type: a.type, trade: a.trade, price: a.prices.join(', '), area: a.area, py: C.pyeong(a.area), brokers: a.brokers + (a.rank === null ? 0 : 1), names: a.names.join(', '), rank: a.rank === null ? '없음' : C.rankText(a), feature: a.features.join('\n') })) });
-  if (await Gate.get('consentMore')) await Gate.set('copyDirty', Date.now());
+  const gaps = new Set(rep.gaps), code = Gate.me.code, got = { at: Date.now(), code, where: where(), rows: rep.all.slice(0, 3000).map(a => ({ no: a.no, address: C.address(state, a), road: C.road(state, a), building: C.building(state, a), name: a.name, dong: a.dong, floor: a.floor, type: a.type, trade: a.trade, price: a.prices.join(', '), area: a.area, py: C.pyeong(a.area), brokers: a.brokers + (a.rank === null ? 0 : 1), names: a.names.join(', '), rank: a.rank === null ? '없음' : C.rankText(a), feature: a.features.join('\n'), gap: gaps.has(a) ? 1 : 0 })) };
+  await Gate.set('biz_rank', got);
+  if (!await Gate.get('consentMore')) return; await Gate.set('copyDirty', Date.now());
+  if (Gate.me.hosted && Gate.me.rankRun !== undefined) { const r = await Gate.call('rankPut', got); if (r.error) say(`${$('#state').textContent} 결과를 서버에 저장하지 못했습니다(${r.error}).`); }
 }
 
 // 서버에 등록된 브이월드 키. 크롬이 직접 묻는 데만 쓰고 저장하지 않는다
@@ -228,7 +232,9 @@ $('#out').onclick = Gate.logout;
   if (!LIVE) await Gate.demo();
   const me = await Gate.ensure();
   $('#who').textContent = me.name + (me.waiting ? ` · 승인 요청 ${me.waiting}건` : '');
-  $('#main').hidden = false;
+  $('#main').hidden = false; Fonts.who(me.code);
+  if (me.rankSee === false) $('#form').insertAdjacentHTML('beforeend', '<p class="help">이 직원 코드는 결과 보기가 꺼져 있습니다. 읽은 결과는 관리자에게만 보입니다.</p>');
+  if (me.rankRun === false) { $('#main').innerHTML = '<p>관리자가 순위체크를 꺼 둔 직원 코드입니다. 필요하면 관리자에게 직원관리에서 켜 달라고 하세요.</p>'; return; }
   if (!LIVE) { $('#demoNote').hidden = false; $('#out').hidden = true; $('#start').textContent = '예시 매물 읽기'; $('#send').textContent = '메일 미리보기'; useSettings(RANK_DEMO.settings); return useDemo(); }
   useSettings((await Gate.get('settings')) || {});
   const old = await chrome.storage.session.get(['state', 'own', 'reading']);

@@ -194,9 +194,16 @@ const V = {
 };
 V.calls = CallUI;
 // 지도 보기: 우리 업소의 물건만 넘긴다. 즐겨찾기는 물건관리와 같은 것을 쓴다
-const atlas = () => Atlas.open(view, { src: `${SRV || Gate.SERVER}?pins`, live: Gate.LIVE, props: () => DB.props, home: DB.shop.addr, me: Gate.me.code, types: RankCore.TYPES, states: PROP[0][1][0][2], full: F.full, price, esc,
-  pic: p => { const l = Photos.srcs(p); return l.length ? Photos.img(l[0], '') : ''; }, open: viewProp, fav: favAsk, extra: MAP.cfg.url && Gate.LIVE ? `<a class="btn" href="${safe(MAP.cfg.url)}" target="_blank" rel="noopener">손님용 세븐지도 열기</a>` : '' });
+const atlas = () => Atlas.open(view, { src: `${SRV || Gate.SERVER}?pins`, live: Gate.LIVE, props: () => DB.props, home: DB.shop.addr, me: Gate.me.code, types: RankCore.TYPES, states: PROP[0][1][0][2], full: F.full, price, esc, photos: p => Photos.srcs(p).slice(0, 12).map((s, i) => Photos.img(s, `사진 ${i + 1}`)).join(''),
+  pic: p => { const l = Photos.srcs(p); return l.length ? Photos.img(l[0], '') : ''; }, open: viewProp, fav: favAsk });
+// 순위체크: 하기는 옆 패널에서, 결과는 여기에서 본다. 서버에 보관하지 않는 업소는 이 PC의 마지막 결과를 보인다
+const rankTab = async () => {
+  const me = Gate.me, kept = me.hosted && me.consent && me.rankShare !== undefined && await Gate.get('consentMore'); if (tab !== 'rank') return;
+  await Ranks.open(view, { me, call: Gate.call, esc, say, head: me.rankRun === false ? '' : '<button type="button" class="main" data-act="workRank">순위체크 하기</button>',
+    ...(kept ? {} : { local: async () => { const r = Gate.LIVE ? await Gate.get('biz_rank') : Ranks.demo; return { list: r && (!r.code || r.code === me.code || me.admin) ? [{ ...r, code: r.code || me.code, name: r.code && r.code !== me.code ? r.code : me.name, old: !r.rows.some(x => 'gap' in x) }] : [] }; }, none: me.hosted && Gate.LIVE ? '이 PC에 순위체크 결과가 없습니다. 다른 직원의 결과를 함께 보려면 관리자가 설정에서 서버에 자료를 보관하도록 동의해야 합니다.' : '아직 순위체크 결과가 없습니다.' }) });
+};
 function draw() {
+  if (tab === 'rank') return rankTab();
   if (tab === 'admin' || tab === 'staff') return admin();
   if (tab === 'work') return WorkUI.draw();
   if (tab === 'biz') return Biz.draw();
@@ -206,7 +213,6 @@ function draw() {
   $('#list').innerHTML = V[tab].list(); V[tab].side?.();
 }
 async function go(t) {
-  if (t === 'rank') return WorkUI.openRank();
   if (['admin', 'staff', 'biz'].includes(t)) { if (!Gate.unlocked && !await Gate.unlock()) return; } else Gate.lock();
   tab = t; find = state = order = favs = ''; CallUI.reset(); view.innerHTML = ''; if (t === 'contracts') setTimeout(Firm.load);
   document.querySelectorAll('nav button').forEach(b => (b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
@@ -539,9 +545,9 @@ async function admin() {
   $('[data-t=staff]').textContent = `직원관리${wait.length ? ` (요청 ${wait.length})` : ''}`;
   if (tab === 'staff') { const [work] = await Promise.all([WorkUI.admin(), Pledge.read()]); if (tab !== 'staff') return; view.innerHTML = `${work}<div class="two staffs"><section>
 <h2>엑셀 승인 요청 ${wait.length}건</h2>${table(['요청한 때', '직원', '내용', '건수', '결정'], wait.map(q => `<tr>${td(time(q.at))}${td(`${q.name} (${q.code})`)}${td(q.what)}<td class="r">${q.rows}</td><td><div class="row">${btn('yes', q.id, '승인')}${btn('no', q.id, '거절')}</div></td></tr>`), '기다리는 요청이 없습니다.')}
-<div class="head"><h2>직원 코드</h2><button type="button" class="main" data-act="staffAdd">직원 추가</button></div><p class="help">‘엑셀 바로 저장’을 끄면 직원이 저장할 때마다 승인이 필요합니다. ‘삭제 권한’을 끄면 물건, 고객, 통화, 계약을 지울 수 없습니다. ‘계약서 권한’은 직원마다 고릅니다. ‘다른 직원 통화기록’을 켜면 그 직원이 모든 직원의 통화를 보고, 끄면 자기가 적었거나 맡은 통화만 봅니다. ‘본인 계약서만’은 자기가 쓴 계약만 보고, ‘회사 전체 보기’는 다른 직원의 계약도 보지만 고치거나 지울 수는 없습니다. 관리자는 모든 계약을 보고 고칠 수 있습니다. ‘관리자 권한’을 켜면 직원관리, 손익관리, 설정까지 관리자처럼 쓰며, 이 권한은 대표 관리자만 주고 뺄 수 있습니다.</p>
+<div class="head"><h2>직원 코드</h2><button type="button" class="main" data-act="staffAdd">직원 추가</button></div><p class="help">‘엑셀 바로 저장’을 끄면 직원이 저장할 때마다 승인이 필요합니다. ‘삭제 권한’을 끄면 물건, 고객, 통화, 계약을 지울 수 없습니다. ‘계약서 권한’은 직원마다 고릅니다. ‘다른 직원 통화기록’을 켜면 그 직원이 모든 직원의 통화를 보고, 끄면 자기가 적었거나 맡은 통화만 봅니다. ‘순위체크 하기’와 ‘순위 결과 보기’도 직원마다 켜고 끕니다. 다른 직원의 결과까지 보이게 하려면 ‘순위체크’ 메뉴에서 ‘결과를 직원과 공유’를 켜세요. ‘본인 계약서만’은 자기가 쓴 계약만 보고, ‘회사 전체 보기’는 다른 직원의 계약도 보지만 고치거나 지울 수는 없습니다. 관리자는 모든 계약을 보고 고칠 수 있습니다. ‘관리자 권한’을 켜면 직원관리, 손익관리, 설정까지 관리자처럼 쓰며, 이 권한은 대표 관리자만 주고 뺄 수 있습니다.</p>
 ${(n => (n && !oldDeal() ? `<p class="help"><b>계약서 권한을 아직 고르지 않은 직원이 ${n}명 있습니다.</b> 고를 때까지 그 직원은 계약을 보거나 쓸 수 없습니다.</p>` : ''))(r.staff.filter(s => !s.boss && s.paper == null).length)}
-${table(['코드', '이름', '프로그램 사용', '엑셀 바로 저장', '삭제 권한', '다른 직원 통화기록', '계약서 권한', '관리자 권한', '서약서', '할 일'], r.staff.map(s => `<tr><td><b>${esc(s.code)}</b></td>${td(s.name)}<td><input type="checkbox" data-act="use" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 프로그램 사용"${s.use ? ' checked' : ''}></td><td><input type="checkbox" data-act="xl" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 엑셀 바로 저장"${s.boss ? ' checked disabled' : s.excel ? ' checked' : ''}></td><td><input type="checkbox" data-act="dl" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 삭제 권한"${s.boss ? ' checked disabled' : s.noDel ? '' : ' checked'}></td><td><input type="checkbox" data-act="ca" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 다른 직원 통화기록 보기"${s.boss ? ' checked disabled' : s.calls ? ' checked' : ''}></td><td>${s.boss ? '모든 계약' : `<select data-paper="${esc(s.code)}" aria-label="${esc(s.name)} 계약서 권한"${oldDeal() ? ' disabled' : ''}>${paperOpts(s.paper)}</select>`}</td><td><input type="checkbox" data-act="bs" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 관리자 권한"${s.boss ? ' checked' : ''}${Gate.me.boss ? ' disabled' : ''}></td><td>${Pledge.cell(s)}</td><td><div class="row">${btn('staffEdit', esc(s.code), '수정')}${btn('staffDel', esc(s.code), '삭제')}</div></td></tr>`), '등록한 직원이 없습니다.')}${Pledge.rest()}</section><section><details><summary>사용 기록</summary>${table(['때', '누가', '내용'], r.logs.map(l => `<tr>${td(time(l.at))}${td(l.who)}${td(l.what)}</tr>`), '기록이 없습니다.')}</details></section></div>`; return; }
+${table(['코드', '이름', '프로그램 사용', '엑셀 바로 저장', '삭제 권한', '다른 직원 통화기록', '순위체크 하기', '순위 결과 보기', '계약서 권한', '관리자 권한', '서약서', '할 일'], r.staff.map(s => `<tr><td><b>${esc(s.code)}</b></td>${td(s.name)}<td><input type="checkbox" data-act="use" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 프로그램 사용"${s.use ? ' checked' : ''}></td><td><input type="checkbox" data-act="xl" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 엑셀 바로 저장"${s.boss ? ' checked disabled' : s.excel ? ' checked' : ''}></td><td><input type="checkbox" data-act="dl" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 삭제 권한"${s.boss ? ' checked disabled' : s.noDel ? '' : ' checked'}></td><td><input type="checkbox" data-act="ca" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 다른 직원 통화기록 보기"${s.boss ? ' checked disabled' : s.calls ? ' checked' : ''}></td>${[['rr', 'rankRun', '순위체크 하기'], ['rs', 'rankSee', '순위체크 결과 보기']].map(([a, k, t]) => `<td><input type="checkbox" data-act="${a}" data-id="${esc(s.code)}" aria-label="${esc(s.name)} ${t}"${s.boss ? ' checked disabled' : s[k] === false ? '' : ' checked'}></td>`).join('')}<td>${s.boss ? '모든 계약' : `<select data-paper="${esc(s.code)}" aria-label="${esc(s.name)} 계약서 권한"${oldDeal() ? ' disabled' : ''}>${paperOpts(s.paper)}</select>`}</td><td><input type="checkbox" data-act="bs" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 관리자 권한"${s.boss ? ' checked' : ''}${Gate.me.boss ? ' disabled' : ''}></td><td>${Pledge.cell(s)}</td><td><div class="row">${btn('staffEdit', esc(s.code), '수정')}${btn('staffDel', esc(s.code), '삭제')}</div></td></tr>`), '등록한 직원이 없습니다.')}${Pledge.rest()}</section><section><details><summary>사용 기록</summary>${table(['때', '누가', '내용'], r.logs.map(l => `<tr>${td(time(l.at))}${td(l.who)}${td(l.what)}</tr>`), '기록이 없습니다.')}</details></section></div>`; return; }
   view.innerHTML = `<div class="two"><section>
 <h2>상호와 사무소 정보</h2><p>프로그램 제목: <b id="brandNow">세븐매물관리프로그램${DB.shop.brand ? `(${esc(DB.shop.brand)})` : ''}</b></p><p id="shopNow">${esc(DB.shop.name || '아직 넣지 않았습니다')} ${esc(DB.shop.tel || '')}</p><button type="button" data-act="shop">상호와 사무소 정보 수정</button>
 ${mapBox()}
@@ -558,12 +564,14 @@ view.addEventListener('change', async e => {
   const el = e.target, s = el.dataset.paper && office?.staff.find(x => x.code === el.dataset.paper); if (!s || !el.value) return; el.disabled = true;
   await done(Gate.call('staffSave', { ...s, paper: paperVal(el.value) }), `${s.name}: ${el.selectedOptions[0].textContent}. 직원 PC와 휴대폰에는 5분 안에 적용됩니다.`);
 });
+const rankBtn = () => { $('[data-t=rank]').hidden = Gate.me.rankRun === false && Gate.me.rankSee === false; };
 const oldDeal = () => Gate.me.hosted && Gate.me.paperAll === undefined; // 서버가 예전 버전
 async function adminAct(act, id, el) {
   const s = office?.staff.find(x => x.code === id), copy = async (t, m) => { await navigator.clipboard.writeText(t); say(m); };
   if (act === 'yes' || act === 'no') return done(Gate.call('decide', { id, ok: act === 'yes' }), act === 'yes' ? '승인했습니다. 직원이 24시간 안에 한 번 저장할 수 있습니다.' : '거절했습니다.');
   if (act === 'dl') { if (Gate.me.hosted && Gate.me.noDel === undefined) { await admin(); return say('관리자 서버가 아직 새 버전이 아니라 삭제 권한을 바꿀 수 없습니다.'); } return done(Gate.call('staffSave', { ...s, noDel: !el.checked }), el.checked ? '삭제할 수 있게 했습니다.' : '삭제를 막았습니다. 직원 PC에는 5분 안에 적용됩니다.'); }
   if (act === 'ca') { if (s.calls === undefined) { await admin(); return say('관리자 서버가 아직 새 버전이 아니라 바꿀 수 없습니다.'); } return done(Gate.call('staffSave', { ...s, calls: el.checked }), `${s.name}: ${el.checked ? '다른 직원의 통화기록도 봅니다' : '자기가 적었거나 맡은 통화만 봅니다'}. 직원 PC와 휴대폰에는 1분 안에 적용됩니다.`); }
+  if (act === 'rr' || act === 'rs') { const k = act === 'rr' ? 'rankRun' : 'rankSee'; if (s[k] === undefined) { await admin(); return say('관리자 서버가 아직 새 버전이 아니라 바꿀 수 없습니다.'); } return done(Gate.call('staffSave', { ...s, [k]: el.checked }), `${s.name}: ${act === 'rr' ? '순위체크를' : '순위체크 결과를'} ${el.checked ? (act === 'rr' ? '할 수 있습니다' : '볼 수 있습니다') : (act === 'rr' ? '할 수 없습니다' : '볼 수 없습니다')}. 직원 PC에는 1분 안에 적용됩니다.`); }
   if (act === 'bs') {
     if (s.boss === undefined) { await admin(); return say('관리자 서버가 아직 새 버전이 아니라 관리자 권한을 줄 수 없습니다.'); }
     const on = el.checked, r = await Gate.form(on ? `<h2>관리자 권한을 줄까요?</h2><p>${esc(s.name)} (${esc(s.code)}) 직원이 자기 코드와 비밀번호로 아래 일을 할 수 있습니다.</p><ul><li>직원 추가와 수정, 엑셀 요청 승인, 직원 근태와 점수 보기</li><li>손익관리와 설정 열기, 엑셀 바로 저장, 물건 삭제, 계약서 쓰기</li></ul><p>대표 관리자 비밀번호 변경, 자료 보관 동의 거두기, 다른 관리자 직원 바꾸기는 할 수 없습니다.</p><label>${esc(s.name)} 직원의 새 비밀번호 (8자 이상)<input name="p" type="password" autocomplete="new-password" required minlength="8"></label><p class="help">정한 비밀번호를 직원에게 알려 주세요. 직원은 다시 로그인해야 합니다.</p>` : `<h2>관리자 권한을 뺄까요?</h2><p>${esc(s.name)} (${esc(s.code)}) 직원은 일반 직원이 되고, 다시 로그인해야 합니다. 비밀번호는 그대로입니다.</p>`, v => Gate.call('staffSave', { ...s, boss: on, pw: v('p') }), true);
@@ -778,13 +786,13 @@ function demoData() {
   const me = await Gate.ensure();
   if (Gate.LIVE) { MAP.cfg = (await Gate.get('biz_map')) || {}; MAP.st = (await Gate.get('biz_mapState')) || {}; } else { MAP.cfg = { url: 'https://example.com' }; MAP.st = { last: Date.now(), hours: 24 }; }
   if (Gate.LIVE) for (const k of Object.keys(DB)) DB[k] = (await Gate.get('biz_' + k)) || DB[k];
-  SRV = (await Gate.get('conn'))?.url || ''; $('#who').textContent = me.name;
+  SRV = (await Gate.get('conn'))?.url || ''; $('#who').textContent = me.name; Fonts.who(me.code); rankBtn();
   if (me.waiting) document.querySelector('[data-t=staff]').textContent = `직원관리 (요청 ${me.waiting})`;
   $('#tabs').hidden = view.hidden = false; CallUI.start(); WorkUI.start(); Biz.start(); await Share.start(); await Team.start(); Deals.start(); Photos.start(); $('#phone').hidden = !me.hosted;
   const told = t => { if (t.startsWith('사무소 정보를')) say(t); };
   Pledge.shop().then(told).catch(() => {}); await go('work');
   if (Gate.LIVE) setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) Pledge.shop('quiet').then(told).catch(() => {}); }, 60000); // 다른 PC나 휴대폰에서 고친 사무소 정보
-  const seen = () => `${canDeal()} ${Gate.me.paperAll}`; let could = seen(); setInterval(async () => { if (!me.hosted) await Gate.refresh(); if (could === seen() || document.querySelector('dialog[open]') || !$('#paperBox').hidden) return; could = seen(); if (['props', 'contracts'].includes(tab)) { view.innerHTML = ''; draw(); } }, 30000); // 관리자가 계약서 권한을 바꾸면 화면도 바꾼다
+  const seen = () => { rankBtn(); return `${canDeal()} ${Gate.me.paperAll} ${Gate.me.rankRun} ${Gate.me.rankSee}`; }; let could = seen(); setInterval(async () => { if (!me.hosted) await Gate.refresh(); if (could === seen() || document.querySelector('dialog[open]') || !$('#paperBox').hidden) return; could = seen(); if (tab === 'rank' && $('[data-t=rank]').hidden) go('work'); else if (['props', 'contracts', 'rank'].includes(tab)) { view.innerHTML = ''; draw(); } }, 30000); // 관리자가 계약서 권한을 바꾸면 화면도 바꾼다
   if (Gate.LIVE) { autoMap(); setInterval(autoMap, 60000); pushCopy(); setInterval(pushCopy, 20000); const t = await Gate.get('bkSay'); if (t) { await Gate.drop('bkSay'); say(t); } }
   // 예전에 동의한 업소: 새로 보관하는 자료는 따로 동의를 받은 뒤에만 보낸다
   if (Gate.LIVE && me.admin && !me.boss && me.consent && await Gate.get('consentMore') === undefined) Gate.form('<h2>보관하는 자료가 늘었습니다</h2><p>물건, 고객, 계약과 함께 <b>저장한 특약</b>과 <b>네이버에서 마지막으로 읽은 매물 목록</b>도 서버에 보관합니다. 볼 수 있는 사람은 전과 같이 이 프로그램의 개발자인 주식회사 세븐텔비즈입니다.</p><p>동의하지 않아도 지금처럼 쓸 수 있습니다.</p><label class="inline"><input type="checkbox" required> 추가로 보관하는 데 동의합니다.</label>', async () => ({ ok: true }), '동의하지 않음').then(async y => { await Gate.set('consentMore', !!y); if (y) await Gate.set('copyDirty', Date.now()); });

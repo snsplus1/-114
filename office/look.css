@@ -7,7 +7,7 @@
 
 /* 명조 */
 [data-look=serif]{--line:#dcdcd8;--tint:color-mix(in srgb,var(--deep) 5%,#fff)}
-[data-look=serif] :is(h1,h2,h3,legend,nav button){font-family:"Noto Serif KR","Nanum Myeongjo",Batang,serif;letter-spacing:-.01em}
+[data-look=serif] :is(h1,h2,h3,nav button){font-family:"Noto Serif KR","Nanum Myeongjo",Batang,serif;letter-spacing:-.01em}
 [data-look=serif] #paper :is(h1,h2,h3){font-family:inherit}
 [data-look=serif] header{background:var(--bg);color:var(--ink);padding-block:30px 20px}[data-look=serif] h1{color:var(--deep);font-size:32px;font-weight:700}
 [data-look=serif] .top button,[data-look=serif] .btn{color:var(--deep);border-color:transparent;padding-inline:8px}[data-look=serif] .top button:hover,[data-look=serif] .top .btn:hover{background:none;text-decoration:underline;text-underline-offset:5px}
@@ -47,7 +47,7 @@
 /* ===== 새 디자인: 기본과 템플릿 다섯 가지가 같은 뼈대(data-pro)를 쓰고, 색과 성격만 변수와 몇 줄로 바꾼다 ===== */
 [data-pro]{--on:#fff;--head:#fff;--headInk:#14181f;--bg:#f4f5f7;--line:#e3e6ea;--edge:#b9c0c9;--soft:#59616d;--tint:color-mix(in srgb,var(--deep) 6%,#fff);--r:10px;--b:8px;--display:inherit;--thBg:#f8f9fa;--shade:0 1px 2px #14181f0a}
 [data-pro] body{background:var(--bg);font-family:"Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:15.5px;line-height:1.6}
-[data-pro] :is(h1,h2,h3,legend):where(:not(#paper *,.rsheet *)){font-family:var(--display)}
+[data-pro] :is(h1,h2,h3):where(:not(#paper *,.rsheet *)){font-family:var(--display)}
 /* 머리글과 메뉴 */
 [data-pro] header{background:var(--head);color:var(--headInk);padding-block:16px 12px}
 [data-pro] header h1{display:flex;align-items:center;gap:11px;font-size:20px;font-weight:700;letter-spacing:-.03em}[data-pro] header h1::before{content:"";width:30px;height:30px;flex:none;border-radius:7px;background:url(icons/48.png) center/cover}
@@ -121,3 +121,7 @@
 [data-pro] .goals li:first-child{grid-template-columns:1fr auto}[data-pro] #view .head+.scroll{margin-top:12px}[data-pro] #view .head input{padding:8px 11px;border:1px solid var(--edge);border-radius:var(--b);background:var(--panel)}
 [data-pro] .two.staffs{grid-template-columns:minmax(0,1fr)}[data-pro] .two>section>details:first-child{margin-top:0;border-top:0;padding-top:0}[data-pro] td .row button{white-space:nowrap}[data-pro] #callStats table{max-width:none}
 [data-pro] #view>:is(button,p)+.two{margin-top:20px}[data-pro] #view .two .empty{padding:20px 0;text-align:left}
+
+/* 글꼴 고르기 */
+.fonts label{font-weight:700}.flist{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:8px 0}.flist label{position:relative;display:block;margin:0;padding:10px 12px;border:1px solid var(--edge);border-radius:8px;cursor:pointer}.flist label:has(:checked){border-color:var(--deep);box-shadow:0 0 0 1px var(--deep)}.flist label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:2px}.flist input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.flist b{display:block;font-size:19px;font-weight:400;line-height:1.4;white-space:nowrap;overflow:hidden}.flist span{display:block;font-size:14px;font-weight:400;color:var(--soft);overflow-wrap:anywhere}[data-mine] .flist{max-height:320px;overflow:auto;padding:4px}
+[data-font] body{font-family:var(--font)!important}[data-font] :is(h1,h2,h3,legend,nav button):where(:not(#paper *,.rsheet *)){font-family:inherit!important}
