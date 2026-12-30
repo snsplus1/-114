@@ -128,6 +128,33 @@ globalThis.Paper = (() => {
     draw(g, true); return c;
   }
 
+  /* 고른 매물 여러 건을 A4 한 쪽에 그린다. l: [{ p, title, desc, photo, map, other }], o: { shop, color, per 한 쪽에 넣을 수, start 앞쪽까지의 건수, no, total 쪽수 }
+     글이 칸보다 길면 줄여서 …로 끝낸다. 의뢰인, 전화, 메모, 동·호수는 여기에 오지 않는다 */
+  const GRID = [0, [1, 1], [1, 2], [1, 3], [2, 2], [2, 3], [2, 3], [2, 4], [2, 4]];
+  async function sheet(l, o) {
+    const [, C, tint, line, phone] = THEMES[o.color] || THEMES.blue, W = 1240, H = 1754, L = 60, R = W - L, [c, g] = canvas(W * 2, H * 2), s = o.shop, name = s.name || '업소명', other = l.some(x => x.other); g.scale(2, 2);
+    const f = (z, w = 400) => { g.font = `${w} ${z}px ${FONT}`; }, put = (t, x, y, k, a = 'left') => { g.textAlign = a; g.fillStyle = k; g.fillText(t, x, y); }, cut = (t, w) => { if (g.measureText(t).width <= w) return t; while (t && g.measureText(t + '…').width > w) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+    // 위아래 줄
+    f(20); const meta = `${new Date().toLocaleDateString('sv').replace(/-/g, '.')}${o.total > 1 ? `  ${o.no} / ${o.total}쪽` : ''}`, mw = g.measureText(meta).width; put(meta, R, 62, '#555', 'right'); f(30, 600); const tw = g.measureText(' 매물 보고서').width; f(30, 800); const head = cut(name, R - L - mw - tw - 30), nw = g.measureText(head).width; put(head, L, 52, C); f(30, 600); put(' 매물 보고서', L + nw, 52, '#333'); g.fillStyle = C; g.fillRect(L, 98, R - L, 4);
+    g.fillStyle = '#222'; g.fillRect(L, 1624, R - L, 3); f(34, 800); const tel = s.tel ? `☎ ${s.tel}` : ''; put(tel, R, 1642, phone, 'right'); const fw = R - L - g.measureText(tel).width - 24; f(24, 800); put(cut(name, fw), L, 1638, '#222'); f(18); put(cut([s.owner && `대표 공인중개사 ${s.owner}`, s.reg && `등록번호 ${s.reg}`].filter(Boolean).join(' · '), fw), L, 1669, '#444'); f(15); put(cut((other ? FROM : '') + NOTE, R - L), L, 1700, '#666');
+    const [cols, rs] = GRID[o.per], G = 18, top = 120, w = (R - L - G * (cols - 1)) / cols, h = (1608 - top - G * (rs - 1)) / rs, z = { 1: 23, 2: 23, 3: 21, 4: 20, 5: 18, 6: 18, 7: 17, 8: 17 }[o.per], flat = cols === 1 || rs === 4, pad = 14;
+    for (const [i, it] of l.entries()) {
+      const p = it.p, x0 = L + (i % cols) * (w + G), y0 = top + Math.floor(i / cols) * (h + G), pw = flat ? w * (cols === 1 ? .47 : .44) : w, ph = flat ? h : h * .46, pic = (it.photo && await load(it.photo)) || null, map = !pic && it.map ? await load(it.map) : null;
+      g.fillStyle = '#fff'; g.strokeStyle = line; g.lineWidth = 2; box(g, x0, y0, w, h, 10); g.fill(); g.stroke();
+      if (pic || map) cover(g, pic || map, x0 + 2, y0 + 2, pw - 4, ph - 4); else { g.fillStyle = tint; box(g, x0 + 2, y0 + 2, pw - 4, ph - 4, 7); g.fill(); f(z); put('사진 없음', x0 + pw / 2, y0 + ph / 2 - z / 2, '#666', 'center'); }
+      if (pic && !it.other) { let k = z + 4; f(k, 800); while (g.measureText(name).width > pw - 24 && k > 10) f(--k, 800); g.save(); g.globalAlpha = .85; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 8; put(name, x0 + pw / 2, y0 + ph / 2 - k / 2, '#fff', 'center'); g.restore(); }
+      f(z, 800); const no = String(o.start + i + 1), bw = Math.max(z * 1.8, g.measureText(no).width + 18); g.fillStyle = C; box(g, x0 + 10, y0 + 10, bw, z * 1.7, 6); g.fill(); put(no, x0 + 10 + bw / 2, y0 + 10 + z * .38, '#fff', 'center');
+      const x = flat ? x0 + pw + pad - 2 : x0 + pad, tx = (flat ? w - pw : w) - pad * 2 + 2, end = y0 + h - pad; let y = flat ? y0 + pad : y0 + ph + 10;
+      const say = (t, size, weight, color, max) => { if (!t) return; f(size, weight); const lh = Math.round(size * 1.42), room = Math.min(max, Math.floor((end - y) / lh)), a = wrap(g, t, tx); a.slice(0, room).forEach((v, n) => { put(n === room - 1 && a.length > room ? cut(v + '…'.repeat(g.measureText(v + '…').width <= tx), tx) : v, x, y, color); y += lh; }); };
+      say([p.type, p.trade].filter(Boolean).join(' · '), z, 700, '#444', 1); f(z + 6, 800); const won = price(p); say(g.measureText(won).width > tx ? won.replace(' / ', '\n') : won, z + 6, 800, C, 2); say(it.title, z + 1, 800, '#111', rs === 4 ? 1 : 2); say(city(p.addr), z, 400, '#444', 2); y += 5;
+      f(z); const kw = g.measureText('입주가능일').width + 14; for (const [k, v] of rows(p)) { const lh = Math.round(z * 1.55); if (y + lh > end) break; f(z); put(k, x, y + 3, '#666'); f(z, 600); put(cut(String(v), tx - kw), x + kw, y + 3, '#222'); y += lh; }
+      if (it.desc && end - y > z * 3.4) { y += 8; g.fillStyle = '#ccc'; g.fillRect(x, y, tx, 1); y += 9; say(it.desc.replace(/^\s*[\[【<]?\s*주요\s*매물\s*정보\s*[\]】>]?\s*\n/, ''), z, 400, '#333', 99); }
+    }
+    return c;
+  }
+  // 한 쪽에 한 건이면 매물 보고서를 그대로 A4에 맞춰 넣는다
+  async function alone(p, o) { const r = await report(p, o), W = 2480, H = 3508, [c, g] = canvas(W, H), k = Math.min(W / r.width, H / r.height), w = r.width * k; g.drawImage(r, (W - w) / 2, 0, w, r.height * k); r.width = r.height = 0; return c; }
+
   /* 서명한 서약서를 A4 그림으로. d: 서버가 준 서류 { title, lines, shop, owner, name, code, at, sig } */
   async function pledge(d) {
     const sig = d.sig ? await load(d.sig) : null; let l; for (const k of [1, .95, .9, .85]) { l = pledgeAt(d, sig, k); if (l.length === 1) break; } return l.length === 1 ? l : pledgeAt(d, sig, 1); // 한 장에 들어가면 글자를 조금 줄인다
@@ -142,5 +169,5 @@ globalThis.Paper = (() => {
     para(`${d.shop || '중개사무소'}${d.owner ? ` 대표 ${d.owner}` : ''} 귀하`, 30, 46, 700); y += 14; para(`휴대폰에서 서명함: ${t.slice(0, 10)} ${t.slice(11, 19)}, 문서번호 ${d.id}`, 18, 28);
     pages.forEach((c, i) => { const k = c.getContext('2d'); k.font = `400 18px ${FONT}`; k.textAlign = 'center'; k.fillStyle = '#525a66'; k.fillText(`${i + 1} / ${pages.length}`, W / 2, H - 62); }); return pages;
   }
-  return { spot, pin, side, asks, ask, askHand, askWho, favKey, favs, fav, names, favOpts, favMine, favPick, picked, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, pledge };
+  return { spot, pin, side, asks, ask, askHand, askWho, favKey, favs, fav, names, favOpts, favMine, favPick, picked, stamp, bare, THEMES, NOTE, FROM, same, clean, num, man, price, unit, rows, brief, label, words, said, city, tiny, TINY, report, sheet, alone, pledge };
 })();

@@ -195,7 +195,10 @@ const V = {
 V.calls = CallUI;
 // 지도 보기: 우리 업소의 물건만 넘긴다. 즐겨찾기는 물건관리와 같은 것을 쓴다
 const atlas = () => Atlas.open(view, { src: `${SRV || Gate.SERVER}?pins`, live: Gate.LIVE, props: () => DB.props, home: DB.shop.addr, me: Gate.me.code, types: RankCore.TYPES, states: PROP[0][1][0][2], full: F.full, price, esc, photos: p => Photos.srcs(p).slice(0, 12).map((s, i) => Photos.img(s, `사진 ${i + 1}`)).join(''),
-  pic: p => { const l = Photos.srcs(p); return l.length ? Photos.img(l[0], '') : ''; }, open: viewProp, fav: favAsk });
+  pic: p => { const l = Photos.srcs(p); return l.length ? Photos.img(l[0], '') : ''; }, open: viewProp, fav: favAsk, say, report: manyReport });
+// 선택한 매물을 한 쪽에 여러 건씩 넣은 보고서
+const manyReport = l => Many.open(l, { esc, say, shop: async () => { const r = (await Gate.get('biz_report')) || {}; return { ...DB.shop, ...Object.fromEntries(Object.entries(r.shop || {}).filter(([, v]) => v)) }; }, set: async () => (await Gate.get('biz_report')) || {}, keep: { get: async () => Gate.get('biz_many'), set: v => Gate.set('biz_many', v) },
+  photos: Photos.srcs, grab: Report.grab, map: async p => (Gate.LIVE && Gate.me?.hosted && (p.addr || F.n(p.lat)) ? (await Paper.pin(p, DB.shop.addr, Gate.call)).src : ''), print: true });
 // 순위체크: 하기는 옆 패널에서, 결과는 여기에서 본다. 서버에 보관하지 않는 업소는 이 PC의 마지막 결과를 보인다
 const rankTab = async () => {
   const me = Gate.me, kept = me.hosted && me.consent && me.rankShare !== undefined && await Gate.get('consentMore'); if (tab !== 'rank') return;
@@ -234,11 +237,11 @@ async function favDrop() {
   await persist('props'); favDraw(); say(`즐겨찾기 ${n}건을 삭제했습니다.`);
 }
 async function favAsk(p) {
-  const k = Paper.favKey(Gate.me.code), was = p[k], ask = Gate.form(`<h2>즐겨찾기</h2><p>${esc(F.full(p))}</p>${Paper.favPick(DB.props, Gate.me.code, esc)}<label>별칭<input name="n" maxlength="40" autocomplete="off" value="${esc(was?.n || '')}" placeholder="예: 김사장님 추천 1순위"></label>${was ? '<input type="hidden" name="off"><p><button type="button" data-off>즐겨찾기 삭제</button></p>' : ''}<p class="help">즐겨찾기는 직원마다 따로 저장합니다. 같은 별칭끼리 모아 볼 수 있고, 별칭은 다른 직원도 볼 수 있습니다.</p>`, async v => (v('off') ? { off: true } : v('n').trim() ? { n: v('n') } : { error: '별칭을 적어 주세요' }), true), old = document.querySelector('.gate [name=old]'); if (old) old.onchange = () => { const n = document.querySelector('.gate [name=n]'); n.value = old.value; if (!old.value) n.focus(); };
+  const l = [].concat(p), k = Paper.favKey(Gate.me.code), had = l.filter(x => x[k]).length, was = l.length > 1 ? had && { n: '' } : l[0][k], ask = Gate.form(`<h2>즐겨찾기</h2><p>${l.length > 1 ? `선택한 매물 <b>${l.length}건</b>을 한 별칭으로 저장합니다.${had ? ` 이미 내 즐겨찾기에 있는 ${had}건은 새 별칭으로 바뀝니다.` : ''}` : esc(F.full(l[0]))}</p>${Paper.favPick(DB.props, Gate.me.code, esc)}<label>별칭<input name="n" maxlength="40" autocomplete="off" value="${esc(was?.n || '')}" placeholder="예: 김사장님 추천 1순위"></label>${was ? `<input type="hidden" name="off"><p><button type="button" data-off>${l.length > 1 ? `내 즐겨찾기 ${had}건 삭제` : '즐겨찾기 삭제'}</button></p>` : ''}<p class="help">즐겨찾기는 직원마다 따로 저장합니다. 같은 별칭끼리 모아 볼 수 있고, 별칭은 다른 직원도 볼 수 있습니다.</p>`, async v => (v('off') ? { off: true } : v('n').trim() ? { n: v('n') } : { error: '별칭을 적어 주세요' }), true), old = document.querySelector('.gate [name=old]'); if (old) old.onchange = () => { const n = document.querySelector('.gate [name=n]'); n.value = old.value; if (!old.value) n.focus(); };
   const cut = document.querySelector('.gate [data-off]'); if (cut) cut.onclick = () => { cut.form.off.value = '1'; cut.form.requestSubmit(); };
   const r = await ask;
-  const c = r && byId('props', p.id); if (!c) return false; if (r.off) delete c[k]; else c[k] = Paper.fav(Gate.me.code, Gate.me.name, r.n);
-  await persist('props'); favDraw(); say(r.off ? '즐겨찾기를 삭제했습니다.' : '즐겨찾기에 저장했습니다.'); return true;
+  const cs = r ? l.map(x => byId('props', x.id)).filter(Boolean) : []; if (!cs.length) return false; let n = 0; for (const c of cs) if (!r.off) { c[k] = Paper.fav(Gate.me.code, Gate.me.name, r.n); n++; } else if (c[k]) { delete c[k]; n++; }
+  await persist('props'); favDraw(); say(l.length > 1 ? `즐겨찾기 ${n}건을 ${r.off ? '삭제' : '저장'}했습니다.` : r.off ? '즐겨찾기를 삭제했습니다.' : '즐겨찾기에 저장했습니다.'); return true;
 }
 
 // ---------- 할 일 ----------

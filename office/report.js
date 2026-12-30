@@ -55,9 +55,9 @@ globalThis.Report = (() => {
   function photos() { const n = esc(shop().name || '업소명'), l = on.filter(s => data.get(key(s))), el = q('.photos'); el.className = `photos n${l.length}${l.length ? '' : ' hide'}`; el.innerHTML = l.map((s, i) => `<div class="ph"><img src="${data.get(key(s))}" alt="매물 사진 ${i + 1}">${other(P) ? '' : `<div class="wm">${n}</div>`}</div>`).join(''); }
   function pick() { q('#rpN').value = String(Math.max(1, on.length)); q('#rpN').disabled = !all.length; document.querySelectorAll('#rpBox [data-pick]').forEach(b => b.setAttribute('aria-pressed', on.includes(all[b.dataset.pick]))); }
   // 사진은 글자(data URL)로 바꿔야 그림 파일에 들어간다. 문제가 있으면 안내 글을 돌려준다
+  async function grab(s) { try { if (s.id) return await Photos.full(s.id); if (/^data:image\//.test(s.u)) return s.u; const r = await fetch(s.u); if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) return await url(await r.blob()); } catch { /* 부른 쪽에서 알린다 */ } return ''; }
   async function load(s) {
-    if (data.get(key(s))) return ''; let u = '';
-    try { if (s.id) u = await Photos.full(s.id); else if (/^data:image\//.test(s.u)) u = s.u; else { const r = await fetch(s.u); if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) u = await url(await r.blob()); } } catch { /* 아래에서 알린다 */ }
+    if (data.get(key(s))) return ''; const u = await grab(s);
     data.set(key(s), u); if (!u) return '불러오지 못한 사진은 빼고 만들었습니다.';
     return s.id && await Paper.tiny(u) ? Paper.TINY : '';
   }
@@ -95,5 +95,5 @@ globalThis.Report = (() => {
     // 글자만 붙여 넣는다
     el.addEventListener('paste', e => { if (!e.target.closest?.('[contenteditable]')) return; e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
   }
-  return { open, close };
+  return { open, close, grab };
 })();

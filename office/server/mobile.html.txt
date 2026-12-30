@@ -77,6 +77,9 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
 .abtns{margin:0}.abtns button{flex:1 1 auto;padding-inline:8px;white-space:nowrap}.akey{flex-wrap:nowrap;overflow-x:auto;margin:10px 0 0;padding-bottom:4px}.abar.shut+.akey{margin-top:10px}
 .aroot.full{z-index:4;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom));background:var(--tint);gap:6px}.aroot.full .abar{flex:none;max-height:62vh;overflow:auto;gap:6px 8px}.aroot.full .atlas{display:grid}.aroot.full .akey{margin:0;flex:none}.aroot.full.side .atlas{grid-template-columns:minmax(0,1fr)}.aroot.full.side .aside{display:block;position:absolute;inset:auto 0 0;height:46%;overflow:auto;padding:0 10px 10px;background:var(--tint);border-top:1px solid var(--edge);z-index:2}
 .rkbar{display:grid}.rkbar label{flex:none}.rksum{grid-template-columns:repeat(3,1fr);border-radius:12px;overflow:hidden}.rksum>div{padding:9px 10px}.rksum>div:nth-child(4){border-left:0}.rksum>div:nth-child(n+4){border-top:1px solid var(--line)}.rklist{border-radius:12px}.rklist li{grid-template-columns:60px minmax(0,1fr);padding:12px;gap:10px}.rkhead .help{margin:0}.flist{grid-template-columns:1fr 1fr}.flist label{background:#fff}.fonts{margin:18px 0 0;padding:0;border:0}.fonts legend{padding:0;font-size:18px;font-weight:700}.abpics img{height:38vh}#tones{max-height:92vh;overflow:auto}
+.atop{display:block}.aline{display:grid;gap:8px;margin:8px 0 0}.akey{margin:0!important;gap:6px}.akey button{flex:none;min-height:40px;padding:4px 12px;border-radius:99px;font-weight:400;white-space:nowrap}.akey [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg,#fff);font-weight:700}.akey [aria-pressed=true] i{outline:2px solid #fff}
+.apick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.apick b{flex:1 0 auto}.apick button{padding-inline:9px;white-space:nowrap}.apick{gap:5px}.apick :is(b,button){font-size:15px}.apk{display:flex;align-items:center;gap:8px;margin:0;font-weight:400}.apk input{flex:none;width:24px;height:24px;min-height:0;margin:0;accent-color:var(--deep)}li>.apk{padding:0 0 0 10px;min-width:40px}li>.apk+.acard{padding-left:4px;gap:10px;grid-template-columns:64px minmax(0,1fr)}li>.apk+.acard .apic{width:64px;height:64px}.ahead .apk{min-height:44px}.atlas{margin-top:8px}.aroot.full .atop{flex:none;max-height:64vh;overflow:auto}.aroot.full .atlas{margin:0}.aroot.full .abar{max-height:none;overflow:visible}
+#mr{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));border:0;background:var(--tint)}#mr[open]{display:flex;flex-direction:column;gap:8px}#mr h2{margin:0}#mr .mrset{display:grid;grid-template-columns:1fr 1fr;gap:10px}#mr .mrset label{margin:0}#mr .mrset .help{grid-column:1/-1;margin:0}#mr [role=status]{margin:0}#mr .mrout{flex:1;overflow:auto;min-height:0}#mr .mrout img{display:block;width:100%;height:auto;margin:0 0 12px;border:1px solid var(--line);background:#fff}#mr .mrbtn{display:flex;flex-wrap:wrap;gap:8px}#mr .mrbtn button{flex:1 1 auto;padding-inline:10px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -88,6 +91,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
 <script nonce="__NONCE__">/*__WORK__*/</script>
 <script nonce="__NONCE__">/*__PAPER__*/</script>
 <script nonce="__NONCE__">/*__CALLS__*/</script>
+<script nonce="__NONCE__">/*__MANY__*/</script>
 <script nonce="__NONCE__">/*__ATLAS__*/</script>
 <script nonce="__NONCE__">/*__RANKS__*/</script>
 <script nonce="__NONCE__">/*__FONTS__*/</script>
@@ -210,7 +214,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   let from = 'list';
   function atlas() {
     page = 'map'; mark('map'); $('#tabs').hidden = false; if (!me.share) { view.innerHTML = '<h2>지도 보기</h2><p>관리자가 PC 프로그램의 설정에서 ‘물건 함께 보기’를 켜면 여기에 물건이 나타납니다.</p>'; return; }
-    view.innerHTML = '<div id="atlas"></div>'; Atlas.open($('#atlas'), { src: '?pins', live: true, small: true, props: () => [...rows.values()], home: O(me.shop).addr, me: me.code, types: TYPES, states: STATES, full, price, esc, pic: p => { const s = pics(p); return s.length ? img(s[0], '') : ''; }, look: d => (d || view).querySelectorAll('img[data-photo]:not([src])').forEach(x => eye.observe(x)), photos: p => pics(p).slice(0, 12).map((s, i) => img(s, `사진 ${i + 1}`)).join(''), open: p => { from = 'map'; show(p.id); }, fav: p => favAsk(p, Atlas.refresh) }); scrollTo(0, 0);
+    view.innerHTML = '<div id="atlas"></div>'; Atlas.open($('#atlas'), { src: '?pins', live: true, small: true, props: () => [...rows.values()], home: O(me.shop).addr, me: me.code, types: TYPES, states: STATES, full, price, esc, pic: p => { const s = pics(p); return s.length ? img(s[0], '') : ''; }, look: d => (d || view).querySelectorAll('img[data-photo]:not([src])').forEach(x => eye.observe(x)), photos: p => pics(p).slice(0, 12).map((s, i) => img(s, `사진 ${i + 1}`)).join(''), open: p => { from = 'map'; show(p.id); }, fav: p => favAsk(p, Atlas.refresh), say, report: manyRep }); scrollTo(0, 0);
   }
   function body() {
     const el = $('#body'); if (!el) return; $('#add').parentNode.hidden = !me.share;
@@ -445,8 +449,8 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
 
   // ---------- 즐겨찾기 ----------
   function favAsk(p, back) {
-    const d = $('#ask'), k = P.favKey(me.code), was = p[k]; d.innerHTML = `<form><h2>즐겨찾기</h2><p>${esc(full(p))}</p>${P.favPick([...rows.values()], me.code, esc)}<label>별칭<input name="n" maxlength="40" required autocomplete="off" value="${esc(was?.n || '')}" placeholder="예: 추천 1순위"></label><p class="help">즐겨찾기는 직원마다 따로 저장합니다. 같은 별칭끼리 모아 볼 수 있고, 별칭은 다른 직원도 볼 수 있습니다.</p><p class="err" role="alert"></p><div class="row"><button class="main">저장</button>${was ? '<button type="button" data-off>즐겨찾기 삭제</button>' : ''}<button type="button" data-no>닫기</button></div></form>`;
-    const f = d.querySelector('form'), send = async c => { f.querySelectorAll('button').forEach(b => { b.disabled = true; }); const r = await sync([{ id: p.id, ...c }]); if (!me) return d.close(); if (r.error) { f.querySelectorAll('button').forEach(b => { b.disabled = false; }); f.querySelector('.err').textContent = r.error + '.'; return; } d.close(); say(c.del ? '즐겨찾기를 삭제했습니다.' : '즐겨찾기에 저장했습니다.'); back(); };
+    const l = [].concat(p), lots = l.length > 1, d = $('#ask'), k = P.favKey(me.code), had = l.filter(x => x[k]).length, was = lots ? had && { n: '' } : l[0][k]; d.innerHTML = `<form><h2>즐겨찾기</h2><p>${lots ? `선택한 매물 <b>${l.length}건</b>을 한 별칭으로 저장합니다.${had ? ` 이미 내 즐겨찾기에 있는 ${had}건은 새 별칭으로 바뀝니다.` : ''}` : esc(full(l[0]))}</p>${P.favPick([...rows.values()], me.code, esc)}<label>별칭<input name="n" maxlength="40" required autocomplete="off" value="${esc(was?.n || '')}" placeholder="예: 추천 1순위"></label><p class="help">즐겨찾기는 직원마다 따로 저장합니다. 같은 별칭끼리 모아 볼 수 있고, 별칭은 다른 직원도 볼 수 있습니다.</p><p class="err" role="alert"></p><div class="row"><button class="main">저장</button>${was ? `<button type="button" data-off>${lots ? `내 즐겨찾기 ${had}건 삭제` : '즐겨찾기 삭제'}</button>` : ''}<button type="button" data-no>닫기</button></div></form>`;
+    const f = d.querySelector('form'), send = async c => { f.querySelectorAll('button').forEach(b => { b.disabled = true; }); const to = (c.del ? l.filter(x => x[k]) : l).filter(x => rows.has(x.id)), r = await sync(to.map(x => ({ id: x.id, ...c }))); if (!me) return d.close(); if (r.error) { f.querySelectorAll('button').forEach(b => { b.disabled = false; }); f.querySelector('.err').textContent = r.error + '.'; return; } d.close(); say(lots ? `즐겨찾기 ${to.length}건을 ${c.del ? '삭제' : '저장'}했습니다.` : c.del ? '즐겨찾기를 삭제했습니다.' : '즐겨찾기에 저장했습니다.'); back(); };
     if (f.old) f.old.onchange = () => { f.n.value = f.old.value; if (!f.old.value) f.n.focus(); };
     d.onclick = d.oncancel = null; f.onsubmit = e => { e.preventDefault(); const n = f.n.value.trim(); if (!n) { f.querySelector('.err').textContent = '별칭을 적어 주세요.'; return; } send({ set: { [k]: JSON.stringify(P.fav(me.code, me.name, n)) } }); }; if (was) d.querySelector('[data-off]').onclick = () => send({ set: {}, del: [k] }); d.querySelector('[data-no]').onclick = () => d.close(); d.showModal();
   }
@@ -535,6 +539,9 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
 
   // ---------- 매물 보고서 ----------
   const extra = new Map(); // 보고서에만 넣은 사진. 화면을 새로 열면 사라진다
+  const loadPic = src => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.onerror = () => ok(''); i.onload = () => { try { const c = document.createElement('canvas'), k = Math.min(1, 2000 / i.naturalWidth), g = c.getContext('2d'); c.width = i.naturalWidth * k; c.height = i.naturalHeight * k; g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .92)); } catch { ok(''); } }; i.src = src; });
+  // 다른 사이트의 사진은 그쪽에서 허락할 때만 그림에 넣을 수 있어, 막히면 서버가 대신 받는다
+  const grabPic = async (s, id) => { let u = ''; if (fresh.has(s.id)) u = fresh.get(s.id).f; else if (s.id) { let r = await call('photoGet', { ids: [s.id], full: true }); if (!r.photos?.[s.id]) r = await call('photoGet', { ids: [s.id] }); if (r.photos?.[s.id]) u = 'data:image/jpeg;base64,' + r.photos[s.id]; } else { u = await loadPic(s.u); if (!u) { const r = await call('webPic', { id, u: s.u }); if (r.pic) u = await loadPic(`data:${r.type};base64,${r.pic}`); } } return u; };
   async function report(id) {
     const ext = outer.get(id); if (!ext && !rows.has(id)) return list(); page = 'report'; $('#tabs').hidden = true; view.innerHTML = '<p>보고서를 준비하는 중입니다.</p>'; const [more] = await Promise.all([ext ? {} : call('propMap', { id }), ext ? 0 : freshShop()]); if (!me || page !== 'report') return; if (!ext && !rows.has(id)) return list(); const p = ext ? ext.p : { ...rows.get(id), map: more.map || {} }; let o; try { o = JSON.parse(localStorage.rp); } catch {} o = { color: 'blue', desc: true, head: false, tail: false, hide: [], ...o }; if (!P.THEMES[o.color]) o.color = 'blue'; if (!Array.isArray(o.hide)) o.hide = [];
     const all = [...pics(p), ...(extra.get(id) || [])]; let on = all.slice(0, 6), map = '', url = '', file = null, page1 = null, turn = 0, timer = 0, note = ''; const data = new Map((extra.get(id) || []).map(s => [s.id, s.f])), key = s => s.id || s.u, here = () => me && page === 'report' && view.contains(box);
@@ -544,9 +551,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     const box = $('#rv'), q = s => $(s), keep = () => { localStorage.rp = JSON.stringify(o); };
     const paint = () => { q('#rn').textContent = all.length ? `사진을 눌러서 넣고 뺍니다. 6장까지 들어갑니다. 지금 ${on.length}장` : '사진이 없습니다. 찍거나 앨범에서 고르세요.'; q('#rk').innerHTML = all.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${on.includes(s)}">${img(s, `사진 ${i + 1}`)}</button>`).join(''); look(); }; paint(); scrollTo(0, 0);
     const later = () => { clearTimeout(timer); q('#rq').disabled = q('#rg').disabled = q('#rf').disabled = true; timer = setTimeout(draw, 300); };
-    const load = src => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.onerror = () => ok(''); i.onload = () => { try { const c = document.createElement('canvas'), k = Math.min(1, 2000 / i.naturalWidth), g = c.getContext('2d'); c.width = i.naturalWidth * k; c.height = i.naturalHeight * k; g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .92)); } catch { ok(''); } }; i.src = src; });
-    // 다른 사이트의 사진은 그쪽에서 허락할 때만 그림에 넣을 수 있어, 막히면 서버가 대신 받는다
-    const get = async s => { if (data.has(key(s))) return; let u = ''; if (fresh.has(s.id)) u = fresh.get(s.id).f; else if (s.id) { let r = await call('photoGet', { ids: [s.id], full: true }); if (!r.photos?.[s.id]) r = await call('photoGet', { ids: [s.id] }); if (r.photos?.[s.id]) u = 'data:image/jpeg;base64,' + r.photos[s.id]; } else { u = await load(s.u); if (!u) { const r = await call('webPic', { id, u: s.u }); if (r.pic) u = await load(`data:${r.type};base64,${r.pic}`); } } data.set(key(s), u); };
+    const get = async s => { if (!data.has(key(s))) data.set(key(s), await grabPic(s, id)); };
     async function draw() {
       const my = ++turn, w = P.said(q('#rd').value, o, me.shop || {}, p); q('#ri').innerHTML = o.desc ? w.items.map(t => `<button type="button" data-t="${esc(t)}" aria-pressed="${!o.hide.includes(t)}">${esc(t)}</button>`).join('') : ''; q('#rs').textContent = '보고서를 만드는 중입니다.';
       await Promise.all(on.map(get)); if (!here() || my !== turn) return; const shop = me.shop || {}, c = await P.report(p, { shop, other: ext?.other, color: o.color, title: q('#rt').value.trim() || p.name || `${p.type || '매물'} ${p.trade || ''}`, desc: w.text, photos: on.map(s => data.get(key(s))).filter(Boolean), map });
@@ -570,6 +575,13 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     q('#rf').onclick = () => { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); say('이미지를 저장했습니다. 저장되지 않으면 미리보기를 길게 눌러 저장하세요.'); };
     if (num(p.lat) || p.addr) { const m = await P.pin(p, O(me.shop).addr, call); if (!here()) return; if (m.src) map = m.src; else note = `지도 없이 만들었습니다. ${m.error || ''}.`; }
     draw();
+  }
+
+  // 지도에서 선택한 매물을 한 쪽에 여러 건씩 넣은 보고서
+  const cfg = k => { try { return O(JSON.parse(localStorage[k])); } catch { return {}; } };
+  async function manyRep(l) {
+    await freshShop(); if (!me) return;
+    Many.open(l, { esc, say, small: true, shop: async () => O(me.shop), set: async () => cfg('rp'), keep: { get: async () => cfg('rpm'), set: v => { localStorage.rpm = JSON.stringify(v); } }, photos: pics, grab: grabPic, map: async p => (num(p.lat) || p.addr ? (await P.pin(p, O(me.shop).addr, call)).src : ''), pdf });
   }
 
   // ---------- 다른 업소 매물도 되는, 매물번호로 보고서 ----------
@@ -792,7 +804,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
     if (deep) { rewind = true; history.go(-deep); } say('한 번 더 누르면 앱이 닫힙니다.');
   });
   addEventListener('beforeunload', e => { if (page === 'edit' && (busy || fresh.size) || ['dealEdit', 'callEdit', 'clientEdit'].includes(page)) e.preventDefault(); });
-  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; rows.clear(); got.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); bookOut(); dep = ''; drev = 0; work = papers = null; epoch = ''; rev = 0; login(); };
+  $('#out').onclick = async () => { if (busy) return; if (!await sure('로그아웃할까요?', '다시 쓰려면 직원 코드와 비밀번호를 넣어야 합니다.', '로그아웃')) return; await call('logout'); localStorage.removeItem('tok'); me = null; Many.close(); rows.clear(); got.clear(); extra.clear(); outer.clear(); deals.clear(); firmOut(); bookOut(); dep = ''; drev = 0; work = papers = null; epoch = ''; rev = 0; login(); };
   start();
 })();
 </script>
