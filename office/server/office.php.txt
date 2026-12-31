@@ -11,6 +11,7 @@
  *   office-photo-….php  작은 사진과, 큰 사진이 있는 구글 드라이브 자리 (암호화)
  *   office-pledge-….php  직원이 서명한 서약서 (암호화)
  *   office-work-….php  직원별 근태, 할 일, 매출 기록
+ *   office-biz-….php  휴대폰에서 볼 손익 요약 (암호화)
  * 지도, 공적장부, 구글 인증키는 개발자가 프로그램의 설정에서 한 번 넣으면 이 서버를 쓰는 모든 업소가 함께 씁니다.
  * 위 파일들과 이 파일의 TOKEN은 지우거나 바꾸지 마세요. 바꾸면 사본을 열 수 없습니다.
  */
@@ -22,6 +23,7 @@ const BUILDING_API = 'https://apis.data.go.kr/1613000/BldRgstHubService/'; // �
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com';
 const GOOGLE_API = 'https://www.googleapis.com';
+const BOLTA_API = 'https://xapi.bolta.io'; // 세금계산서와 현금영수증 발행
 const MOBILE = '__MOBILE__'; // 휴대폰 화면 (server/mobile.html.txt)
 const FORMS = ['sale' => '__SALE__', 'lease' => '__LEASE__']; // 계약서 양식 그림 (server/sale1.png, lease1.png)
 const ICON = '__ICON__'; // 홈 화면 아이콘 (icons/128.png)
@@ -859,6 +861,83 @@ function book_wipe(array &$store, string $oid): void
     foreach (BOOKS as $k) @unlink(path('share', "$oid-$k"));
     unset($store['books']);
 }
+// ---------- 휴대폰에서 볼 손익 요약 ----------
+function biz_wipe(array &$store, string $oid): void
+{
+    @unlink(path('biz', $oid));
+    unset($store['biz']);
+}
+function biz_read(string $oid): array
+{
+    $f = path('biz', $oid);
+    return is_file($f) ? secret_open(substr((string) file_get_contents($f), strlen(GUARD))) : [];
+}
+
+// ---------- 볼타: 세금계산서와 현금영수증 ----------
+// 인증키는 암호화해 서버에만 두고 화면으로 돌려주지 않는다. 답을 받지 못한 발행은 다시 보내지 않고 관리번호로 확인한다
+function bolta_send(string $key, string $method, string $path, string $ref = '', ?array $body = null): array
+{
+    $head = ['Authorization: Basic ' . base64_encode($key . ':'), 'Content-Type: application/json'];
+    if ($ref !== '') $head[] = 'Bolta-Client-Reference-Id: ' . $ref;
+    [$c, $b] = google($method, BOLTA_API . $path, $head, $body === null ? '' : (string) json_encode($body, JSON_UNESCAPED_UNICODE));
+    $d = json_decode($b, true);
+    return [$c, is_array($d) ? $d : []];
+}
+function bolta(array $q): array
+{
+    $k = $q['key'];
+    $test = strncmp($k, 'test_', 5) === 0;
+    $why = fn(array $d): string => cut(rtrim(str($d, 'message') ?: '볼타가 요청을 받지 않았습니다', ". \n"), 300);
+    if ($q['do'] === 'send') {
+        [$c, $d] = bolta_send($k, 'POST', $q['path'], $q['ref'], $q['body']);
+        if ($c >= 200 && $c < 300) return ['ok' => true, 'key' => str($d, 'issuanceKey'), 'test' => $test];
+        if ($c === 401 || $c === 403) return ['error' => '볼타 인증키가 맞지 않습니다. 볼타 설정에서 다시 넣어 주세요'];
+        if ($c >= 400 && $c < 500) return ['error' => '볼타: ' . $why($d)];
+        return ['ok' => true, 'unsure' => true, 'key' => '', 'test' => $test];
+    }
+    $ref = rawurlencode($q['ref']);
+    if ($q['kind'] === 'cash') {
+        [$c, $d] = bolta_send($k, 'GET', '/v1/cashReceipts/status?clientReferenceId=' . $ref);
+        if ($c === 200) return ['ok' => true, 'state' => str($d, 'status'), 'key' => str($d, 'issuanceKey'), 'no' => str($d, 'cashReceiptApprovalNumber'), 'why' => cut(str(is_array($d['failure'] ?? null) ? $d['failure'] : [], 'message'), 300)];
+        return $c === 404 ? ['ok' => true, 'state' => 'NONE'] : ['error' => $c ? '볼타: ' . $why($d) : '볼타에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요'];
+    }
+    if ($q['ikey'] !== '') {
+        [$c, $d] = bolta_send($k, 'GET', '/v1/taxInvoices/' . rawurlencode($q['ikey']));
+        if ($c === 200 && str($d, 'ntsTransactionId') !== '') return ['ok' => true, 'state' => 'ISSUED', 'key' => $q['ikey'], 'no' => str($d, 'ntsTransactionId'), 'why' => ''];
+    }
+    [$c, $d] = bolta_send($k, 'GET', '/v1/taxInvoices/issue/status?clientReferenceId=' . $ref);
+    if ($c === 200) return ['ok' => true, 'state' => str($d, 'status') ?: 'PENDING', 'key' => str($d, 'issuanceKey') ?: $q['ikey'], 'no' => '', 'why' => cut(str(is_array($d['failure'] ?? null) ? $d['failure'] : [], 'message'), 300)];
+    return $c === 404 ? ['ok' => true, 'state' => 'NONE'] : ['error' => $c ? '볼타: ' . $why($d) : '볼타에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요'];
+}
+// 발행할 내용을 확인해 볼타의 형식으로 바꾼다. 글이면 잘못된 까닭이다
+function bolta_body(array $q, array $s)
+{
+    $won = fn(string $k): int => is_int($q[$k] ?? null) ? $q[$k] : -1;
+    $supply = $won('supply');
+    $tax = $won('tax');
+    if ($supply < 1 || $tax < 0 || $tax > $supply || $supply + $tax > 999999999) return '금액을 확인해 주세요';
+    $item = cut(trim(str($q, 'item')), 100) ?: '부동산 중개보수';
+    if (str($q, 'kind') === 'cash') {
+        $w = str($q, 'to');
+        $v = preg_replace('/\D/', '', str($q, 'no'));
+        if ($w === 'SELF') $r = ['type' => 'SELF'];
+        elseif ($w === 'BIZ' && strlen($v) === 10) $r = ['type' => 'BUSINESS_REGISTRATION_NUMBER', 'value' => $v];
+        elseif (in_array($w, ['INCOME_DEDUCTION', 'EXPENSE_PROOF'], true) && preg_match('/^010\d{8}$/D', $v)) $r = ['type' => 'PHONE', 'value' => $v, 'purpose' => $w];
+        else return $w === 'BIZ' ? '사업자등록번호 10자리를 넣어 주세요' : '010으로 시작하는 휴대폰번호를 넣어 주세요';
+        return ['itemName' => $item, 'issuer' => ['businessRegistrationNumber' => $s['no'], 'organizationName' => $s['name'], 'representativeName' => $s['ceo'], 'telephone' => $s['tel'], 'address' => $s['addr']], 'recipient' => $r, 'amount' => ['supplyAmount' => $supply, 'vatAmount' => $tax, 'taxFreeAmount' => 0]];
+    }
+    $no = preg_replace('/\D/', '', str($q, 'no'));
+    $name = cut(trim(str($q, 'name')), 100);
+    $ceo = cut(trim(str($q, 'ceo')), 60);
+    $day = str($q, 'date');
+    if (strlen($no) !== 10) return '받는 곳의 사업자등록번호 10자리를 넣어 주세요. 개인은 현금영수증으로 발행해 주세요';
+    if ($name === '' || $ceo === '') return '받는 곳의 상호와 대표자를 넣어 주세요';
+    if (!filter_var(str($q, 'email'), FILTER_VALIDATE_EMAIL)) return '받는 곳의 이메일을 확인해 주세요';
+    if (!preg_match('/^\d{4}-\d\d-\d\d$/D', $day)) return '작성일자를 넣어 주세요';
+    return ['date' => $day, 'purpose' => str($q, 'to') === 'CLAIM' ? 'CLAIM' : 'RECEIPT', 'taxType' => 'TAXABLE', 'supplier' => ['identificationNumber' => $s['no'], 'organizationName' => $s['name'], 'representativeName' => $s['ceo'], 'address' => $s['addr'], 'manager' => ['email' => $s['email']]],
+        'supplied' => ['identificationNumber' => $no, 'organizationName' => $name, 'representativeName' => $ceo, 'managers' => [['email' => str($q, 'email')]]], 'items' => [['date' => $day, 'name' => $item, 'supplyCost' => $supply, 'tax' => $tax]]];
+}
+
 // 담당자로 고를 수 있는 사람
 function people(array $store): array
 {
@@ -1164,6 +1243,7 @@ if (isset($r['scanDrop'])) {
     photo_drop($oid, $r['scanDrop'], 's');
     unset($r['scanDrop']);
 }
+if (isset($r['bolta'])) out(bolta($r['bolta']));
 if (isset($r['geoAsk'])) out(naver_geo($r['geoAsk']));
 if (isset($r['webPic'])) out(web_pic($r['webPic']));
 if (isset($r['picAsk'])) out(naver_pic($r['picAsk']));
@@ -1273,7 +1353,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'me') $keys = secret_open(read_file($list)['keys'] ?? '');
     $brand0 = $dev ? '제니' : ''; // 제목에 넣을 상호를 아직 정하지 않았을 때
     if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'boss' => $admin && !$owner, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'callsAll' => $admin || !empty($me['calls']), 'rankRun' => $admin || ($me['rankRun'] ?? true), 'rankSee' => $admin || ($me['rankSee'] ?? true), 'scan' => $admin || (!empty($me['scan']) && !empty($me['paper'])), 'rankShare' => !empty($store['rankShare']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
+        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'callsAll' => $admin || !empty($me['calls']), 'rankRun' => $admin || ($me['rankRun'] ?? true), 'rankSee' => $admin || ($me['rankSee'] ?? true), 'scan' => $admin || (!empty($me['scan']) && !empty($me['paper'])), 'rankShare' => !empty($store['rankShare']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'biz' => !empty($store['biz']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'rankPut') { // 순위체크를 마친 PC가 결과를 올린다
         if (empty($store['consent']['ok'])) return ['ok' => true, 'off' => true];
@@ -1386,7 +1466,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if (!$owner) return $bad('대표 관리자만 할 수 있습니다');
         $ok = !empty($req['ok']);
         $store['consent'] = ['ok' => $ok, 'at' => $now];
-        if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); photo_wipe($oid); pledge_wipe($oid); deal_wipe($oid); book_wipe($store, $oid); rank_wipe($oid); unset($store['ranks'], $store['drive'], $store['pledges'], $store['shop'], $store['deals']); }
+        if (!$ok) { copy_wipe($oid); $store['copies'] = []; $store['share'] = ['on' => false]; @unlink(path('share', $oid)); photo_wipe($oid); pledge_wipe($oid); deal_wipe($oid); book_wipe($store, $oid); biz_wipe($store, $oid); rank_wipe($oid); unset($store['ranks'], $store['drive'], $store['pledges'], $store['shop'], $store['deals']); }
         $log($code, $ok ? '자료 보관에 동의했습니다' : '자료 보관 동의를 거두고 서버 사본을 모두 지웠습니다');
         return ['ok' => true];
     }
@@ -1490,6 +1570,17 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         if (isset($r['error'])) $r['error'] = str_replace('물건', $k === 'calls' ? '통화' : '고객', $r['error']);
         return $r + ['people' => people($store), 'all' => $all];
     }
+    if ($a === 'bizGet') { // 휴대폰의 손익. 관리자는 모두, 직원은 자기 매출만
+        if (empty($store['consent']['ok']) || empty($store['biz']['on'])) return ['ok' => true, 'off' => true];
+        $m = biz_read($oid)['months'] ?? [];
+        if (!$admin) foreach ($m as $k => $x) {
+            $mine = array_values(array_filter(is_array($x['staff'] ?? null) ? $x['staff'] : [], fn($q) => is_array($q) && ($q['c'] ?? '') === $code));
+            $m[$k] = ['mine' => $mine ? array_intersect_key($mine[0], array_flip(['sales', 'expect', 'count'])) : ['sales' => 0, 'expect' => 0, 'count' => 0]];
+        }
+        $banks = [];
+        if ($admin) foreach ($store['staff'] as $c => $p) if (!empty($p['bank'])) $banks[(string) $c] = secret_open($p['bank']);
+        return ['ok' => true, 'at' => $store['biz']['at'] ?? 0, 'months' => (object) $m] + ($admin ? ['banks' => (object) $banks] : []);
+    }
     if ($a === 'dealSync') { // 내 계약. 같은 직원 코드의 휴대폰과 PC끼리만 주고받는다
         if (empty($store['consent']['ok'])) return ['ok' => true, 'off' => true];
         if (!$admin && empty($me['paper'])) return ['ok' => true, 'off' => true, 'ban' => true]; // 관리자가 계약서 권한을 준 직원만
@@ -1548,7 +1639,58 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'staff') {
         $codes = array_map('strval', array_keys($store['staff']));
         sort($codes, SORT_STRING);
-        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'boss' => !empty($store['staff'][$c]['boss']), 'calls' => !empty($store['staff'][$c]['calls']), 'rankRun' => $store['staff'][$c]['rankRun'] ?? true, 'rankSee' => $store['staff'][$c]['rankSee'] ?? true, 'scan' => !empty($store['staff'][$c]['scan']), 'paper' => $store['staff'][$c]['paper'] ?? null, 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'boss' => !empty($store['staff'][$c]['boss']), 'calls' => !empty($store['staff'][$c]['calls']), 'rankRun' => $store['staff'][$c]['rankRun'] ?? true, 'rankSee' => $store['staff'][$c]['rankSee'] ?? true, 'scan' => !empty($store['staff'][$c]['scan']), 'bank' => (object) (!empty($store['staff'][$c]['bank']) ? secret_open($store['staff'][$c]['bank']) : []), 'paper' => $store['staff'][$c]['paper'] ?? null, 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+    }
+    if ($a === 'bizPut') { // 관리자 PC가 손익 요약을 올린다. 켠 PC 한 대만 올릴 수 있다
+        $dv = str($req, 'device');
+        if (!preg_match('/^[\w-]{8,64}$/D', $dv)) return $bad('기기 정보가 없습니다');
+        if (empty($store['consent']['ok'])) return $bad('먼저 설정에서 자료 보관에 동의해 주세요');
+        $dv = substr(hash('sha256', $dv), 0, 24);
+        if (empty($req['start']) && (empty($store['biz']['on']) || $store['biz']['dev'] !== $dv)) return ['ok' => true, 'other' => true];
+        $m = is_array($req['months'] ?? null) ? $req['months'] : [];
+        $m = array_filter($m, fn($x, $k) => preg_match('/^20\d\d-\d\d$/D', (string) $k) && is_array($x), ARRAY_FILTER_USE_BOTH);
+        if (count($m) > 60 || strlen((string) json_encode($m)) > 3000000) return $bad('손익 자료가 너무 큽니다');
+        write_file(path('biz', $oid), secret_seal(['months' => $m]));
+        $store['biz'] = ['on' => true, 'dev' => $dv, 'at' => $now];
+        if (!empty($req['start'])) $log($code, '휴대폰에서 손익 보기를 켰습니다');
+        return ['ok' => true];
+    }
+    if ($a === 'bizOff') { biz_wipe($store, $oid); $log($code, '휴대폰에서 손익 보기를 끄고 서버의 손익을 지웠습니다'); return ['ok' => true]; }
+    if (strncmp($a, 'bolta', 5) === 0) {
+        $b = secret_open($store['bolta'] ?? '');
+        if ($a === 'boltaGet') return ['ok' => true, 'set' => (bool) $b, 'test' => strncmp($b['key'] ?? '', 'test_', 5) === 0, 'from' => $b['from'] ?? null];
+        if ($a === 'boltaOff') { unset($store['bolta']); $log($code, '볼타 인증키를 지웠습니다'); return ['ok' => true]; }
+        if ($a === 'boltaSet') {
+            $k = trim(str($req, 'key')) ?: ($b['key'] ?? '');
+            if (!preg_match('/^(test|live)_[\w.-]{6,300}$/D', $k)) return $bad('볼타 인증키는 test_ 또는 live_로 시작합니다. 다시 확인해 주세요');
+            $f = [];
+            foreach (['no' => 20, 'name' => 100, 'ceo' => 60, 'tel' => 20, 'addr' => 200, 'email' => 100] as $n => $max) $f[$n] = cut(trim(str($req, $n)), $max);
+            $f['no'] = preg_replace('/\D/', '', $f['no']);
+            if (strlen($f['no']) !== 10) return $bad('사업자등록번호 10자리를 넣어 주세요');
+            if ($f['name'] === '' || $f['ceo'] === '' || $f['addr'] === '') return $bad('상호, 대표자, 주소를 넣어 주세요');
+            if (!preg_match('/^(0\d{1,2}-\d{3,4}-\d{4}|1[568]\d\d-\d{4})$/D', $f['tel'])) return $bad('전화번호를 02-123-4567처럼 넣어 주세요');
+            if (!filter_var($f['email'], FILTER_VALIDATE_EMAIL)) return $bad('이메일을 확인해 주세요');
+            $store['bolta'] = secret_seal(['key' => $k, 'from' => $f]);
+            $log($code, '볼타 설정을 저장했습니다');
+            return ['ok' => true];
+        }
+        if (!$b) return $bad('먼저 볼타 설정을 해 주세요');
+        $ref = str($req, 'ref');
+        if (!preg_match('/^sv-[\w-]{8,80}$/D', $ref)) return $bad('관리번호가 없습니다');
+        $kind = str($req, 'kind') === 'cash' ? 'cash' : 'tax';
+        $ikey = str($req, 'ikey');
+        if ($a === 'boltaState') return ['bolta' => ['do' => 'state', 'kind' => $kind, 'key' => $b['key'], 'ref' => $ref, 'ikey' => $ikey]];
+        if ($a === 'boltaCancel') {
+            if (!preg_match('/^[\w-]{8,200}$/D', $ikey)) return $bad('발행 상태를 먼저 확인해 주세요');
+            $log($code, '현금영수증 취소 요청');
+            return ['bolta' => ['do' => 'send', 'key' => $b['key'], 'path' => '/v1/cashReceipts/' . $ikey . '/cancellation', 'ref' => $ref, 'body' => null]];
+        }
+        if ($a === 'boltaIssue') {
+            $body = bolta_body($req, $b['from']);
+            if (is_string($body)) return $bad($body);
+            $log($code, ($kind === 'cash' ? '현금영수증' : '세금계산서') . ' 발행 요청 ' . number_format($req['supply'] + $req['tax']) . '원' . (strncmp($b['key'], 'test_', 5) === 0 ? ' (시험)' : ''));
+            return ['bolta' => ['do' => 'send', 'key' => $b['key'], 'path' => $kind === 'cash' ? '/v1/cashReceipts' : '/v1/taxInvoices/issue', 'ref' => $ref, 'body' => $body]];
+        }
     }
     if ($a === 'driveLink') {
         $k = google_keys();
@@ -1601,6 +1743,12 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $calls = isset($req['calls']) ? !empty($req['calls']) : !empty($old['calls']); // 다른 직원의 통화 기록도 볼 수 있는지
         $scan = isset($req['scan']) ? !empty($req['scan']) : !empty($old['scan']); // 계약서 사본(사진)을 볼 수 있는지
         [$run, $see] = array_map(fn($k) => isset($req[$k]) ? !empty($req[$k]) : ($old[$k] ?? true), ['rankRun', 'rankSee']); // 순위체크 하기, 결과 보기
+        $bank = $old['bank'] ?? ''; // 지급 계좌. 암호화해 둔다
+        if (is_array($req['bank'] ?? null)) {
+            $bk = ['b' => cut(trim(str($req['bank'], 'b')), 20), 'n' => trim(str($req['bank'], 'n')), 'h' => cut(trim(str($req['bank'], 'h')), 30)];
+            if ($bk['n'] !== '' && !preg_match('/^[\d -]{6,30}$/D', $bk['n'])) return $bad('계좌번호는 숫자와 - 로 넣어 주세요');
+            if ($bk['n'] === '') $bank = ''; elseif ($bank === '' || secret_open($bank) != $bk) $bank = secret_seal($bk);
+        }
         $docs = $old['docs'] ?? [];
         $job = $old['job'] ?? '';
         if (is_array($req['docs'] ?? null)) { // 휴대폰에서 받을 서약서와 계약 형태
@@ -1608,7 +1756,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
             $job = in_array(str($req, 'job'), ['free', 'work'], true) ? str($req, 'job') : '';
             if ($docs && $job === '') return $bad('서약서를 받으려면 계약 형태를 골라 주세요');
         }
-        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'paper' => $paper, 'calls' => $calls, 'scan' => $scan, 'rankRun' => $run, 'rankSee' => $see, 'docs' => $docs, 'job' => $job];
+        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'paper' => $paper, 'calls' => $calls, 'scan' => $scan, 'rankRun' => $run, 'rankSee' => $see, 'docs' => $docs, 'job' => $job] + ($bank !== '' ? ['bank' => $bank] : []);
         if ($pw !== '' || !$use || $was !== $up) $kick($c); // 권한이 바뀌면 다시 로그인한다
         if ($pw !== '') unset($store['fails'][$c]);
         $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ', 다른 직원 통화 ' . ($up || $calls ? '보기' : '못 봄') . ', 순위체크 ' . ($up || $run ? '하기' : '못 함') . ', 순위 결과 ' . ($up || $see ? '보기' : '못 봄') . ', 계약서 ' . ($up ? '모두' : ($paper === 'all' ? '회사 전체 보기' : ($paper ? '본인 것만' : '못 함'))) . ', 계약서 사본 ' . ($up || $scan ? '보기' : '못 봄') . ($up ? ', 관리자 권한' : '') . ')');
@@ -2005,6 +2153,7 @@ function developer(array &$own, array $req, string $oid, string $list, callable 
         pledge_wipe($id);
         deal_wipe($id);
         rank_wipe($id);
+        @unlink(path('biz', $id));
         naver_wipe($id);
         @unlink(path('work', $id) . '.lock');
         $log('개발자', $all[$id]['email'] . ' 업소의 서버 자료 삭제');
