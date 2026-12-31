@@ -157,7 +157,7 @@ globalThis.Firm = (() => {
   let at = new Map(), tag = '', ver = 0, wait = 0, line = Promise.resolve(); // at: id → { c, of, who, v }
   async function load() {
     if (!able()) { if (at.size) { at = new Map(); tag = ''; Deals.paint(); } return; }
-    if (tab !== 'contracts' || Deals.using()) return; const was = ver, r = await Gate.call('dealAll', { tag }); if (r.error || was !== ver || Deals.using()) return;
+    if (!['contracts', 'biz'].includes(tab) || Deals.using()) return; const was = ver, r = await Gate.call('dealAll', { tag }); if (r.error || was !== ver || Deals.using()) return;
     if (r.off) { at = new Map(); tag = ''; return Deals.paint(); } tag = r.tag; if (r.same) return;
     at = new Map(r.rows.map(w => { const c = S.unpack(w.id, w.v); if (!w.of) c[COPY] = true; return [w.id, { c, of: w.of || '', who: w.who, v: w.v }]; })); Deals.paint(); if (Gate.me.admin) flush();
   }
@@ -174,7 +174,7 @@ globalThis.Firm = (() => {
   const only = id => { const x = at.get(id); return x && !DB.contracts.some(c => c.id === id) ? x : null; };
   function put(c) { const x = only(c.id); if (!x) return false; x.c = c; ver++; return true; }
   // 지우기. 이 PC에 있는 직원 계약도 서버에서 함께 지운다
-  async function drop(id) { const x = at.get(id); if (!x?.of) return; clearTimeout(wait); ver++; const r = await Gate.call('dealEdit', { c: x.of, changes: [{ id, x: 1 }] }); if (r.error || r.denied) throw Error(r.error || '관리자가 삭제를 막아 두었습니다'); at.delete(id); tag = ''; }
+  async function drop(id) { const x = at.get(id); if (!x || (!x.of && !Gate.me.admin)) return; clearTimeout(wait); ver++; const r = await Gate.call('dealEdit', { c: x.of, changes: [{ id, x: 1 }] }); if ((r.error || r.denied) && (x.of || only(id))) throw Error(r.error || '관리자가 삭제를 막아 두었습니다'); /* 이 PC에 있고 서버에는 예전 사본뿐이면 이 PC 것만 지운다 */ at.delete(id); tag = ''; }
   return { load, soon, put, drop, get: id => only(id)?.c, of: id => at.get(id)?.of || '', who: id => at.get(id)?.who || '', list: () => [...at.keys()].map(id => only(id)?.c).filter(Boolean) };
 })();
 

@@ -134,5 +134,58 @@ globalThis.Photos = (() => {
     document.addEventListener('click', e => { const b = e.target.closest('[data-big],[data-pic]'); if (!b) return; const l = [...(b.closest('.photos,.shots') || b.parentNode).querySelectorAll('[data-big],[data-pic]')]; slide(l.map(x => ({ id: x.dataset.big, u: x.dataset.pic, cap: x.textContent.trim() })), l.indexOf(b)); });
     clean().catch(() => {}); if (!Gate.LIVE) return; sync(); setInterval(sync, 30000);
   }
-  return { state: () => `<p id="phState" class="help"${state() ? '' : ' hidden'}>${state()}</p>`, MAX, RX, shrink, box, bind, done, srcs, img, slide, full, sync, forget, pack, unpack, drives, act, start, put, get };
+  return { state: () => `<p id="phState" class="help"${state() ? '' : ' hidden'}>${state()}</p>`, MAX, RX, shrink, box, bind, done, srcs, img, slide, full, sync, forget, pack, unpack, drives, act, start, put, get, newId };
 })();
+
+/* 계약서 사본(사진). 계약에는 사진 번호(scans)만 두고, 사진은 관리자 구글 드라이브의 ‘연도별 계약서’ 폴더에 둔다.
+   이 PC에는 저장하지 않는다. 보는 것은 관리자와 ‘계약서 사본보기’를 받은 직원만이고, 서버가 막는다 */
+globalThis.Scans = (() => {
+  const MAX = 30, mem = new Map(), ids = c => (Array.isArray(c.scans) ? c.scans : []).filter(i => Photos.RX.test(i)), sees = () => !!Gate.me?.scan;
+  const block = () => (!Gate.LIVE ? '' : !Gate.me.hosted ? '관리자 서버를 연결하고 구글 드라이브를 연결해야 계약서 사진을 올릴 수 있습니다' : Gate.me.scan === undefined ? '관리자 서버가 아직 새 버전이 아니라 계약서 사진을 올릴 수 없습니다' : !Gate.me.consent ? '관리자가 설정에서 자료 보관에 동의해야 계약서 사진을 올릴 수 있습니다' : !Gate.me.drive ? '관리자가 설정에서 구글 드라이브를 연결해야 계약서 사진을 올릴 수 있습니다' : '');
+  // 글씨가 읽히게 물건 사진보다 크게 두되, 서버가 받는 크기를 넘지 않게 한다
+  async function shrink(file) { for (const n of [2200, 1800, 1400]) { const r = await Photos.shrink(file, n); if (r.f.length < 3.8e6) return r; } throw Error(`${file.name || '사진'}이 너무 큽니다`); }
+  // ---------- 사진 고르기 ----------
+  const picker = '<div id="scPick"><div class="ph"></div><p><button type="button" data-sc="add">사진 고르기</button> <span class="help" role="status"></span></p><input type="file" accept="image/*" multiple hidden></div>';
+  function bind(have = 0) {
+    const el = document.querySelector('#scPick'), f = el.querySelector('input'), l = []; let busy = Promise.resolve(), wait = 0;
+    const paint = () => { el.querySelector('.ph').innerHTML = l.map((r, i) => `<figure><img src="${r.t}" alt="고른 사진 ${i + 1}"><figcaption><b>${i + 1}쪽</b><button type="button" data-sx="${i}" aria-label="${i + 1}쪽 빼기">빼기</button></figcaption></figure>`).join(''); el.querySelector('[role=status]').textContent = wait ? `사진 ${wait}장을 준비하고 있습니다.` : l.length ? `${l.length}장을 골랐습니다.` : '여러 장을 한꺼번에 고르거나 끌어다 놓을 수 있습니다.'; };
+    const add = fs => { for (const x of fs) { if (have + l.length + wait >= MAX) { say(`계약 한 건에 ${MAX}장까지 올릴 수 있습니다.`); break; } wait++; busy = busy.then(() => shrink(x)).then(r => { l.push(r); }, e => say(`${e.message}.`)).finally(() => { wait--; paint(); }); } paint(); };
+    f.onchange = () => { add([...f.files]); f.value = ''; }; el.onclick = e => { const { sc, sx } = e.target.dataset; if (sc) f.click(); else if (sx) { l.splice(+sx, 1); paint(); } }; el.ondragover = e => e.preventDefault(); el.ondrop = e => { e.preventDefault(); add([...e.dataTransfer.files]); }; paint();
+    // 올리고 사진 번호를 돌려준다. 도중에 멈추면 다음에 남은 것만 올린다
+    return async (name, date, from = 0) => {
+      await busy; if (!l.length) return { error: '계약서 사진을 골라 주세요' }; const no = block(); if (no) return { error: no };
+      const y = /^20\d\d-/.test(date || '') ? date.slice(0, 4) : today().slice(0, 4), st = el.querySelector('[role=status]');
+      for (const [i, r] of l.entries()) { if (r.up) continue; st.textContent = `사진 ${i + 1}/${l.length} 올리는 중입니다.`; if (Gate.LIVE) { const q = await Gate.call('photoPut', { id: r.id, t: r.t.split(',')[1], f: r.f.split(',')[1], scan: y, name: `${date || ''} ${name} 계약서 ${from + i + 1}쪽`.trim() }); if (q.error) { paint(); return { error: `올리지 못했습니다. ${q.error}` }; } } else mem.set(r.id, r.f); r.up = true; }
+      return { ids: l.map(r => r.id) };
+    };
+  }
+  // ---------- 다른 업소에서 쓴 계약: 사진만으로 계약 목록에 올린다 ----------
+  async function make() {
+    const no = block(); if (no) return void say(no + '.');
+    const who = Gate.me.admin && Gate.me.people?.length ? `<label>담당자<select name="who">${Gate.me.people.map(p => `<option value="${esc(p.code)}"${p.code === Gate.me.code ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''; let c = null, send;
+    const ask = Gate.form(`<h2>계약서 사진 올리기</h2><p>다른 중개업소에서 쓴 계약서도 사진만 올리면 계약 목록에 들어갑니다.</p>${picker}<div class="scGrid"><label class="wide">소재지<input name="addr" required maxlength="120" autocomplete="off"></label><label>계약일<input name="date" type="date" required value="${today()}"></label><label>거래<select name="trade">${TRADES.map(t => `<option${t === '월세' ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>매매가·보증금(원)<input name="price" inputmode="numeric" data-w autocomplete="off"></label><label>월세(원)<input name="rent" inputmode="numeric" data-w autocomplete="off"></label><label>잔금일<input name="rest" type="date"></label><label>계약한 중개업소<input name="office" maxlength="60" autocomplete="off"></label><label>매출 날짜<input name="hd" type="date"></label><label>예상매출액(원)<input name="ha" inputmode="numeric" data-w autocomplete="off"></label>${who}</div>`, async v => {
+      const addr = v('addr').trim(); if (!addr) return { error: '소재지를 적어 주세요' }; if (F.n(v('ha')) && !v('hd') && !v('rest')) return { error: '매출 날짜나 잔금일을 넣어 주세요' };
+      const r = await send(addr, v('date')); if (r.error) return r; const code = v('who') || Gate.me.code, amt = F.n(v('ha'));
+      c = { id: Gate.id(), scan: 1, scans: r.ids, trade: v('trade'), state: '계약완료', date: v('date'), price: F.n(v('price')) || '', rent: v('trade') === '월세' ? F.n(v('rent')) || '' : '', restDate: v('rest'), prop: { addr, trade: v('trade') }, a: {}, b: {}, ...(v('office').trim() ? { agents: [{ name: v('office').trim() }] } : {}), ...(amt ? { hope: { date: v('hd') || v('rest'), amt } } : {}), staff: code, by: Gate.me.name, edited: today() }; return { ok: true };
+    }, true); send = bind(); document.querySelectorAll('.gate [data-w]').forEach(i => { i.oninput = () => { i.value = comma(i.value); }; });
+    if (!await ask || !c) return; DB.contracts.unshift(c); await persist('contracts'); draw(); say('계약 목록에 올렸습니다.');
+  }
+  // ---------- 사본보기와 더 올리기 ----------
+  const load = async id => { if (!Gate.LIVE) return { u: mem.get(id) || '' }; const r = await Gate.call('photoGet', { ids: [id], full: true }), b = r.photos?.[id]; return b ? { u: 'data:image/jpeg;base64,' + b } : { err: r.error || '사진을 불러오지 못했습니다' }; };
+  async function open(c0, edits) {
+    const at = () => byId('contracts', c0.id) || c0, d = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'scan' })); d.setAttribute('aria-label', '계약서 사본'); d.onclose = () => { d.remove(); if (tab === 'contracts') draw(); };
+    const paint = () => {
+      const c = at(), l = ids(c); d.innerHTML = `<div class="head"><h2>계약서 사본 ${l.length}장</h2><div class="row">${edits ? '<button type="button" class="main" data-s="add">사진 올리기</button>' : ''}<button type="button" data-s="x">닫기</button></div></div><p>${esc(F.full(c.prop || {}))}</p>${!l.length ? '<p>아직 올린 사본이 없습니다.</p>' : sees() ? l.map((id, i) => `<figure data-id="${id}"><figcaption><b>${i + 1}쪽</b>${Gate.me.admin ? `<button type="button" data-s="del" data-n="${id}">이 사진 삭제</button>` : ''}</figcaption><div class="pg"><p>사진을 불러오는 중입니다.</p></div></figure>`).join('') : '<p>사본은 관리자와 ‘계약서 사본보기’ 권한을 받은 직원만 볼 수 있습니다.</p>'}`;
+      if (sees()) (async () => { for (const fig of d.querySelectorAll('figure')) { if (!fig.isConnected) return; const r = await load(fig.dataset.id), pg = fig.querySelector('.pg'); if (!fig.isConnected) return; if (r.u) pg.replaceChildren(Object.assign(new Image(), { src: r.u, alt: '계약서 사본' })); else pg.innerHTML = `<p>${esc(r.err || '사진을 불러오지 못했습니다')}.</p>`; } })();
+    };
+    d.onclick = async e => {
+      const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s; if (s === 'x') return d.close();
+      if (s === 'add') { const no = block(); if (no) return say(no + '.'); let r = null, send; const ask = Gate.form(`<h2>계약서 사진 올리기</h2>${picker}`, async () => (r = await send(F.full(at().prop || {}), at().date, ids(at()).length)), true); send = bind(ids(at()).length); if (!await ask || !r?.ids) return; const c = at(); c.scans = [...ids(c), ...r.ids]; await persist('contracts'); paint(); return say(`사본 ${r.ids.length}장을 올렸습니다.`); }
+      if (s === 'del') { const id = b.dataset.n; if (!await Gate.form('<h2>이 사본을 삭제할까요?</h2><p>계약에서 사라지고, 구글 드라이브에서는 휴지통으로 갑니다. 휴지통에서 30일 안에 되살릴 수 있습니다.</p>', () => (Gate.LIVE ? Gate.call('scanDel', { ids: [id] }) : Promise.resolve({ ok: true })), true)) return; const c = at(); c.scans = ids(c).filter(x => x !== id); await persist('contracts'); paint(); say('삭제했습니다.'); }
+    };
+    paint(); d.showModal();
+  }
+  const label = c => { const n = ids(c).length; return n ? (sees() ? `사본보기 ${n}` : `사본 ${n}장`) : '사본 올리기'; };
+  return { make, open, label, ids, bind, picker };
+})();
+

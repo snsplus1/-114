@@ -32,7 +32,7 @@ globalThis.Gate = (() => {
     });
   }
   // 로그인한 뒤에 관리자가 바꾼 것(드라이브 연결, 권한)을 다시 읽는다
-  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'paper', 'paperAll', 'callsAll', 'rankRun', 'rankSee', 'rankShare', 'maps', 'deals', 'excel', 'admin', 'boss']) me[k] = r[k]; return r; }
+  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'paper', 'paperAll', 'callsAll', 'rankRun', 'rankSee', 'scan', 'rankShare', 'maps', 'deals', 'excel', 'admin', 'boss']) me[k] = r[k]; return r; }
   function dialog(html) {
     box ||= document.body.appendChild(Object.assign(document.createElement('dialog'), { className: 'gate' }));
     box.innerHTML = html;
@@ -171,7 +171,7 @@ globalThis.Gate = (() => {
   /* 관리자가 권한을 빼거나 사용을 막으면 서버가 그 직원의 로그인을 끊는다. 30초마다 확인해 열려 있던 화면을 가리고 로그인부터 다시 받는다.
      같은 사람이 같은 권한으로 돌아오면 쓰던 내용을 그대로 두고, 아니면 화면을 새로 연다. 인터넷이 끊긴 것만으로는 가리지 않는다. */
   let cover = null, looking = false;
-  const SAME = ['code', 'admin', 'boss', 'paper', 'paperAll', 'callsAll', 'rankRun', 'rankSee', 'excel', 'noDel'], same = r => SAME.every(k => r[k] === me[k]);
+  const SAME = ['code', 'admin', 'boss', 'paper', 'paperAll', 'callsAll', 'rankRun', 'rankSee', 'scan', 'excel', 'noDel'], same = r => SAME.every(k => r[k] === me[k]);
   async function watch() {
     if (!me || cover || looking) return; looking = true;
     try {

@@ -48,7 +48,7 @@ globalThis.Work = (() => {
   // 여러 PC에서 올린 계약 가운데 같은 계약은 한 번만 센다
   function unique(deals) { const m = new Map(); for (const list of Object.values(obj(deals))) for (const x of list || []) if (!m.has(x.id) || (x.at || 0) > (m.get(x.id).at || 0)) m.set(x.id, x); return [...m.values()]; }
   /* 계약 → 매출. 계약완료, 잔금완료만 센다. 받을 중개보수를 적지 않았으면 한쪽 중개보수에 받는 쪽 수(공동중개 1, 단독중개 2)를 곱한다 */
-  const income = c => num(c.income) || num(c.brokerFee) * (c.agents?.length ? 1 : 2);
+  const income = c => num(c.income) || num(c.brokerFee) * (c.agents?.length ? 1 : 2) || num(c.hope?.amt);
   const deal = (c, who) => (['계약완료', '잔금완료'].includes(c.state) && /^\d{4}-\d\d-\d\d$/.test(c.date || '') && who ? { id: c.id, c: who, d: c.date, s: income(c) } : null);
   /* 물건 순서. 금액은 거래가 맞는 물건만 남긴다(보증금은 전세와 월세). 값이 없는 물건은 맨 뒤 */
   const ORDERS = [['', '등록순'], ['area-', '면적 넓은순'], ['area+', '면적 좁은순'], ['sale+', '매매가 낮은순'], ['sale-', '매매가 높은순'], ['dep+', '보증금 낮은순'], ['dep-', '보증금 높은순'], ['rent+', '월세 낮은순'], ['rent-', '월세 높은순']];

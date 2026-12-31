@@ -372,13 +372,13 @@ function drive_token(string $oid)
     return [$t['access_token'], $d['folder'], $d['on']];
 }
 
-// 직원 이름의 폴더. 없으면 만들고, 이름이 바뀌었으면 폴더 이름도 바꾼다. 실패하면 맨 위 폴더를 쓴다
+// 직원 이름의 폴더. code가 ‘#2026’이면 ‘2026년 계약서’ 폴더. 없으면 만들고, 이름이 바뀌었으면 폴더 이름도 바꾼다. 실패하면 맨 위 폴더를 쓴다
 function drive_sub(string $oid, array $k, string $code, bool $again = false): string
 {
     $lock = @fopen(path('data', $oid) . '.sub.lock', 'c'); // 사진 여러 장이 함께 와도 폴더는 하나만 만든다
     if ($lock) flock($lock, LOCK_EX);
     $s = read_file(path('data', $oid));
-    $name = $code === '관리자' ? '관리자' : ($s['staff'][$code]['name'] ?? $code);
+    $name = $code[0] === '#' ? substr($code, 1) . '년 계약서' : ($code === '관리자' ? '관리자' : ($s['staff'][$code]['name'] ?? $code));
     foreach ($s['staff'] ?? [] as $c => $x) if ((string) $c !== $code && $x['name'] === $name) $name .= " ($code)";
     $was = $again ? null : ($s['drive']['sub'][$code] ?? null);
     if ($was && $was['n'] === $name) return $was['id'];
@@ -409,7 +409,7 @@ function photo_path(string $oid, string $id): string
     return path('photo', "$oid-$id");
 }
 
-// { t: 작은 사진(base64), d: 드라이브 파일, k: 드라이브 이름, c: 올린 코드, w: 근태 사진이면 1 }
+// { t: 작은 사진(base64), d: 드라이브 파일, k: 드라이브 이름, c: 올린 코드, w: 근태 사진이면 1, s: 계약서 사본이면 1 }
 function photo_read(string $oid, string $id): array
 {
     $f = photo_path($oid, $id);
@@ -579,14 +579,15 @@ function pledge(array &$store, array $req, int $now, string $oid, string $a, str
 function photo_put(string $oid, array $p): array
 {
     $was = photo_read($oid, $p['id']);
+    if ($was && (!empty($p['scan']) || !empty($was['s'])) && (empty($p['scan']) || empty($was['s']) || $was['c'] !== $p['code'])) return ['error' => '사진을 다시 골라 주세요'];
     if ($was && (!empty($p['work']) || !empty($was['w']))) return !empty($p['work']) && !empty($was['w']) && $was['c'] === $p['code'] ? ['ok' => true] : ['error' => '사진을 다시 골라 주세요'];
     if (!$was && count(glob(photo_path($oid, '*')) ?: []) >= 20000) return ['error' => '사진은 20,000장까지 저장할 수 있습니다'];
-    $row = ['t' => base64_encode($p['t']), 'd' => '', 'k' => '', 'c' => $was['c'] ?? $p['code']] + (empty($p['work']) ? [] : ['w' => 1]);
+    $row = ['t' => base64_encode($p['t']), 'd' => '', 'k' => '', 'c' => $was['c'] ?? $p['code']] + (empty($p['work']) ? [] : ['w' => 1]) + (empty($p['scan']) ? [] : ['s' => 1]);
     $k = drive_token($oid);
     $error = is_string($k) ? $k : '';
     if ($error === '' && $was && ($was['k'] ?? '') === $k[2]) return ['ok' => true];
     if ($error === '') {
-        [$c, $b] = drive_send($oid, $k, $p['code'], $p['name'], 'image/jpeg', $p['f']);
+        [$c, $b] = drive_send($oid, $k, !empty($p['scan']) ? '#' . $p['scan'] : $p['code'], $p['name'], 'image/jpeg', $p['f']);
         $id = json_decode($b, true)['id'] ?? '';
         if ($c === 200 && is_string($id) && $id !== '') { $row['d'] = $id; $row['k'] = $k[2]; }
         else $error = strpos($b, 'storageQuotaExceeded') !== false ? '관리자 구글 드라이브의 용량이 찼습니다' : ($c === 404 ? '드라이브의 ‘세븐매물사진’ 폴더를 찾지 못했습니다. 관리자가 설정에서 다시 연결해 주세요' : "구글 드라이브에 저장하지 못했습니다 ($c). 잠시 뒤 다시 보냅니다");
@@ -608,12 +609,12 @@ function photo_big(string $oid, string $id): array
 }
 
 // 물건에서 뺀 사진. 드라이브에서는 휴지통으로 보내 30일 동안 되살릴 수 있다. 근태 사진은 근태 기록에서만 지운다
-function photo_drop(string $oid, array $ids, bool $work = false): void
+function photo_drop(string $oid, array $ids, string $type = ''): void // type: w 근태 사진, s 계약서 사본
 {
     $k = null;
-    foreach (array_slice($ids, 0, $work ? 5000 : 60) as $id) {
+    foreach (array_slice($ids, 0, $type === 'w' ? 5000 : 60) as $id) {
         $p = photo_read($oid, (string) $id);
-        if (!$p || !empty($p['w']) !== $work) continue;
+        if (!$p || (!empty($p['w']) ? 'w' : (!empty($p['s']) ? 's' : '')) !== $type) continue;
         @unlink(photo_path($oid, $id));
         if ($p['d'] === '') continue;
         $k = $k ?? drive_token($oid);
@@ -996,6 +997,27 @@ function deal_all(array $store, string $oid, string $tag): array
     if (substr($tag, 17) === $sum) return ['ok' => true, 'same' => true, 'tag' => "$quick.$sum"];
     return ['ok' => true, 'tag' => "$quick.$sum", 'rows' => $rows];
 }
+// 직원 PC가 올린 사본에만 있는 계약을 관리자가 지운다. 담당 직원의 계약에 ‘지움’을 남겨, 그 PC가 맞출 때 거기서도 사라지게 한다
+function deal_kill(array &$store, string $oid, string $i, string $code, callable $id, callable $log): array
+{
+    $hit = null;
+    if (preg_match('/^[\w-]{1,80}$/D', $i)) foreach (array_map('strval', array_keys($store['copies'])) as $dev) foreach (copy_read($oid, $dev)['contracts'] ?? [] as $c) if (is_array($c) && str($c, 'id') === $i) { $hit = $c; break 2; }
+    if (!$hit) return ['error' => '없는 계약입니다. 목록을 다시 열어 주세요'];
+    $w = str($hit, 'staff');
+    if ($w === '') foreach ($store['staff'] as $k => $s) if ($s['name'] === str($hit, 'by')) $w = (string) $k;
+    if (!isset($store['staff'][$w])) $w = '관리자';
+    $key = deal_key($oid, $w);
+    $d = deal_read($key);
+    if (!isset($d['rows'])) {
+        if (is_file(path('share', $key))) return ['error' => '계약 파일을 열지 못해 지우지 않았습니다'];
+        $d = ['epoch' => $id(), 'rev' => 0, 'rows' => []];
+    }
+    $d['rows'][$i] = ['r' => ++$d['rev'], 'x' => 1];
+    write_file(path('share', $key), secret_seal($d));
+    $store['deals'][$w] = ['on' => true, 'epoch' => $d['epoch'], 'rev' => $d['rev']];
+    $log($code, ($w === '관리자' ? '관리자' : '직원 ' . $w) . '의 계약을 삭제했습니다');
+    return ['ok' => true, 'rows' => [['id' => $i, 'x' => 1]]];
+}
 // 그만둔 직원의 계약은 대표 관리자의 계약으로 옮긴다. 옮기지 못하면 false
 function deal_hand(array &$store, string $oid, string $code, callable $id): bool
 {
@@ -1136,7 +1158,11 @@ if (isset($r['photoDrop'])) {
 if (isset($r['workDrop'])) {
     $gone = $r['workDrop'];
     unset($r['workDrop']);
-    if ($gone) photo_drop($oid, $gone, true);
+    if ($gone) photo_drop($oid, $gone, 'w');
+}
+if (isset($r['scanDrop'])) {
+    photo_drop($oid, $r['scanDrop'], 's');
+    unset($r['scanDrop']);
 }
 if (isset($r['geoAsk'])) out(naver_geo($r['geoAsk']));
 if (isset($r['webPic'])) out(web_pic($r['webPic']));
@@ -1247,7 +1273,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'me') $keys = secret_open(read_file($list)['keys'] ?? '');
     $brand0 = $dev ? '제니' : ''; // 제목에 넣을 상호를 아직 정하지 않았을 때
     if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'boss' => $admin && !$owner, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'callsAll' => $admin || !empty($me['calls']), 'rankRun' => $admin || ($me['rankRun'] ?? true), 'rankSee' => $admin || ($me['rankSee'] ?? true), 'rankShare' => !empty($store['rankShare']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
+        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'callsAll' => $admin || !empty($me['calls']), 'rankRun' => $admin || ($me['rankRun'] ?? true), 'rankSee' => $admin || ($me['rankSee'] ?? true), 'scan' => $admin || (!empty($me['scan']) && !empty($me['paper'])), 'rankShare' => !empty($store['rankShare']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'rankPut') { // 순위체크를 마친 PC가 결과를 올린다
         if (empty($store['consent']['ok'])) return ['ok' => true, 'off' => true];
@@ -1406,19 +1432,39 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
 
     if ($a === 'photoPut') {
         $work = !empty($req['work']);
+        $scan = str($req, 'scan'); // 계약서 사본: 계약한 해. 드라이브의 그해 계약서 폴더로 간다
+        if ($scan !== '') {
+            if ($work || !preg_match('/^20\d\d$/D', $scan)) return $bad('계약일을 확인해 주세요');
+            if (empty($store['consent']['ok'])) return $bad('관리자가 자료 보관에 동의해야 계약서 사진을 올릴 수 있습니다');
+            if (!$admin && empty($me['paper'])) return $bad('계약서 권한이 없습니다. 관리자에게 직원관리에서 켜 달라고 하세요');
+        }
         if ($work && (!$phone || empty($store['consent']['ok']))) return $bad('현장 사진은 휴대폰에서만 올릴 수 있습니다');
         if (!$work && empty($store['drive']['on'])) return ['error' => '관리자가 구글 드라이브를 연결해야 사진을 올릴 수 있습니다', 'drive' => ''];
-        $p = ['id' => str($req, 'id'), 't' => (string) base64_decode(str($req, 't'), true), 'f' => (string) base64_decode(str($req, 'f'), true), 'code' => $code, 'work' => $work, 'name' => (trim(cut(preg_replace('/[\\\\\/:*?"<>|\x00-\x1f]+/u', ' ', str($req, 'name')) ?? '', 80)) ?: ($work ? '현장 근태' : '물건 사진')) . ' ' . substr(str($req, 'id'), -4) . '.jpg'];
+        $p = ['id' => str($req, 'id'), 't' => (string) base64_decode(str($req, 't'), true), 'f' => (string) base64_decode(str($req, 'f'), true), 'code' => $code, 'work' => $work, 'scan' => $scan, 'name' => (trim(cut(preg_replace('/[\\\\\/:*?"<>|\x00-\x1f]+/u', ' ', str($req, 'name')) ?? '', 80)) ?: ($work ? '현장 근태' : ($scan !== '' ? '계약서' : '물건 사진'))) . ' ' . substr(str($req, 'id'), -4) . '.jpg'];
         if (!preg_match(PHOTO, $p['id']) || strncmp($p['t'], "\xFF\xD8\xFF", 3) || strncmp($p['f'], "\xFF\xD8\xFF", 3) || strlen($p['t']) > 60000 || strlen($p['f']) > 3000000) return $bad('사진을 읽지 못했습니다');
         return ['photoPut' => $p];
     }
     if ($a === 'photoGet') {
         $ids = array_values(array_filter(array_slice(is_array($req['ids'] ?? null) ? $req['ids'] : [], 0, 40), fn($i) => is_string($i) && preg_match(PHOTO, $i)));
-        $ids = array_values(array_filter($ids, function ($i) use ($oid, $admin, $code): bool { $p = photo_read($oid, $i); return empty($p['w']) || $admin || $p['c'] === $code; })); // 남의 근태 사진은 보지 못한다
+        $mine = null; // 계약서 사본은 관리자와 ‘계약서 사본보기’를 받은 직원만. 직원은 자기가 볼 수 있는 계약의 것만
+        $see = function (string $i, array $p) use (&$mine, $oid, $admin, $me, $code): bool {
+            if ($admin) return true;
+            if (empty($me['scan']) || empty($me['paper'])) return false;
+            if ($me['paper'] === 'all' || $p['c'] === $code) return true;
+            if ($mine === null) { $mine = []; foreach (deal_read(deal_key($oid, $code))['rows'] ?? [] as $row) foreach ((array) json_decode($row['v']['scans'] ?? '[]', true) as $x) if (is_string($x)) $mine[$x] = 1; }
+            return isset($mine[$i]);
+        };
+        $ids = array_values(array_filter($ids, function ($i) use ($oid, $admin, $code, $see): bool { $p = photo_read($oid, $i); if (!empty($p['s'])) return $see($i, $p); return empty($p['w']) || $admin || $p['c'] === $code; })); // 남의 근태 사진은 보지 못한다
         if (!empty($req['full'])) return $ids ? ['photoBig' => $ids[0]] : $bad('사진을 찾지 못했습니다');
         $o = [];
         foreach ($ids as $i) { $p = photo_read($oid, $i); if ($p) $o[$i] = $p['t']; }
         return ['ok' => true, 'photos' => (object) $o];
+    }
+    if ($a === 'scanDel') { // 잘못 올린 계약서 사본. 드라이브에서는 휴지통으로 간다
+        if (!$admin) return $bad('계약서 사본은 관리자만 지울 수 있습니다');
+        $l = array_values(array_filter(array_slice(is_array($req['ids'] ?? null) ? $req['ids'] : [], 0, 60), fn($i) => is_string($i) && preg_match(PHOTO, $i)));
+        $log($code, '계약서 사본 ' . count($l) . '장을 지웠습니다');
+        return ['ok' => true, 'scanDrop' => $l];
     }
     if ($a === 'photoDel') { // 함께 보기를 쓰지 않을 때. 올린 사람과 관리자만
         if (!empty($store['share']['on'])) return ['ok' => true];
@@ -1460,6 +1506,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     }
     if ($a === 'dealEdit') { // 관리자가 직원의 계약을 고치거나 지운다. 직원은 자기 것만
         $c = str($req, 'c');
+        if ($admin && $c === '' && !empty($store['consent']['ok'])) return deal_kill($store, $oid, str($req['changes'][0] ?? [], 'id'), $code, $id, $log);
         if (empty($store['consent']['ok']) || (!$admin && ($c !== $code || empty($me['paper'])))) return $bad('본인이 쓴 계약만 고칠 수 있습니다');
         if (!isset($store['deals'][$c])) return $bad('없는 계약입니다');
         $list = [];
@@ -1501,7 +1548,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'staff') {
         $codes = array_map('strval', array_keys($store['staff']));
         sort($codes, SORT_STRING);
-        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'boss' => !empty($store['staff'][$c]['boss']), 'calls' => !empty($store['staff'][$c]['calls']), 'rankRun' => $store['staff'][$c]['rankRun'] ?? true, 'rankSee' => $store['staff'][$c]['rankSee'] ?? true, 'paper' => $store['staff'][$c]['paper'] ?? null, 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
+        return ['ok' => true, 'staff' => array_map(fn($c) => ['code' => $c, 'name' => $store['staff'][$c]['name'], 'use' => $store['staff'][$c]['use'], 'excel' => $store['staff'][$c]['excel'], 'noDel' => !empty($store['staff'][$c]['noDel']), 'boss' => !empty($store['staff'][$c]['boss']), 'calls' => !empty($store['staff'][$c]['calls']), 'rankRun' => $store['staff'][$c]['rankRun'] ?? true, 'rankSee' => $store['staff'][$c]['rankSee'] ?? true, 'scan' => !empty($store['staff'][$c]['scan']), 'paper' => $store['staff'][$c]['paper'] ?? null, 'docs' => $store['staff'][$c]['docs'] ?? [], 'job' => $store['staff'][$c]['job'] ?? '', 'need' => pledge_need($store, $c)], $codes), 'requests' => $store['requests'], 'logs' => $store['logs']];
     }
     if ($a === 'driveLink') {
         $k = google_keys();
@@ -1552,6 +1599,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $noDel = isset($req['noDel']) ? !empty($req['noDel']) : !empty($old['noDel']); // 예전 프로그램은 이 칸을 보내지 않는다
         $paper = isset($req['paper']) ? ($req['paper'] === 'all' ? 'all' : !empty($req['paper'])) : ($old['paper'] ?? null); // 계약서 권한. null: 아직 고르지 않음, false: 못 씀, true: 본인 계약만, all: 회사 전체 보기
         $calls = isset($req['calls']) ? !empty($req['calls']) : !empty($old['calls']); // 다른 직원의 통화 기록도 볼 수 있는지
+        $scan = isset($req['scan']) ? !empty($req['scan']) : !empty($old['scan']); // 계약서 사본(사진)을 볼 수 있는지
         [$run, $see] = array_map(fn($k) => isset($req[$k]) ? !empty($req[$k]) : ($old[$k] ?? true), ['rankRun', 'rankSee']); // 순위체크 하기, 결과 보기
         $docs = $old['docs'] ?? [];
         $job = $old['job'] ?? '';
@@ -1560,10 +1608,10 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
             $job = in_array(str($req, 'job'), ['free', 'work'], true) ? str($req, 'job') : '';
             if ($docs && $job === '') return $bad('서약서를 받으려면 계약 형태를 골라 주세요');
         }
-        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'paper' => $paper, 'calls' => $calls, 'rankRun' => $run, 'rankSee' => $see, 'docs' => $docs, 'job' => $job];
+        $store['staff'][$c] = ['at' => $old ? ($old['at'] ?? 0) : $now, 'hash' => $pw !== '' ? password_hash($pw, PASSWORD_DEFAULT) : $old['hash'], 'name' => cut(str($req, 'name') ?: $c, 30), 'use' => $use, 'excel' => $excel, 'noDel' => $noDel, 'boss' => $up, 'paper' => $paper, 'calls' => $calls, 'scan' => $scan, 'rankRun' => $run, 'rankSee' => $see, 'docs' => $docs, 'job' => $job];
         if ($pw !== '' || !$use || $was !== $up) $kick($c); // 권한이 바뀌면 다시 로그인한다
         if ($pw !== '') unset($store['fails'][$c]);
-        $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ', 다른 직원 통화 ' . ($up || $calls ? '보기' : '못 봄') . ', 순위체크 ' . ($up || $run ? '하기' : '못 함') . ', 순위 결과 ' . ($up || $see ? '보기' : '못 봄') . ', 계약서 ' . ($up ? '모두' : ($paper === 'all' ? '회사 전체 보기' : ($paper ? '본인 것만' : '못 함'))) . ($up ? ', 관리자 권한' : '') . ')');
+        $log($code, "직원 {$c} " . ($old ? '수정' : '추가') . ' (사용 ' . ($use ? '가능' : '막음') . ', 엑셀 ' . ($excel ? '바로 저장' : '승인 필요') . ', 삭제 ' . ($noDel ? '못 함' : '가능') . ', 다른 직원 통화 ' . ($up || $calls ? '보기' : '못 봄') . ', 순위체크 ' . ($up || $run ? '하기' : '못 함') . ', 순위 결과 ' . ($up || $see ? '보기' : '못 봄') . ', 계약서 ' . ($up ? '모두' : ($paper === 'all' ? '회사 전체 보기' : ($paper ? '본인 것만' : '못 함'))) . ', 계약서 사본 ' . ($up || $scan ? '보기' : '못 봄') . ($up ? ', 관리자 권한' : '') . ')');
         return ['ok' => true];
     }
     if ($a === 'staffDelete') {
