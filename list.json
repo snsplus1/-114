@@ -153,13 +153,13 @@
    "dir": "office",
    "folder": "중개업 프로그램",
    "id": "lledlcopiflhpcmcicliebimdgebbgmh",
-   "version": "2.35.0",
+   "version": "2.36.0",
    "files": {
     "app.js": "c55c576166b4da013897ef831bdc34d25ba6cdb049d487d2ed9a71e9565b6785",
     "atlas.js": "db1345467925d1393befb4827af44040083833ebab6922576db803c82f256e0f",
     "background.js": "264e256c5d538a9d500bd157f5ebf779e4f2158c4cabe408ad8a3fa4c2f7d4d2",
     "backup.js": "58d11ef07aee9da6b0e4edf1729f63861bbfaedd8a86104076b56745a9fca2e5",
-    "biz.js": "85c3db42049d6d1c8791ded7a86661e8038e9c3ab40fb96e49ecafddc9246cf8",
+    "biz.js": "fe3a048424545e5605033a815f4ea2abcde6f53e09ff521cef4fa78fbfac4729",
     "calls-ui.js": "862a890fe53112b5218e739e9945fd41f33c42919a5b63d225327c97376e756a",
     "calls.js": "2ae62da907559ac1622db13cbcf2f39de1bb41ccf86ecd84bb7484b777452993",
     "core.js": "21630cad32778fd525f8853b2c7492a1b2dbc82eaf90cd3a51d811b52f3734c6",
@@ -195,8 +195,8 @@
     "office.html": "3c0833885c2994cb10ff21e696c2712363d03bb73103961dd69dd47df815c593",
     "app.css": "4d506683dfa981e5411d1be97e51e2458bb46290a54a232bcba483ad8bc0cb4d",
     "look.css": "ca34e28abc19b7cfb94a44729f5636c2301cdd8c9d96ec042079048680174db5",
-    "office.css": "e575a930a608512d8eb60639f7ed0ad0cdcad9b7190ba2e38a8a35d9aa1e20a1",
-    "manifest.json": "85fa04d30685a4c5eefda455c691392d5fbaa64976642f1e5044324a4ebb9135",
+    "office.css": "5540408324cd510f19fb1dc34538c2d1f513896300021863cfb46f3be9422f29",
+    "manifest.json": "86ba7c3ac1f395eeb9dd96b761d3addc38e4404c29ddfd29d3a9fafa1f4dcfc1",
     "icons/128.png": "dc140a4b48d925bf49bf232ae4dfaf8ee103ebeb9366e3bc834634a739b23cce",
     "icons/16.png": "535aa5bb3074b3651cc0a77f2e889c9bcc97b90e803bf6b23fb9ec7cee9c28c8",
     "icons/48.png": "c385d7c5a42e3cbd3e8b69fa53f90f57a39fc4469a8612c0858ed7dd7b2a543a",
@@ -224,7 +224,7 @@
     "server/office.php.txt": "c985058fc61c531f0915ee3b811f63d2081932c517c84a1e194e5c7b8604e3cd",
     "server/lease1.png": "f1559460d695c0867502a750d96a03b4ef6d6fec37a6217600d181aa09fa5949",
     "server/sale1.png": "df6d8c1e1e339bb52ee67d07e95750534aa308f22c15e774243c04c4c216013b",
-    "files.json": "eb1dfc272723f031ea7838ce1ec2c541c9b04e7341b0162dfc7ce842c32baaaf"
+    "files.json": "e15d46bd817c5b88c3c3d50d0fe8aa519e0311c3437c972f6ffa9911da1984c7"
    }
   }
  ]
