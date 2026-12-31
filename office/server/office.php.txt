@@ -1575,7 +1575,7 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         $m = biz_read($oid)['months'] ?? [];
         if (!$admin) foreach ($m as $k => $x) {
             $mine = array_values(array_filter(is_array($x['staff'] ?? null) ? $x['staff'] : [], fn($q) => is_array($q) && ($q['c'] ?? '') === $code));
-            $m[$k] = ['mine' => $mine ? array_intersect_key($mine[0], array_flip(['sales', 'expect', 'count'])) : ['sales' => 0, 'expect' => 0, 'count' => 0]];
+            $m[$k] = ['mine' => $mine ? array_intersect_key($mine[0], array_flip(['sales', 'count'])) : ['sales' => 0, 'count' => 0]];
         }
         $banks = [];
         if ($admin) foreach ($store['staff'] as $c => $p) if (!empty($p['bank'])) $banks[(string) $c] = secret_open($p['bank']);

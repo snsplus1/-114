@@ -667,13 +667,13 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
       const m = O(all[mym]), mon = +mym.slice(5), y = mym.slice(0, 4), ms = Array.from({ length: 12 }, (_, i) => [i + 1, O(all[`${y}-${String(i + 1).padStart(2, '0')}`])]), sum = f => ms.reduce((a, [, x]) => a + (Number(f(x)) || 0), 0); let h;
       if (me.admin) {
         const st = (Array.isArray(m.staff) ? m.staff : []), pay = st.filter(q => q.c !== '관리자' && q.pay), add = (l, k) => l.reduce((a, q) => a + (Number(q[k]) || 0), 0), banks = O(r.banks);
-        h = box('m1', `${mon}월 담당자별 매출`, st.length ? tb(['담당자', '매출', '예상수수료'], [...st.map(q => tr([`${esc(q.name)}${q.count ? ` <small>${Number(q.count)}건</small>` : ''}`, w(q.sales), w(q.expect)])), tr(['합계', w(add(st, 'sales')), w(add(st, 'expect'))], 'sum')]) : none)
+        h = box('m1', `${mon}월 담당자별 매출`, st.length ? tb(['담당자', '매출'], [...st.map(q => tr([`${esc(q.name)}${q.count ? ` <small>${Number(q.count)}건</small>` : ''}`, w(q.sales)])), tr(['합계', w(add(st, 'sales'))], 'sum')]) : none)
           + box('m2', `${mon}월 손익`, m.cats ? tb(['항목', '금액(원)'], [...m.cats.map(q => tr([esc(q[0]), w(q[1])])), tr(['매출 합계', w(m.sales)], 'sum'), ...m.costs.map(q => tr([esc(q[0]), w(q[1])])), tr(['비용 합계', w(m.cost)], 'sum'), tr(['순이익', w(m.profit)], 'sum pf'), ...(m.balance == null ? [] : [tr(['월말 통장 잔고', w(m.balance)])])]) : none)
           + box('m3', `${mon}월 담당자별 지급`, pay.length ? pay.map(q => { const b = O(banks[q.c]); return `<div class="pay"><div><b>${esc(q.name)}</b><b>${w(q.get)}원</b></div><small>지급액 ${w(q.pay)} (${esc(q.pct)}%)${q.tax || q.local ? `, 소득세 ${w(q.tax)}, 지방소득세 ${w(q.local)}` : ', 원천징수 안 함'}</small>${b.n ? `<div><span>${esc([b.b, b.n, b.h].filter(Boolean).join(' '))}</span><button type="button" data-cp="${esc(b.n)}">계좌 복사</button></div>` : ''}</div>`; }).join('') + `<div class="pay"><div><b>실지급액 합계</b><b>${w(add(pay, 'get'))}원</b></div></div>` : none)
           + box('m4', `${y}년 연간 손익`, tb(['달', '매출', '비용', '순이익'], [...ms.filter(([, x]) => x.sales || x.cost).map(([i, x]) => tr([`${i}월`, w(x.sales), w(x.cost), w(x.profit)])), tr(['합계', w(sum(x => x.sales)), w(sum(x => x.cost)), w(sum(x => x.profit))], 'sum')]));
       } else {
         const q = O(m.mine), hi = Math.max(1, ...ms.map(([, x]) => Number(O(x.mine).sales) || 0));
-        h = box('m1', `${mon}월 나의 매출`, `<p class="bigw">${w(q.sales)}원</p><p>계약 ${Number(q.count) || 0}건, 예상수수료 ${w(q.expect)}원</p>`)
+        h = box('m1', `${mon}월 나의 매출`, `<p class="bigw">${w(q.sales)}원</p><p>계약 ${Number(q.count) || 0}건</p>`)
           + box('m4', `${y}년 나의 매출 ${w(sum(x => O(x.mine).sales))}원`, ms.map(([i, x]) => `<div class="mb"><span>${i}월</span><progress max="${hi}" value="${Number(O(x.mine).sales) || 0}" aria-label="${i}월 매출"></progress><b>${w(O(x.mine).sales)}</b></div>`).join(''));
       }
       $('#mb').innerHTML = h; $('#mb').querySelectorAll('[data-cp]').forEach(b => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.cp); say('계좌번호를 복사했습니다.'); } catch { say('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); } }; });
