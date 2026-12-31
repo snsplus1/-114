@@ -67,7 +67,7 @@ globalThis.Atlas = (() => {
     el.querySelector('.aside').onclick = e => {
       const b = e.target.closest('button'); if (!b) return; const p = x.o.props().find(p => p.id === b.closest('li')?.dataset.id);
       if ('all' in b.dataset) { x.only = null; return draw(); } if ('more' in b.dataset) { x.many += 60; return draw(); }
-      if (!p) return; if ('fav' in b.dataset) return void x.o.fav(p); if ('go' in b.dataset) { x.el.querySelector('.amap').scrollIntoView({ block: 'nearest' }); return tell({ go: key(p) }); } if (brief) return sheet(p); x.o.open(p);
+      if (!p) return; if ('fav' in b.dataset) return void x.o.fav(p); if ('go' in b.dataset) { x.el.querySelector('.amap').scrollIntoView({ block: 'nearest' }); return tell({ go: key(p) }); } x.o.open(p, brief);
     };
     mode(); refresh();
   }
@@ -85,14 +85,6 @@ globalThis.Atlas = (() => {
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && full) { full = false; if (X?.el.querySelector('.aroot')) { X.side = false; mode(); } } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && full && !document.querySelector('dialog[open]') && X?.el.querySelector('.aroot')) wide(false); });
 
-  // 브리핑 모드에서 매물을 누르면 손님에게 보여도 되는 것만 큰 창에 보인다. 의뢰인, 전화, 메모, 별칭, 동·호수는 넣지 않는다
-  const place = p => [p.addr, p.name].filter(Boolean).join(' ');
-  function sheet(p) {
-    const { esc } = X.o, m = p.map || {}, rows = [['위치', place(p)], ['종류', p.type], ['층', p.floor && `${p.floor}층`], ['전용면적', py(p) && `${num(p.area)}㎡ (${py(p).toFixed(1)}평)`], ['관리비', num(p.fee) && `${won(p.fee)}원`], ['방향', m.direction], ['주차', m.parking_count && `${m.parking_count}대`]].filter(([, v]) => v);
-    const d = document.body.appendChild(Object.assign(document.createElement('dialog'), { className: 'abrief' }));
-    d.innerHTML = `<h2>${esc([p.trade, X.o.price(p)].filter(Boolean).join(' '))}</h2><div class="abpics">${X.o.photos?.(p) || ''}</div><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><button type="button" class="main">닫기</button>`;
-    d.onclose = () => d.remove(); d.querySelector('.main').onclick = () => d.close(); d.showModal(); X.o.look?.(d);
-  }
   /* 목록의 주소에서는 우리 사무소가 있는 시·도와 시·군·구를 뺀다. 다른 구의 매물은 구 이름을 남긴다.
      사무소 주소가 없으면 물건에 가장 많은 곳을 우리 지역으로 본다 */
   const AREA = /^(?:(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|충청북|충청남|전라북|전라남|경상북|경상남)(?:특별자치시|특별자치도|특별시|광역시|시|도)?\s+)?((?:\S+시\s+)?\S+[시군구])\s+(?=\S)/;
@@ -122,7 +114,7 @@ globalThis.Atlas = (() => {
   const hits = () => X.o.props().filter(p => !(brief && end(p)) && match(p, f, X.o.me)), inside = s => !!s && !!X.box && s.x >= X.box[0] && s.x <= X.box[2] && s.y >= X.box[1] && s.y <= X.box[3];
   function send() {
     if (!X.ready || X.bad) return;
-    const pins = hits().map(p => { const s = at(p), q = s === undefined ? asks(p) : []; return s || q.length ? { id: key(p), t: (sel.has(key(p)) ? '✓ ' : '') + tag(p), k: p.trade, c: color(p), e: end(p), s: !brief && Paper.favs(p).length ? 1 : 0, ...(s ? { x: s.x, y: s.y } : { q }) } : null; }).filter(Boolean), sig = JSON.stringify(pins);
+    const pins = hits().map(p => { const s = at(p), q = s === undefined ? asks(p) : []; return s || q.length ? { id: key(p), t: (sel.has(key(p)) ? '✓ ' : '') + tag(p), k: p.trade, c: color(p), e: end(p), s: Paper.favs(p).length ? 1 : 0, ...(s ? { x: s.x, y: s.y } : { q }) } : null; }).filter(Boolean), sig = JSON.stringify(pins);
     if (sig === X.sent && !X.fit) return; X.sent = sig; tell({ pins, fit: X.fit }); X.fit = false;
   }
   let wait = 0; const again = slow => { clearTimeout(wait); X.only = null; X.many = 60; wait = setTimeout(() => { X.fit = true; refresh(); }, slow ? 300 : 0); };
@@ -138,14 +130,14 @@ globalThis.Atlas = (() => {
   // 지운 물건은 선택에서도 뺀다. 브리핑 모드에서는 계약건을 넣지 않는다
   const picks = () => { const by = new Map(X.o.props().map(p => [key(p), p])); for (const i of sel) if (!by.has(i)) sel.delete(i); return [...sel].map(i => by.get(i)).filter(p => !(brief && end(p))); };
   function chosen(quiet) {
-    const n = picks().length, b = X.el.querySelector('.apick'), ev = X.el.querySelector('[data-every]'); b.hidden = !n; b.querySelector('b').textContent = `${n}건 선택`; b.querySelector('[data-star]').hidden = brief;
+    const n = picks().length, b = X.el.querySelector('.apick'), ev = X.el.querySelector('[data-every]'); b.hidden = !n; b.querySelector('b').textContent = `${n}건 선택`; 
     X.el.querySelectorAll('.alist [data-pick]').forEach(c => { c.checked = sel.has(c.closest('li').dataset.id); }); if (ev) { const k = X.shown.filter(p => sel.has(key(p))).length; ev.checked = !!k && k === X.shown.length; ev.indeterminate = !!k && k < X.shown.length; ev.disabled = !X.shown.length; } if (!quiet) send();
   }
   function draw() {
     if (!X?.el.isConnected) return; const { o } = X, { esc } = o, all = hits(), on = X.ready && !X.bad, lost = on ? all.filter(p => { const s = at(p); return s === 0 || (s === undefined && !asks(p).length); }) : [];
     const l = X.only ? all.filter(p => X.only.has(key(p))) : on ? [...all.filter(p => inside(at(p))), ...lost] : all;
     const area = region(); X.shown = l; X.el.querySelector('.ahead').innerHTML = '<label class="apk"><input type="checkbox" data-every><span>모두 선택</span></label>' + (X.only ? `<b>고른 매물</b><button type="button" data-all>지도 안 매물 모두 보기</button>` : `<b>${on ? '지도 안 매물' : '매물'} ${(l.length - lost.length).toLocaleString()}건</b>${on ? `<small>조건에 맞는 매물 ${all.length.toLocaleString()}건${lost.length ? `, 위치를 찾지 못한 매물 ${lost.length}건은 맨 아래` : ''}</small>` : ''}`);
-    X.el.querySelector('.alist').innerHTML = l.slice(0, X.many).map(p => { const s = Paper.favs(p), mine = !!p[Paper.favKey(o.me)]?.n; return `<li data-id="${esc(p.id)}"><button type="button" class="acard"><span class="apic">${o.pic(p) || '사진 없음'}</span><span><b class="one">${esc([p.trade, o.price(p)].filter(Boolean).join(' '))}</b><span class="one" title="${esc(brief ? place(p) : o.full(p))}">${esc(near(brief ? place(p) : o.full(p), area))}</span><small class="one"><i class="dot" data-c="${color(p)}"></i>${esc([p.type, p.floor && `${p.floor}층`, py(p) && `${py(p).toFixed(1)}평`, brief || end(p) || p.state === '광고중' ? '' : p.state].filter(Boolean).join(' · '))}</small>${end(p) ? `<strong class="aend">${end(p)}</strong>` : ''}${s.length && !brief ? `<small class="stars">${s.map(v => `★ ${esc(v.n)} (${esc(v.by)})`).join('<br>')}</small>` : ''}</span></button><span class="aact"><span class="ahalf"><label class="apk"><input type="checkbox" data-pick aria-label="${esc(tag(p))} 선택"></label>${brief ? '' : `<button type="button" data-fav class="star" aria-pressed="${mine}" aria-label="즐겨찾기">${mine ? '★' : '☆'}</button>`}</span>${on && at(p) ? '<button type="button" data-go>위치</button>' : ''}</span></li>`; }).join('') + (l.length > X.many ? '<li class="amore"><button type="button" data-more>더 보기</button></li>' : '') || `<li class="amore">${all.length ? '지도를 움직이거나 줄이면 매물이 보입니다.' : '조건에 맞는 매물이 없습니다.'}</li>`;
+    X.el.querySelector('.alist').innerHTML = l.slice(0, X.many).map(p => { const s = Paper.favs(p), mine = !!p[Paper.favKey(o.me)]?.n; return `<li data-id="${esc(p.id)}"><button type="button" class="acard"><span class="apic">${o.pic(p) || '사진 없음'}</span><span><b class="one">${esc([p.trade, o.price(p)].filter(Boolean).join(' '))}</b><span class="one" title="${esc(o.full(p))}">${esc(near(o.full(p), area))}</span><small class="one"><i class="dot" data-c="${color(p)}"></i>${esc([p.type, p.floor && `${p.floor}층`, py(p) && `${py(p).toFixed(1)}평`, end(p) || p.state === '광고중' ? '' : p.state].filter(Boolean).join(' · '))}</small>${end(p) ? `<strong class="aend">${end(p)}</strong>` : ''}${s.length ? `<small class="stars">${s.map(v => `★ ${esc(v.n)} (${esc(v.by)})`).join('<br>')}</small>` : ''}</span></button><span class="aact"><span class="ahalf"><label class="apk"><input type="checkbox" data-pick aria-label="${esc(tag(p))} 선택"></label>${brief ? '' : `<button type="button" data-fav class="star" aria-pressed="${mine}" aria-label="즐겨찾기">${mine ? '★' : '☆'}</button>`}</span>${on && at(p) ? '<button type="button" data-go>위치</button>' : ''}</span></li>`; }).join('') + (l.length > X.many ? '<li class="amore"><button type="button" data-more>더 보기</button></li>' : '') || `<li class="amore">${all.length ? '지도를 움직이거나 줄이면 매물이 보입니다.' : '조건에 맞는 매물이 없습니다.'}</li>`;
     const any = { ...f, type: '' }, picked = f.type.split('|').filter(Boolean), types = [...new Set([...picked.filter(t => Object.hasOwn(COLOR, t)), ...o.props().filter(p => !(brief && end(p)) && match(p, any, o.me)).map(kind)])].sort((a, b) => Object.keys(COLOR).indexOf(a) - Object.keys(COLOR).indexOf(b)), k = X.el.querySelector('.akey'); at0 = k.contains(document.activeElement) && document.activeElement.dataset.t; k.innerHTML = types.map(t => `<button type="button" data-t="${esc(t)}" aria-pressed="${picked.includes(t)}"><i></i>${esc(t)}</button>`).join(''); if (at0) [...k.children].find(b => b.dataset.t === at0)?.focus({ preventScroll: true }); k.querySelectorAll('i').forEach((i, n) => { i.style.background = COLOR[types[n]]; });
     X.el.querySelectorAll('.alist .dot').forEach(i => { i.style.background = i.dataset.c; });
     chosen(true); oneLine(); o.look?.();
