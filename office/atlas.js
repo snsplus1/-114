@@ -12,6 +12,15 @@ globalThis.Atlas = (() => {
   const COLOR = { 아파트: '#0b3b8c', 주상복합: '#9c1f86', 오피스텔: '#b34700', 분양권: '#c42a63', '재건축/재개발': '#5d4037', '빌라/연립': '#4f6600', '단독/다가구': '#00687f', 원룸: '#6f4bd1', 상가주택: '#8c1d18', 상가: '#d3202b', 사무실: '#1a63e0', 지식산업센터: '#007a6a', '공장/창고': '#8a5a00', 건물: '#5a1a96', 토지: '#27791f', 기타: '#56606b' };
   const color = p => (Object.hasOwn(COLOR, p.type || '') ? COLOR[p.type] : COLOR.기타), end = p => ({ 계약중: '계약중', 거래완료: '계약완료' })[p.state] || '';
 
+  // 물건 종류의 색은 지도, 물건관리, 계약관리가 함께 쓴다. data-tone에 종류를 적으면 --k에 그 색이 들어간다
+  if (globalThis.CSSStyleSheet?.prototype.replaceSync) { const s = new CSSStyleSheet(); s.replaceSync(Object.entries(COLOR).map(([k, c]) => `[data-tone="${k}"]{--k:${c}}`).join('')); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }
+  // 전용면적 구간. 목록에 보이는 것처럼 반올림한 평수로 나눈다. 가장 넓은 물건의 구간까지 만들고, 100평부터는 물건이 있는 구간만 넣는다
+  const pyOf = p => Math.round(py(p)), band = p => { const n = pyOf(p); return !n ? '' : n <= 20 ? '10' : String(Math.floor(n / 10) * 10); }, bandName = b => (b === '10' ? '20평 이하' : `${Number(b).toLocaleString('ko-KR')}평대`);
+  function bandOpts(props, now) {
+    const has = new Set(props.map(band)), top = Math.max(10, ...[...has].map(Number)), l = []; for (let b = 10; b <= top; b += 10) if (b < 100 || has.has(String(b)) || now === String(b)) l.push(String(b)); if (now && !l.includes(now)) l.push(now);
+    return `<option value="">모든 전용평</option>${l.map(b => `<option value="${b}"${b === now ? ' selected' : ''}>${bandName(b)}</option>`).join('')}`;
+  }
+
   const MANY = 100, kind = p => (Object.hasOwn(COLOR, p.type || '') ? p.type : '기타'); // f.type은 종류를 |로 이어 여럿 담을 수 있다
 
   // 금액은 만원으로 견준다. 월세는 다달이 내는 금액이 기준이다
@@ -141,5 +150,5 @@ globalThis.Atlas = (() => {
     X.el.querySelectorAll('.alist .dot').forEach(i => { i.style.background = i.dataset.c; });
     chosen(true); oneLine(); o.look?.();
   }
-  return { COLOR, open, refresh: () => { if (X) refresh(); }, match, tag };
+  return { kind, band, bandOpts, COLOR, open, refresh: () => { if (X) refresh(); }, match, tag };
 })();

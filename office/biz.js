@@ -1,12 +1,12 @@
 /* 손익관리(관리자). 거래마다 매출, 비용, 담당자 몫을 적고 월별·연도별 손익을 낸다.
    이 PC에 저장한다(biz_books). 백업에 들어가고, ‘휴대폰에서 보기’를 켠 때만 달마다의 합계를 서버에 올린다(bizPut).
-   books: { deals: [거래], months: { '2027-01': { sales: { 구분: 구분별로 적은 매출(예전 자료) }, man: { 담당자 이름, 관리자는 '': { sales: 매출입력(계약관리의 매출기재는 따로 더한다), pay: 직접 정한 이 달 지급액, memo } }, cost: [{ k, amt, memo, bank: 나간 통장 }], move: [{ from, to, amt, memo }] 통장끼리 옮긴 돈, pay: [..], div: [{ k: 이름, amt, tax }], bal: { 통장 id: 월말 잔고 }, memo } }, banks: [{ id, name, off: 목록에서 뺌 }], extra: [담당자가 아닌데 매출현황에 넣은 이름], chart: [{ k: 그래프에 넣은 이름, slot: 색 자리 }], rate: 담당자 몫 %, by: 'date' | 'rest',
-            who: { 이름: { rate: { '2027-01': 60 }, hold: { '2027-01': true }, wh: { '2027-01': 3.3 } } }, noBoss: 관리자 빼고 보기, phone: 휴대폰에서 보기, old: 예전 엑셀을 정리하며 뺀 것(되돌리기) } 지급율과 원천징수는 적은 달부터 다음에 바꿀 때까지 이어진다 */
+   books: { deals: [거래], months: { '2027-01': { sales, div: 예전 엑셀에서 옮긴 매출과 배당(쓰지 않는다. tidy가 뺀다), man: { 담당자 이름, 관리자는 '': { sales: 매출입력(비우면 계약관리의 매출기재 금액), pay: 직접 정한 이 달 지급액, memo } }, cost: [{ k, amt, memo, bank: 나간 통장 }], move: [{ from, to, amt, memo }] 통장끼리 옮긴 돈, pay: [..], div: [{ k: 이름, amt, tax }], bal: { 통장 id: 월말 잔고 }, memo } }, banks: [{ id, name, off: 목록에서 뺌 }], extra: [담당자가 아닌데 매출현황에 넣은 이름], chart: [{ k: 그래프에 넣은 이름, slot: 색 자리 }], rate: 담당자 몫 %, by: 'date' | 'rest',
+            who: { 이름: { rate: { '2027-01': 60 }, hold: { '2027-01': true }, wh: { '2027-01': 3.3 } } }, noBoss: 관리자 빼고 보기, phone: 휴대폰에서 보기, old: 예전 엑셀을 정리하며 뺀 것, boss: [관리자 권한이 있는 사람 이름] } 지급율과 원천징수는 적은 달부터 다음에 바꿀 때까지 이어진다 */
 globalThis.Books = (() => {
   const CATS = ['영업매출', '영업외매출'], COSTS = ['임대료', '관리비', '세금', '광고'];
   const n = v => { const s = String(v ?? '').replace(/[^\d.-]/g, ''); return Math.round(Number(s) || 0); };
   // 예전의 아파트, 상가·사무실, 오피·빌라는 모두 영업매출이다
-  const kind = k => (/^영업외/.test(k || '') ? 1 : 0), catOf = k => CATS[kind(k)], typedOf = m => CATS.map((_, i) => sum(Object.entries(m.sales || {}).filter(([k]) => kind(k) === i), ([, v]) => n(v)));
+  const kind = k => (/^영업외/.test(k || '') ? 1 : 0), catOf = k => CATS[kind(k)];
   // 거래 한 건. 실매출 = 매출 − 비용. 공급금액 = 매출 ÷ 1.1. 담당자 몫은 직접 적은 금액이 있으면 그것을 쓴다
   function deal(d, rate = 70) {
     const sales = n(d.sales), cost = n(d.cost), net = sales - cost, supply = Math.round(sales / 1.1), pct = d.rate === '' || d.rate === undefined || d.rate === null ? (d.staff ? rate : 0) : Math.max(0, Math.min(100, Number(d.rate) || 0));
@@ -28,35 +28,38 @@ globalThis.Books = (() => {
   const monthOf = (d, by) => String((by === 'rest' ? d.rest || d.date : d.date) || '').slice(0, 7);
   // 계약관리의 매출기재. b.hopes: [{ src 계약, name 담당, date, amt }]. 거래내역으로 가져온 계약은 이미 매출이라 뺀다
   const hopesOf = (b, ym) => { const have = new Set((b.deals || []).map(d => d.src).filter(Boolean)); return (b.hopes || []).filter(h => String(h.date).slice(0, 7) === ym && !have.has(h.src) && n(h.amt)); };
+  // 관리자 권한이 있는 사람도 관리자로 본다. 매출은 이름대로 보이고 지급액은 없다
+  const isBoss = (b, name) => !name || (b.boss || []).includes(name), dealOf = (b, d, ym) => deal(isBoss(b, d.staff) ? { ...d, staff: '', rate: '', pay: '' } : d, rateOf(b, d.staff, ym));
+  // 매출입력 칸의 매출. 적은 금액이 있으면 그것을, 비어 있으면 계약관리의 매출기재 금액을 쓴다. 둘을 더하지 않는다
+  const inputs = (man, hopes) => { const o = {}; for (const h of hopes) o[h.name] = (o[h.name] || 0) + n(h.amt); for (const [k, v] of Object.entries(man)) if (!blank(v.sales)) o[k] = n(v.sales); return o; };
   const sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
   // 한 달. 비용 = 적은 비용 + 거래마다 든 비용 + 담당자 몫. 순이익 = 매출 − 비용. 배당은 순이익에서 따로 뺀다
   function month(b, ym) {
-    const rows = (b.deals || []).filter(d => monthOf(d, b.by) === ym).map(d => ({ d, ...deal(d, rateOf(b, d.staff, ym)) })), m = (b.months || {})[ym] || {};
-    const t = typedOf(m), typed = t.some(Boolean) ? t[0] + t[1] : 0, man = m.man || {}, hopes = hopesOf(b, ym), plan = {}, own = typed ? 0 : sum(Object.values(man), v => n(v.sales)) + sum(hopes, h => n(h.amt)), cats = CATS.map((k, i) => [k, sum(rows.filter(r => kind(r.d.cat) === i), r => r.sales) + t[i] + (i ? 0 : own)]), sales = sum(cats, x => x[1]), by = {};
+    const rows = (b.deals || []).filter(d => monthOf(d, b.by) === ym).map(d => ({ d, ...dealOf(b, d, ym) })), m = (b.months || {})[ym] || {};
+    const man = m.man || {}, hopes = hopesOf(b, ym), plan = inputs(man, hopes), own = sum(Object.values(plan), v => v), cats = CATS.map((k, i) => [k, sum(rows.filter(r => kind(r.d.cat) === i), r => r.sales) + (i ? 0 : own)]), sales = sum(cats, x => x[1]), by = {};
     for (const r of rows) if (r.d.staff && r.staff) by[r.d.staff] = (by[r.d.staff] || 0) + r.staff;
-    // 담당자별로 적은 매출은 거래처럼 매출과 담당자 몫에 들어간다. 구분별 합계를 적어 둔 달(예전 자료)에는 이미 센 매출이라 나눠 보기만 한다
-    for (const [k, v] of Object.entries(man)) plan[k] = n(v.sales); for (const h of hopes) plan[h.name] = (plan[h.name] || 0) + n(h.amt);
-    let manPay = 0; if (!typed) for (const [k, v] of Object.entries(plan)) { const p = k ? Math.round(v * rateOf(b, k, ym) / 100) : 0; if (p) { by[k] = (by[k] || 0) + p; manPay += p; } }
+    // 매출입력도 거래처럼 매출과 지급액에 들어간다
+    let manPay = 0; for (const [k, v] of Object.entries(plan)) { const p = isBoss(b, k) ? 0 : Math.round(v * rateOf(b, k, ym) / 100); if (p) { by[k] = (by[k] || 0) + p; manPay += p; } }
     // 이번 달 몫을 금액으로 직접 적은 사람은 지급율 대신 그 금액을 쓴다
-    for (const [k, v] of Object.entries(man)) if (k && !blank(v.pay)) { manPay += n(v.pay) - (by[k] || 0); by[k] = n(v.pay); }
+    for (const [k, v] of Object.entries(man)) if (!isBoss(b, k) && !blank(v.pay)) { manPay += n(v.pay) - (by[k] || 0); by[k] = n(v.pay); }
     const fixed = (m.cost || []).filter(x => x.k || n(x.amt)).map(x => ({ k: x.k || '기타', amt: n(x.amt), memo: x.memo || '', bank: x.bank || '' })), dealCost = sum(rows, r => r.cost), staff = sum(rows, r => r.staff) + manPay;
     const banks = bals(b, m), div = divs(m), share = sum(div, x => x.amt);
-    const cost = sum(fixed, x => x.amt) + dealCost + staff, profit = sales - cost, vat = sum(rows, r => r.vat) + typed + own - Math.round((typed + own) / 1.1);
-    return { ym, rows, cats, sales, typed, own, man, hopes, fixed, dealCost, by, staff, cost, profit, share, vat, tax: Math.max(0, Math.round(profit * .05)), banks, balance: banks.some(x => x.amt !== null) ? sum(banks, x => x.amt || 0) : null, memo: m.memo || '', count: rows.length };
+    const cost = sum(fixed, x => x.amt) + dealCost + staff, profit = sales - cost, vat = sum(rows, r => r.vat) + own - Math.round(own / 1.1);
+    return { ym, rows, cats, sales, own, man, hopes, plan, fixed, dealCost, by, staff, cost, profit, share, vat, tax: Math.max(0, Math.round(profit * .05)), banks, balance: banks.some(x => x.amt !== null) ? sum(banks, x => x.amt || 0) : null, memo: m.memo || '', count: rows.length };
   }
   // 담당자별 매출, 지급액, 원천징수. names: 거래가 없어도 보일 담당자. 이름 ''은 관리자
   function staff(b, m, names = []) {
-    return [...new Set([...names, ...m.hopes.map(h => h.name), ...m.rows.map(r => r.d.staff || ''), ...Object.keys(m.man).filter(k => ['sales', 'pay', 'memo'].some(p => !blank(m.man[k][p])))])].sort((x, y) => !x - !y).map(name => {
-      const l = m.rows.filter(r => (r.d.staff || '') === name), hs = m.hopes.filter(h => h.name === name), hope = sum(hs, h => n(h.amt)), typed = n(m.man[name]?.sales), deals = sum(l, r => r.sales), auto = sum(l, r => r.staff) + (name && !m.typed ? Math.round((typed + hope) * rateOf(b, name, m.ym) / 100) : 0), fix = !!name && !blank(m.man[name]?.pay), pay = fix ? n(m.man[name].pay) : auto, w = whOf(b, name, m.ym), t = hold(pay, w), on = !!name && !!at(b.who?.[name]?.hold, m.ym), { tax, local } = t;
-      return { name, count: l.length, deals, typed, sales: deals + typed + hope, hope, hopes: hs.length, memo: m.man[name]?.memo || '', pct: rateOf(b, name, m.ym), own: l.filter(r => String(r.d.pay ?? '') !== '' || String(r.d.rate ?? '') !== '').length, auto, fix, pay, wh: w, on, tax, local, held: on ? tax + local : 0, get: pay - (on ? tax + local : 0) };
+    return [...new Set([...names, ...m.hopes.map(h => h.name), ...m.rows.map(r => r.d.staff || ''), ...Object.keys(m.man).filter(k => ['sales', 'pay', 'memo'].some(p => !blank(m.man[k][p])))])].sort((x, y) => (x ? isBoss(b, x) : 2) - (y ? isBoss(b, y) : 2)).map(name => {
+      const l = m.rows.filter(r => (r.d.staff || '') === name), hs = m.hopes.filter(h => h.name === name), hope = sum(hs, h => n(h.amt)), boss = isBoss(b, name), input = m.plan[name] || 0, deals = sum(l, r => r.sales), auto = sum(l, r => r.staff) + (boss ? 0 : Math.round(input * rateOf(b, name, m.ym) / 100)), fix = !boss && !blank(m.man[name]?.pay), pay = fix ? n(m.man[name].pay) : auto, w = whOf(b, name, m.ym), t = hold(pay, w), on = !boss && !!at(b.who?.[name]?.hold, m.ym), { tax, local } = t;
+      return { name, count: l.length, deals, input, boss, sales: deals + input, hope, hopes: hs.length, memo: m.man[name]?.memo || '', pct: rateOf(b, name, m.ym), own: l.filter(r => String(r.d.pay ?? '') !== '' || String(r.d.rate ?? '') !== '').length, auto, fix, pay, wh: w, on, tax, local, held: on ? tax + local : 0, get: pay - (on ? tax + local : 0) };
     });
   }
   const add = l => ({ own: sum(l, x => x.own), sales: sum(l, x => x.sales), cost: sum(l, x => x.cost), profit: sum(l, x => x.profit), count: sum(l, x => x.count), staff: sum(l, x => x.staff), vat: sum(l, x => x.vat), cats: CATS.map((k, i) => [k, sum(l, x => x.cats[i][1])]) });
   function year(b, y) { const l = Array.from({ length: 12 }, (_, i) => month(b, `${y}-${String(i + 1).padStart(2, 0)}`)); return { l, h1: add(l.slice(0, 6)), h2: add(l.slice(6)), all: add(l) }; }
-  // 관리자를 빼고 본다. 예전 자료 달은 관리자로 나눠 적은 매출만큼 뺀다
+  // 관리자와 관리자 권한이 있는 사람을 빼고 본다
   function noBoss(b) {
-    const months = Object.fromEntries(Object.entries(b.months || {}).map(([k, m]) => { const { '': boss, ...man } = m.man || {}, t = typedOf(m), sales = t.some(Boolean) ? { [CATS[0]]: t[0] - n(boss?.sales), [CATS[1]]: t[1] } : m.sales; return [k, { ...m, man, sales }]; }));
-    return { ...b, months, deals: (b.deals || []).filter(d => d.staff), hopes: (b.hopes || []).filter(h => h.name), chart: (b.chart || []).filter(q => q.k) };
+    const ok = k => !isBoss(b, k), months = Object.fromEntries(Object.entries(b.months || {}).map(([k, m]) => [k, { ...m, man: Object.fromEntries(Object.entries(m.man || {}).filter(([q]) => ok(q))) }]));
+    return { ...b, months, deals: (b.deals || []).filter(d => ok(d.staff)), hopes: (b.hopes || []).filter(h => ok(h.name)), chart: (b.chart || []).filter(q => ok(q.k)) };
   }
   /* 통장 맞추기. 있어야 할 잔고 = 지난달 잔고 + 매출 − 나간 돈 ± 옮긴 돈. 매출은 첫 통장에 들어오고, 비용은 고른 통장(없으면 첫 통장)에서 나간다.
      담당자에게 뗀 세금은 그달에는 통장에 남고 다음 달에 나간다 */
@@ -65,23 +68,23 @@ globalThis.Books = (() => {
     const heldOf = x => sum(staff(b, x), q => q.held), held = heldOf(m), was = heldOf(p), moves = (raw.move || []).filter(x => n(x.amt) && x.from && x.to && x.from !== x.to);
     const rows = l.map(x => { const top = x.id === main, start = p.banks.find(q => q.id === x.id)?.amt ?? null, inn = top ? m.sales : 0, out = sum(m.fixed.filter(c => idOf(c.bank) === x.id), c => c.amt) + (top ? m.dealCost + m.staff - held + was + m.share : 0), move = sum(moves.filter(q => idOf(q.to) === x.id), q => n(q.amt)) - sum(moves.filter(q => idOf(q.from) === x.id), q => n(q.amt)), want = (start || 0) + inn - out + move; return { ...x, start, in: inn, out, move, want, diff: x.amt === null ? null : x.amt - want }; });
     const all = k => sum(rows, x => x[k] || 0), begun = rows.some(x => x.start !== null), full = rows.some(x => !x.gone) && rows.every(x => x.gone || x.amt !== null), real = all('amt'), want = all('want');
-    return { rows, begun, full, start: all('start'), in: all('in'), out: all('out'), move: all('move'), want, real, diff: real - want, ok: begun && full && real === want, held, was, share: m.share, unpaid: sum(m.rows.filter(r => r.d.paid !== '확인'), r => r.sales) + (m.typed ? 0 : sum(m.hopes, h => n(h.amt))) };
+    return { rows, begun, full, start: all('start'), in: all('in'), out: all('out'), move: all('move'), want, real, diff: real - want, ok: begun && full && real === want, held, was, share: m.share, unpaid: sum(m.rows.filter(r => r.d.paid !== '확인'), r => r.sales) + sum([...new Set(m.hopes.map(h => h.name))], k => Math.min(m.plan[k], sum(m.hopes.filter(h => h.name === k), h => n(h.amt)))) };
   }
   /* 예전 엑셀 정리. 마지막으로 옮긴 달(last)은 매출과 배당만 빼고, 그 전 달은 비용만 남긴다. 거래내역은 건드리지 않는다.
      돌려주는 값: { last, months: 뺀 뒤의 달, old: { 달: 뺀 것 } }. 뺄 것이 없으면 null */
   function tidy(b) {
-    const ms = b.months || {}, some = v => (v && typeof v === 'object' ? Object.values(v).some(some) : !blank(v) && v !== 0), last = Object.keys(ms).filter(k => typedOf(ms[k]).some(Boolean) || divs(ms[k]).length).sort().at(-1); if (!last) return null;
+    const ms = b.months || {}, some = v => (v && typeof v === 'object' ? Object.values(v).some(some) : !blank(v) && v !== 0), last = Object.keys(ms).filter(k => Object.values(ms[k].sales || {}).some(v => n(v)) || divs(ms[k]).length).sort().at(-1); if (!last) return null;
     const months = {}, old = {}; for (const [k, m] of Object.entries(ms)) { const out = Object.keys(m).filter(p => (k < last ? p !== 'cost' : k === last && ['sales', 'div', 'share'].includes(p)) && some(m[p])); months[k] = Object.fromEntries(Object.entries(m).filter(([p]) => !out.includes(p))); if (out.length) old[k] = Object.fromEntries(out.map(p => [p, m[p]])); }
     return { last, months, old };
   }
   const prev = ym => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, 0)}`; };
   // 전월비. 전월이 0이면 비율을 낼 수 없다
   const ratio = (a, b) => (b ? `${a >= b ? '+' : '−'}${Math.abs(Math.round((a - b) / Math.abs(b) * 1000) / 10)}%` : '');
-  const years = (b, now) => { const l = [...(b.deals || []).map(d => monthOf(d, b.by).slice(0, 4)), ...Object.keys(b.months || {}).map(k => k.slice(0, 4)), now].filter(x => /^20\d\d$/.test(x)).sort(); const out = []; for (let y = +l.at(-1); y >= +l[0] && out.length < 40; y--) out.push(String(y)); return out; };
+  const years = (b, now) => { const l = [...(b.hopes || []).map(h => String(h.date).slice(0, 4)), ...(b.deals || []).map(d => monthOf(d, b.by).slice(0, 4)), ...Object.keys(b.months || {}).map(k => k.slice(0, 4)), now].filter(x => /^20\d\d$/.test(x)).sort(); const out = []; for (let y = +l.at(-1); y >= +l[0] && out.length < 40; y--) out.push(String(y)); return out; };
   // 계약기간(개월)과 만기일, 남은 날
   const ends = d => { if (d.end) return d.end; const m = n(d.term), s = d.rest || d.date; if (!m || !/^\d{4}-\d\d-\d\d$/.test(s || '')) return ''; const [y, mo, da] = s.split('-').map(Number), last = new Date(Date.UTC(y, mo - 1 + m + 1, 0)).getUTCDate(), e = new Date(Date.UTC(y, mo - 1 + m, Math.min(da, last))); e.setUTCDate(e.getUTCDate() - 1); return e.toISOString().slice(0, 10); };
   const leftDays = (end, today) => (end ? Math.round((Date.parse(end) - Date.parse(today)) / 86400000) : null);
-  return { CATS, COSTS, BANKS, bals, n, kind, catOf, typedOf, deal, rateOf, whOf, hold, staff, noBoss, check, tidy, monthOf, month, year, prev, ratio, years, ends, leftDays };
+  return { CATS, COSTS, BANKS, bals, n, kind, catOf, isBoss, deal, rateOf, whOf, hold, staff, noBoss, check, tidy, monthOf, month, year, prev, ratio, years, ends, leftDays };
 })();
 
 globalThis.Biz = (() => {
@@ -102,8 +105,9 @@ globalThis.Biz = (() => {
     people = ((await Gate.get('people')) || []).filter(p => p.code !== '관리자');
     // 담당자 PC의 계약은 서버의 매출 기록에서 날짜, 담당, 금액만 온다
     const w = await Gate.call('workAll'); if (w.people) people = w.people.filter(p => p.code !== '관리자' && p.use); outside = w.deals ? Work.unique(w.deals) : [];
-    const s = await Gate.call('staff'); if (s.staff) accts = Object.fromEntries(s.staff.filter(p => p.bank?.n).map(p => [p.name, p.bank]));
-    if (tab !== 'biz') return; paint(); send(); await Firm.load(); if (tab === 'biz' && Firm.list().some(c => c.hope?.amt)) { again(); send(); }
+    const s = await Gate.call('staff'); if (s.staff) { const boss = [...new Set(s.staff.map(p => p.name))].filter(q => s.staff.filter(p => p.name === q).every(p => p.boss)).sort(); if (String(boss) !== String(bk().boss || [])) { bk().boss = boss; await persist('books'); } }
+    if (s.staff) accts = Object.fromEntries(s.staff.filter(p => p.bank?.n).map(p => [p.name, p.bank]));
+    if (tab !== 'biz') return; await clean(); paint(); send(); await Firm.load(); if (tab === 'biz' && Firm.list().some(c => c.hope?.amt)) { again(); send(); }
   }
   // 계약관리에 적은 예상매출. 해제한 계약은 뺀다
   const full = () => ({ ...bk(), hopes: [...DB.contracts, ...Firm.list()].filter(c => c.hope?.amt && c.state !== '해제').map(c => ({ src: c.id, name: c.staff ? nameOf(c.staff) : people.find(p => p.name === c.by)?.name || '', date: c.hope.date, amt: c.hope.amt })) });
@@ -128,17 +132,10 @@ globalThis.Biz = (() => {
     bk().phone = !on; Gate.me.biz = !on; await persist('books'); paint(); say(on ? '껐습니다. 서버의 손익을 지웠습니다.' : '켰습니다. 휴대폰 앱을 닫았다가 다시 열면 보입니다.');
   }
 
-  // ---------- 예전 엑셀 정리 ----------
-  async function tidy() {
-    const t = B.tidy(bk()); if (!t) return; const ks = Object.keys(t.old).sort().reverse(), N = { bal: '통장 잔고', man: '담당자별로 적은 값', memo: '메모', move: '이체' };
-    const row = k => { const m = B.month(bk(), k), o = t.old[k]; return `<tr><td>${mt(k)}</td>${r(won(m.typed))}<td>${[o.div || o.share ? '배당' : '', ...Object.keys(N).map(p => (o[p] ? N[p] : ''))].filter(Boolean).join(', ')}</td>${r(won(m.fixed.reduce((a, q) => a + q.amt, 0)))}</tr>`; };
-    if (!await Gate.form(`<h2>비용만 남기고 정리할까요?</h2><p>아래 달에서 예전 엑셀 매출과 배당을 지우고 비용은 남깁니다.</p>${grid(['달', '>지울 매출', '함께 지울 것', '>남길 비용'], ks.map(row), '')}<ul><li>${mt(t.last)}에 직접 적은 매출, 지급액, 통장 잔고는 남습니다.</li><li>거래내역과 계약은 지우지 않습니다.</li>${ks.some(k => t.old[k].bal) ? `<li>지난달 잔고도 지워지니, 통장을 맞추려면 ${mt(B.prev(t.last))} 월말 잔고를 다시 적어 주세요.</li>` : ''}</ul><p class="help">지운 값은 화면 맨 아래 ‘되돌리기’로 다시 살릴 수 있습니다.</p>`, async () => ({ ok: true }), true)) return;
-    const b = bk(), now = B.tidy(b); if (!now) return; b.months = now.months; const had = b.old || {}; b.old = Object.fromEntries([...new Set([...Object.keys(had), ...Object.keys(now.old)])].map(k => [k, { ...had[k], ...now.old[k] }])); await save(); again(); say('예전 엑셀은 비용만 남겼습니다.');
-  }
-  async function undo() {
-    const b = bk(), ks = Object.keys(b.old || {}).sort().reverse(); if (!ks.length) return;
-    if (!await Gate.form(`<h2>예전 엑셀 정리를 되돌릴까요?</h2><p>${ks.map(mt).join(', ')}에서 지운 매출, 배당, 잔고를 다시 넣습니다. 그 뒤 같은 칸에 새로 적은 값은 예전 값으로 바뀝니다. 비용은 그대로입니다.</p>`, async () => ({ ok: true }), true)) return;
-    for (const k of ks) b.months[k] = { ...b.months[k], ...b.old[k] }; delete b.old; await save(); again(); say('되돌렸습니다.');
+  // 예전 엑셀에서 옮긴 자료가 있으면 저절로 비용만 남긴다. 뺀 것은 books.old에 둔다
+  async function clean() {
+    const b = bk(), t = B.tidy(b); if (!t) return; const had = b.old || {};
+    b.months = t.months; b.old = Object.fromEntries([...new Set([...Object.keys(had), ...Object.keys(t.old)])].map(k => [k, { ...had[k], ...t.old[k] }])); await persist('books');
   }
 
   const crew = () => [...new Set(people.map(p => p.name).filter(Boolean))];
@@ -169,7 +166,6 @@ globalThis.Biz = (() => {
       if (cash && v) v = B.n(v); if (i.tagName === 'INPUT') i.defaultValue = i.value; const m = monthRaw();
       if (f === 'cost' || f === 'move') { const l = rowsOf(f); if (!l[at]) return; l[at][p] = v; keep(f, l); }
       else if (f === 'bank') { if (p === 'name') bk().banks.find(q => q.id === at).name = v; else { m.bal ||= {}; if (v === '') delete m.bal[at]; else m.bal[at] = v; } }
-      else if (f === 'cat') { const t = B.typedOf(m); m.sales = { [B.CATS[0]]: t[0] || '', [B.CATS[1]]: t[1] || '', [B.CATS[at]]: v }; }
       else if (f === 'man') { const q = ((m.man ||= {})[at] ||= {}); if (v === '') delete q[p]; else q[p] = v; if (!Object.keys(q).length) delete m.man[at]; }
       else m.memo = v;
       await save();
@@ -183,7 +179,8 @@ globalThis.Biz = (() => {
   const chartYm = i => `${ym.slice(0, 4)}-${String(i + 1).padStart(2, 0)}`;
   function series() {
     const b = view1(), ms = Array.from({ length: 12 }, (_, i) => B.month(b, chartYm(i)));
-    return [...(b.chart || [])].sort((a, c) => a.slot - c.slot).map(({ k, slot }) => { const v = ms.map(m => { const q = B.staff(b, m, [k]).find(z => z.name === k); return { sales: q.sales }; }); return { k, name: k || '관리자', color: HUE[slot], v, sum: v.reduce((a, q) => a + q.sales, 0) }; });
+    let picks = b.chart || []; if (!picks.length) picks = [...new Set([...seats(b), ...ms.flatMap(m => B.staff(b, m).map(q => q.name))])].map(k => ({ k, v: ms.reduce((a, m) => a + (B.staff(b, m, [k]).find(q => q.name === k)?.sales || 0), 0) })).filter(q => q.v).sort((a, c) => c.v - a.v).slice(0, HUE.length).map((q, slot) => ({ k: q.k, slot }));
+    return [...picks].sort((a, c) => a.slot - c.slot).map(({ k, slot }) => { const v = ms.map(m => { const q = B.staff(b, m, [k]).find(z => z.name === k); return { sales: q.sales }; }); return { k, name: k || '관리자', color: HUE[slot], v, sum: v.reduce((a, q) => a + q.sales, 0) }; });
   }
   const short = v => (v >= 1e8 ? `${+(v / 1e8).toFixed(2)}억` : v >= 1e4 ? `${Math.round(v / 1e4).toLocaleString('ko-KR')}만` : String(v));
   function chart(solo) {
@@ -204,26 +201,26 @@ globalThis.Biz = (() => {
     } catch { say('그래프를 저장하지 못했습니다. 다시 눌러 주세요.'); } finally { URL.revokeObjectURL(url); }
   }
 
-  const view1 = () => (bk().noBoss ? B.noBoss(full()) : full()), seats = b => [...(bk().noBoss ? [] : ['']), ...crew(), ...(b.extra || [])], acct = n => (accts[n] ? [accts[n].b, accts[n].n, accts[n].h].filter(Boolean).join(' ') : '');
+  const view1 = () => (bk().noBoss ? B.noBoss(full()) : full()), seats = b => ['', ...crew(), ...(b.extra || [])].filter(k => !bk().noBoss || !B.isBoss(b, k)), acct = n => (accts[n] ? [accts[n].b, accts[n].n, accts[n].h].filter(Boolean).join(' ') : '');
   const fold = (k, t, html) => `<details data-fold="${k}"${opened.has(k) ? ' open' : ''}><summary>${t}</summary>${html}</details>`;
   function paint() {
     const b = view1(), m = B.month(b, ym), p = B.month(b, B.prev(ym)), y = B.year(b, year), f = fresh(), nNew = f.mine.length + f.other.length, ck = B.check(full(), ym), solo = !!bk().noBoss;
     const line = (t, a, c, memo = '', cls = '') => `<tr class="${cls}"><td>${cls.includes('sum') ? `<b>${esc(t)}</b>` : esc(t)}</td>${r(won(a))}${r(c === null ? '' : won(c))}${r(c === null ? '' : B.ratio(a, c))}<td>${esc(memo)}</td></tr>`;
-    const was = k => p.fixed.filter(q => q.k === k).reduce((a, q) => a + q.amt, 0), raw = bk().months[ym] || {}, st = B.staff(b, m, seats(b)), pays = st.filter(q => q.name && (crew().includes(q.name) || q.fix || q.pay || q.held)), all = (k, l = st) => l.reduce((a, q) => a + q[k], 0), on = st.filter(q => q.on), held = all('tax', on), local = all('local', on), mon = `${+ym.slice(5)}월`, pic = new Set((b.chart || []).map(q => q.k)), T0 = B.typedOf(raw);
+    const was = k => p.fixed.filter(q => q.k === k).reduce((a, q) => a + q.amt, 0), raw = bk().months[ym] || {}, st = B.staff(b, m, seats(b)), pays = st.filter(q => !q.boss && (crew().includes(q.name) || q.fix || q.pay || q.held)), all = (k, l = st) => l.reduce((a, q) => a + q[k], 0), on = st.filter(q => q.on), held = all('tax', on), local = all('local', on), mon = `${+ym.slice(5)}월`, pic = new Set((b.chart || []).map(q => q.k)), graph = series().length;
     const live = m.banks, pickBank = (id, f1, i, k, label, v) => `<select class="bzIn" id="bz-${f1}-${i}-${k}" data-f="${f1}" data-i="${i}" data-p="${k}" aria-label="${esc(label)}">${live.map(q => `<option value="${esc(q.id)}"${q.id === v ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select>`;
     // 비용은 줄마다 이름, 금액, 비고를 바로 적는다. 지난달에 있던 항목은 빈 줄로 미리 나온다
     const costs = rowsOf('cost').map((q, i, l) => { const lead = q.k && l.findIndex(z => z.k === q.k) === i, c = lead ? was(q.k) : null, a = B.n(q.amt), t = q.k || '비용'; return `<tr class="c2"><td>${inp('cost', i, 'k', q.k, `비용 ${i + 1} 항목`, { hint: '항목 이름' })}</td>${r(inp('cost', i, 'amt', q.amt, `${t} ${mon} 금액(원)`, { won: 1 }))}${r(c === null ? '' : won(c))}${r(c === null ? '' : B.ratio(a, c))}<td><div class="bzMemo">${inp('cost', i, 'memo', q.memo, `${t} 비고`, { hint: '비고' })}${live.length > 1 ? pickBank(q.bank, 'cost', i, 'bank', `${t} 나간 통장`, live.some(z => z.id === q.bank) ? q.bank : live[0].id) : ''}${c && !a ? '' : `<button type="button" data-act="bzCut" data-id="cost.${i}" aria-label="${esc(t)} 빼기">빼기</button>`}</div></td></tr>`; });
-    const cat = ([k, v], i) => (m.typed ? `<tr class="c1"><td>${esc(k)}</td>${r(`${inp('cat', i, 'amt', T0[i] || '', `${k}(원)`, { won: 1 })}${v !== T0[i] ? `<small>${solo ? '관리자 빼면' : '거래내역 더해'} ${won(v)}</small>` : ''}`)}${r(won(p.cats[i][1]))}${r(B.ratio(v, p.cats[i][1]))}<td></td></tr>` : line(k, v, p.cats[i][1], i ? '' : `${m.count}건`, 'c1'));
+    const cat = ([k, v], i) => line(k, v, p.cats[i][1], i ? '' : `${m.count}건`, 'c1');
     const yr = (t, x, prev, cls) => `<tr${cls ? ' class="sum"' : ''}><td>${cls ? `<b>${t}</b>` : `<button type="button" data-act="bzGo" data-id="${x.ym}">${t}</button>`}</td>${r(x.count)}${x.cats.map(c => r(won(c[1]))).join('')}${r(`<b>${won(x.sales)}</b>`)}${r(won(x.cost))}${r(`<b>${won(x.profit)}</b>`)}${r(prev ? B.ratio(x.profit, prev.profit) : '')}${r(x.balance === undefined || x.balance === null ? '' : `<span title="${esc(x.banks.filter(q => q.amt !== null).map(q => `${q.name} ${won(q.amt)}`).join(', '))}">${won(x.balance)}</span>`)}</tr>`;
     const signed = v => (v > 0 ? `+${won(v)}` : won(v)), state = !ck.begun ? '지난달 잔고를 적어 주세요' : !ck.full ? `${mon} 잔고를 적어 주세요` : ck.ok ? '✓ 잔고가 맞습니다' : `차이 ${signed(ck.diff)}원`;
     const kpi = (t, v, c, id = '') => `<div class="${c}"><dt>${t}</dt><dd${id ? ` id="${id}"` : ''}>${v}</dd></div>`, link = (u, t) => `<a class="btn" href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
-    painting = true; view.innerHTML = `<div class="biz"><div class="bzBar"><h2>손익관리</h2><input type="month" id="bzYm" aria-label="달" value="${ym}"><button type="button" class="bzPic" id="bzBoss" data-act="bzBoss" aria-pressed="${solo}">${solo ? '✓ 관리자 제외' : '관리자 제외'}</button><button type="button" data-act="bzXl">엑셀 저장</button><span class="gap"></span>${link('https://www.hometax.go.kr/', '홈택스')}${link('https://www.wetax.go.kr/', '위택스')}<button type="button" data-act="bzBolta">볼타 설정</button><button type="button" id="bzPhone" data-act="bzPhone" aria-pressed="${!!bk().phone}">${bk().phone ? '✓ 휴대폰에서 보기' : '휴대폰에서 보기'}</button></div>${B.tidy(bk()) ? '<p class="bzOld"><b>예전 엑셀에서 옮긴 매출이 남아 있어 합계가 맞지 않을 수 있습니다.</b> <button type="button" class="main" data-act="bzTidy">비용만 남기고 정리</button></p>' : ''}
-<dl class="bzKpi">${kpi(`${mon} 매출`, `${won(m.sales)}원`, 'g1')}${kpi('비용', `${won(m.cost)}원`, 'g2')}${kpi('순이익', `<span${m.profit < 0 ? ' class="minus"' : ''}>${won(m.profit)}원</span>`, 'g3')}${kpi('통장 맞추기', state, ck.begun && ck.full && !ck.ok ? 'g4 bad' : 'g4', 'bzState')}</dl>
+    painting = true; view.innerHTML = `<div class="biz"><div class="bzBar"><h2>손익관리</h2><input type="month" id="bzYm" aria-label="달" value="${ym}"><button type="button" class="bzPic" id="bzBoss" data-act="bzBoss" aria-pressed="${solo}">${solo ? '✓ 관리자 제외' : '관리자 제외'}</button><button type="button" data-act="bzXl">엑셀 저장</button><span class="gap"></span>${link('https://www.hometax.go.kr/', '홈택스')}${link('https://www.wetax.go.kr/', '위택스')}<button type="button" data-act="bzBolta">볼타 설정</button><button type="button" id="bzPhone" data-act="bzPhone" aria-pressed="${!!bk().phone}">${bk().phone ? '✓ 휴대폰에서 보기' : '휴대폰에서 보기'}</button></div>
+<dl class="bzKpi">${kpi(`${mon} 매출`, `${won(m.sales)}원`, 'g1')}${kpi('비용', `${won(m.cost)}원`, 'g2')}${kpi('순이익', `<span${m.profit < 0 ? ' class="minus"' : ''}>${won(m.profit)}원</span>`, 'g3')}${kpi(`${year}년 연간 매출`, `${won(y.all.sales)}원<small>순이익 ${won(y.all.profit)}원</small>`, 'g6', 'bzYearSum')}${kpi('통장 맞추기', state, ck.begun && ck.full && !ck.ok ? 'g4 bad' : 'g4', 'bzState')}</dl>
 <div class="bizTop"><section class="g1" id="bzPeople">${head(`${mon} 담당자별 매출현황`, '<button type="button" data-act="bzMan">사람 추가</button>')}
-${grid(['담당자', '>거래내역', '>매출입력', '>합계', '메모', '그래프'], [...st.map(q => { const t = q.name || '관리자', cell = (k, v, n, o) => inp('man', q.name, k, v, `${t} ${n}`, o); return `<tr><td><b>${esc(t)}</b></td>${r(`${won(q.deals)}${q.count ? ` <small>(${q.count}건)</small>` : ''}`)}${r(cell('sales', raw.man?.[q.name]?.sales, '매출입력(원)', { won: 1 }) + (q.hopes ? `<small>+ 계약 ${q.hopes}건 ${won(q.hope)}</small>` : ''))}${r(`<b>${won(q.sales)}</b>`)}<td class="bzNote">${cell('memo', q.memo, '메모', { hint: '메모' })}</td><td><div class="row"><button type="button" class="bzPic" id="bzPic-${esc(q.name)}" data-act="bzPic" data-id="${esc(q.name)}" aria-pressed="${pic.has(q.name)}" aria-label="${esc(t)} 그래프에 ${pic.has(q.name) ? '넣음' : '추가'}">${pic.has(q.name) ? '✓ 넣음' : '추가'}</button>${(b.extra || []).includes(q.name) && !crew().includes(q.name) ? btn('bzGone', esc(q.name), '빼기') : ''}</div></td></tr>`; }), `<tr class="sum"><td><b>합계</b></td>${r(won(all('deals')))}${r(won(all('typed') + all('hope')))}${r(won(all('sales')))}<td></td><td></td></tr>`], '')}
-${m.typed ? '<p class="help">이 달은 예전 엑셀에서 옮긴 매출이 있어, 담당자별 매출은 손익에 더하지 않고 나눠 보기만 합니다.</p>' : ''}${fold('h1', '적는 방법', '<p class="help">거래내역에 넣은 매출은 저절로 나옵니다. 거래내역에 없는 매출만 ‘매출입력’에 적으세요. 계약관리의 ‘매출기재’에 적은 금액은 칸 아래에 나오고 저절로 더해지니 다시 적지 마세요. 그 계약을 거래내역으로 가져오면 거래내역 쪽으로 옮겨집니다.</p>')}</section>
-<section class="g1" id="bzGraph">${head(`${ym.slice(0, 4)}년 담당자별 매출 그래프`, pic.size ? '<button type="button" data-act="bzShot">그래프 저장</button>' : '')}
-${pic.size ? `<div class="bzChart">${chart()}<div class="bzTip" hidden></div></div>${fold('num', '숫자로 보기', grid(['담당자', ...Array.from({ length: 12 }, (_, i) => `>${i + 1}월`), '>합계'], series().map(q => `<tr><td><b>${esc(q.name)}</b></td>${q.v.map(v => r(won(v.sales))).join('')}${r(`<b>${won(q.sum)}</b>`)}</tr>`), ''))}` : '<p>매출현황 표에서 그래프 ‘추가’를 누른 사람만 나옵니다.</p>'}</section>
+${grid(['담당자', '>거래내역', '>매출입력', '>합계', '메모', '그래프'], [...st.map(q => { const t = q.name || '관리자', cell = (k, v, n, o) => inp('man', q.name, k, v, `${t} ${n}`, o); return `<tr><td><b>${esc(t)}</b>${q.boss && q.name ? '<small>관리자</small>' : ''}</td>${r(`${won(q.deals)}${q.count ? ` <small>(${q.count}건)</small>` : ''}`)}${r(cell('sales', raw.man?.[q.name]?.sales, '매출입력(원)', { won: 1, hint: q.hopes ? won(q.hope) : '' }) + (q.hopes ? `<small>${String(raw.man?.[q.name]?.sales ?? '') === '' ? `계약 ${q.hopes}건` : `직접 입력 (계약 ${q.hopes}건은 ${won(q.hope)})`}</small>` : ''))}${r(`<b>${won(q.sales)}</b>`)}<td class="bzNote">${cell('memo', q.memo, '메모', { hint: '메모' })}</td><td><div class="row"><button type="button" class="bzPic" id="bzPic-${esc(q.name)}" data-act="bzPic" data-id="${esc(q.name)}" aria-pressed="${pic.has(q.name)}" aria-label="${esc(t)} 그래프에 ${pic.has(q.name) ? '넣음' : '추가'}">${pic.has(q.name) ? '✓ 넣음' : '추가'}</button>${(b.extra || []).includes(q.name) && !crew().includes(q.name) ? btn('bzGone', esc(q.name), '빼기') : ''}</div></td></tr>`; }), `<tr class="sum"><td><b>합계</b></td>${r(won(all('deals')))}${r(won(all('input')))}${r(won(all('sales')))}<td></td><td></td></tr>`], '')}
+${fold('h1', '적는 방법', '<p class="help">거래내역에 넣은 매출은 저절로 나옵니다. 계약관리의 ‘매출기재’에 적은 금액은 ‘매출입력’에 저절로 나옵니다. 다르게 셀 때만 금액을 적으세요. 적은 금액이 계약 금액 대신 쓰이고, 지우면 계약 금액으로 돌아갑니다. 계약을 거래내역으로 가져오면 거래내역 쪽으로 옮겨집니다. 관리자 권한이 있는 사람은 관리자로 보아 지급액이 없습니다.</p>')}</section>
+<section class="g1" id="bzGraph">${head(`${ym.slice(0, 4)}년 담당자별 매출 그래프`, graph ? '<button type="button" data-act="bzShot">그래프 저장</button>' : '')}
+${graph ? `<div class="bzChart">${chart()}<div class="bzTip" hidden></div></div>${`${pic.size ? '' : '<p class="help">매출이 있는 사람이 모두 나옵니다. 매출현황에서 ‘추가’를 누르면 고른 사람만 나옵니다.</p>'}` + fold('num', '숫자로 보기', grid(['담당자', ...Array.from({ length: 12 }, (_, i) => `>${i + 1}월`), '>합계'], series().map(q => `<tr><td><b>${esc(q.name)}</b></td>${q.v.map(v => r(won(v.sales))).join('')}${r(`<b>${won(q.sum)}</b>`)}</tr>`), ''))}` : '<p>아직 매출이 없습니다.</p>'}</section>
 <section class="g2" id="bzPl">${head(`${mon} 월별 손익계산서`, '<button type="button" data-act="bzMore" data-id="cost">비용 추가</button>')}
 ${grid(['항목', `>${mon}(원)`, '>전월(원)', '>전월비', `비고${live.length > 1 ? ' / 나간 통장' : ''}`], [...m.cats.map(cat), line('매출 합계', m.sales, p.sales, '', 'sum c1'), ...costs, ...(m.dealCost || p.dealCost ? [line('거래에 든 비용', m.dealCost, p.dealCost, '', 'c2')] : []), line('담당자 지급액', m.staff, p.staff, '담당자별 지급의 합계', 'c2'), line('비용 합계', m.cost, p.cost, '', 'sum c2'), line('순이익', m.profit, p.profit, '매출 − 비용', 'sum c3')], '')}
 <label class="bzOne">${mon} 메모 ${inp('memo', 0, 'memo', raw.memo, `${mon} 메모`, {})}</label><p class="help">참고: 매출 속 부가가치세 약 ${won(m.vat)}원, 순이익 5%로 잡은 종합소득세 약 ${won(m.tax)}원. 비용에는 넣지 않았습니다.</p></section>
@@ -240,7 +237,7 @@ ${grid(['계약일', '담당', '거래', '주소와 이름', '잔금일', '만�
 <p class="bzSum">매출 <b>${won(y.all.sales)}원</b> 비용 <b>${won(y.all.cost)}원</b> 순이익 <b>${won(y.all.profit)}원</b></p>
 ${fold('year', '달마다 보기', grid(['달', '>거래', ...B.CATS.map(k => '>' + k), '>매출', '>비용', '>순이익', '>전월비', '>월말 잔고'], [...y.l.slice(0, 6).map((x, i) => yr(`${i + 1}월`, x, i ? y.l[i - 1] : B.month(b, `${year - 1}-12`))), yr('상반기', y.h1, null, 1), ...y.l.slice(6).map((x, i) => yr(`${i + 7}월`, x, y.l[i + 5])), yr('하반기', y.h2, null, 1), yr(`${year}년 합계`, y.all, null, 1)], ''))}
 ${fold('years', '해마다 비교', grid(['연도', '>거래', '>매출', '>비용', '>순이익', '>전년비'], B.years(b, today().slice(0, 4)).map(v => { const a = B.year(b, v).all, q = B.year(b, String(v - 1)).all; return `<tr><td>${v}년</td>${r(a.count)}${r(won(a.sales))}${r(won(a.cost))}${r(`<b>${won(a.profit)}</b>`)}${r(B.ratio(a.profit, q.profit))}</tr>`; }), ''))}</section>
-<p class="help">손익 자료는 이 PC에 저장하고 백업에 들어갑니다. ${bk().phone ? '휴대폰에서 볼 합계는 서버에도 있습니다.' : '서버로는 보내지 않습니다.'} ${b.by === 'rest' ? '잔금일' : '계약일'}이 든 달의 매출로 셉니다.${bk().old ? ' <button type="button" data-act="bzUndo">예전 엑셀 정리 되돌리기</button>' : ''}</p></div>`; painting = false;
+<p class="help">손익 자료는 이 PC에 저장하고 백업에 들어갑니다. ${bk().phone ? '휴대폰에서 볼 합계는 서버에도 있습니다.' : '서버로는 보내지 않습니다.'} ${b.by === 'rest' ? '잔금일' : '계약일'}이 든 달의 매출로 셉니다.</p></div>`; painting = false;
   }
 
   // ---------- 입력 ----------
@@ -283,7 +280,7 @@ ${fold('years', '해마다 비교', grid(['연도', '>거래', '>매출', '>비�
   async function excel() {
     const b = view1(), m = B.month(b, ym), p = B.month(b, B.prev(ym)), y = B.year(b, year), ck = B.check(full(), ym), rows = y.l.flatMap(x => x.rows), line = (k, a, c, memo = '') => [k, a, c, B.ratio(a, c), memo];
     const t = await Gate.excel({ what: `손익 ${year}년`, file: `손익_${ym}`, sheet: { name: `손익계산서 ${ym}`, head: ['항목', '이번 달(원)', '전월(원)', '전월비', '비고'], widths: [24, 16, 16, 10, 40], rows: [...m.cats.map(([k, v], i) => line(k, v, p.cats[i][1])), line('매출 합계', m.sales, p.sales), ...m.fixed.map(x => line(x.k, x.amt, p.fixed.filter(q => q.k === x.k).reduce((a, q) => a + q.amt, 0), x.memo)), line('거래에 든 비용', m.dealCost, p.dealCost), ...Object.entries(m.by).map(([k, v]) => line(`담당자 지급 ${k}`, v, p.by[k] || 0)), line('비용 합계', m.cost, p.cost), line('순이익', m.profit, p.profit), ...[...new Map([...m.banks, ...p.banks].map(x => [x.id, x.name]))].map(([k, t]) => [`월말 잔고 ${t}`, ...[m, p].map(q => q.banks.find(x => x.id === k)?.amt ?? ''), '', '']), ['월말 잔고 합계', m.balance ?? '', p.balance ?? '', '', m.memo], ['있어야 할 잔고', ck.begun ? ck.want : '', '', '', `지난달 잔고 ${won(ck.start)} + 들어온 돈 ${won(ck.in)} − 나간 돈 ${won(ck.out)}`], ['차이', ck.begun && ck.full ? ck.diff : '', '', '', '']] },
-      more: [{ name: `담당자별 ${ym}`, head: ['담당자', '거래', '거래내역 매출', '매출입력', '매출 합계', '메모', '지급율(%)', '담당자 지급액', '원천징수율(%)', '원천징수 소득세', '지방소득세', '실지급액', '계좌'], widths: [14, 8, 16, 16, 16, 30, 10, 16, 14, 16, 14, 16, 36], rows: B.staff(b, m, seats(b)).map(x => [x.name || '관리자', x.count, x.deals, x.typed + x.hope, x.sales, x.memo, x.name ? x.pct : '', x.pay, x.on ? x.wh : 0, x.on ? x.tax : 0, x.on ? x.local : 0, x.get, acct(x.name)]) },
+      more: [{ name: `담당자별 ${ym}`, head: ['담당자', '거래', '거래내역 매출', '매출입력', '매출 합계', '메모', '지급율(%)', '담당자 지급액', '원천징수율(%)', '원천징수 소득세', '지방소득세', '실지급액', '계좌'], widths: [14, 8, 16, 16, 16, 30, 10, 16, 14, 16, 14, 16, 36], rows: B.staff(b, m, seats(b)).map(x => [x.name || '관리자', x.count, x.deals, x.input, x.sales, x.memo, x.boss ? '' : x.pct, x.pay, x.on ? x.wh : 0, x.on ? x.tax : 0, x.on ? x.local : 0, x.get, acct(x.name)]) },
         { name: `연도별 ${year}`, head: ['달', '거래', ...B.CATS, '매출', '비용', '순이익', '월말 잔고'], widths: [12, 8, ...B.CATS.map(() => 16), 16, 16, 16, 16], rows: [...y.l.map((x, i) => [`${i + 1}월`, x]), ['상반기', y.h1], ['하반기', y.h2], ['합계', y.all]].map(([k, x]) => [k, x.count, ...x.cats.map(c => c[1]), x.sales, x.cost, x.profit, x.balance ?? '']) },
         { name: `거래내역 ${year}`, head: ['계약일', '담당자', '구분', '거래', '중개', '주소', '매도인·임대인', '매수인·임차인', '잔금일', '계약기간(개월)', '만기일', '잔여(일)', '금액', '월세', '거래신고일', '매출', '비용', '실매출', '공급금액', '부가세', '담당자 %', '담당자 지급액', '회사 몫', '영수처리', '입금확인', '비고'], widths: [12, 10, 12, 8, 10, 36, 14, 14, 12, 10, 12, 10, 16, 14, 12, 14, 12, 14, 14, 12, 8, 14, 14, 12, 10, 30],
           rows: rows.map(({ d, ...x }) => { const e = B.ends(d); return [d.date, d.staff || '관리자', B.catOf(d.cat), d.trade, d.side, d.addr, d.a, d.b, d.rest, d.term, e, B.leftDays(e, today()) ?? '', B.n(d.amount) || '', B.n(d.rent) || '', d.report, x.sales, x.cost, x.net, x.supply, x.vat, x.pct, x.staff, x.office, d.bill, d.paid, d.memo].map(v => v ?? ''); }) }] });
@@ -302,8 +299,6 @@ ${fold('years', '해마다 비교', grid(['연도', '>거래', '>매출', '>비�
     if (a === 'bzShot') return shot();
     if (a === 'bzBoss') { bk().noBoss = !bk().noBoss; await save(); again(); return say(bk().noBoss ? '매출, 비용, 담당자별, 그래프에서 관리자를 뺐습니다. 통장 맞추기는 모두 넣어 계산합니다.' : '관리자를 넣어 봅니다.'); }
     if (a === 'bzPhone') return phone();
-    if (a === 'bzTidy') return tidy();
-    if (a === 'bzUndo') return undo();
     if (a === 'bzBolta') return Bolta.setup();
     if (a === 'bzBill') { if (await Bolta.open(d)) { await save(); if (tab === 'biz') paint(); } return; }
     if (a === 'bzCopy') { await navigator.clipboard.writeText(id); return say('계좌번호를 복사했습니다.'); }
@@ -321,7 +316,7 @@ ${fold('years', '해마다 비교', grid(['연도', '>거래', '>매출', '>비�
     await lifted(); if (tab !== 'biz' || !i.isConnected) return; const key = document.activeElement?.id; paint(); if (key) document.getElementById(key)?.focus({ preventScroll: true });
     say(bad ? `${wh ? '원천징수율' : '지급율'}은 0부터 ${top}까지 숫자로 넣어 주세요. 저장하지 않았습니다.` : wh ? (v !== '' && +v === 0 ? `${name} 님은 ${mt(ym)}부터 원천징수하지 않습니다.` : `${name} 님의 지급액에서 ${mt(ym)}부터 ${v === '' ? 3.3 : +v}%를 뗍니다.`) : v === '' ? `${name} 님은 ${mt(ym)}부터 기본 비율 ${bk().rate}%입니다.` : `${name} 님의 지급율은 ${mt(ym)}부터 ${+v}%입니다.`);
   }
-  const start = () => { view.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k && e.target.isConnected) opened[e.target.open ? 'add' : 'delete'](k); }, true); addEventListener('pointerdown', () => { down = true; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { down = false; }, true); view.addEventListener('change', e => { const v = e.target.value; if (e.target.classList.contains('bzRate')) return void rate(e.target); if (e.target.classList.contains('bzIn')) return void commit(e.target); if (e.target.id === 'bzYm') { if (!/^20\d\d-\d\d$/.test(v)) return; ym = v; } else if (e.target.id === 'bzYear') year = v; else return; const k = e.target.id; paint(); $('#' + k).focus({ preventScroll: true }); });
+  const start = () => { view.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k && e.target.isConnected) opened[e.target.open ? 'add' : 'delete'](k); }, true); addEventListener('pointerdown', () => { down = true; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { down = false; }, true); view.addEventListener('change', e => { const v = e.target.value; if (e.target.classList.contains('bzRate')) return void rate(e.target); if (e.target.classList.contains('bzIn')) return void commit(e.target); if (e.target.id === 'bzYm') { if (!/^20\d\d-\d\d$/.test(v)) return; ym = v; year = v.slice(0, 4); } else if (e.target.id === 'bzYear') year = v; else return; const k = e.target.id; paint(); $('#' + k).focus({ preventScroll: true }); });
     view.addEventListener('focusout', e => { if (e.target.classList?.contains('bzIn') && e.target.tagName === 'INPUT') commit(e.target); });
     view.addEventListener('input', e => { const i = e.target; if (i.classList.contains('bzWon') && /^-?[\d,]+$/.test(i.value) && i.selectionStart === i.value.length) i.value = B.n(i.value).toLocaleString('ko-KR'); });
     view.addEventListener('pointermove', e => { const box = view.querySelector('.bzTip'); if (!box) return; const t = e.target.dataset?.tip; box.hidden = !t; if (!t) return; box.textContent = t.replaceAll('|', '\n'); const q = box.parentElement.getBoundingClientRect(), w = box.offsetWidth; box.style.left = `${Math.max(0, Math.min(e.clientX - q.left + 14, q.width - w))}px`; box.style.top = `${e.clientY - q.top + 16}px`; });

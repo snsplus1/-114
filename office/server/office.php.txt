@@ -37,13 +37,13 @@ const GUARD = "<?php http_response_code(404); exit; ?>\n";
 // 여러 매물 지도의 동작. 가까운 매물은 묶어 건수로 보이고, 좌표가 없는 매물은 주소로 찾아 프로그램에 알려 준다
 const PINS = <<<'JS'
 (function(){
-var P=[],M=[],V=[],map=null,moved=false,sel='',turn=0,W={},box=document.getElementById('box'),post=function(d){d.seven='pins';parent.postMessage(d,'*')};
+var P=[],M=[],V=[],T=function(c,o,a){return '#'+[1,3,5].map(function(i){return ('0'+Math.round(parseInt(c.substr(i,2),16)*a+parseInt(o.substr(i,2),16)*(1-a)).toString(16)).slice(-2)}).join('')},map=null,moved=false,sel='',turn=0,W={},box=document.getElementById('box'),post=function(d){d.seven='pins';parent.postMessage(d,'*')};
 if(!window.naver||!naver.maps||!naver.maps.Map)return post({error:'load'});
 var N=naver.maps,LL=function(p){return new N.LatLng(p.y,p.x)},h=function(t){return String(t).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})};
 function start(){if(map)return;map=new N.Map(box,{center:new N.LatLng(37.5444,127.0557),zoom:14,minZoom:6,zoomControl:true,zoomControlOptions:{position:N.Position.RIGHT_TOP}});N.Event.addListener(map,'idle',seen);['pointerdown','wheel','touchstart'].forEach(function(k){box.addEventListener(k,function(){moved=true},{capture:true,passive:true})})}
 function edge(){var b=map.getBounds(),s=b.getSW(),n=b.getNE();return [s.lng(),s.lat(),n.lng(),n.lat()]}
 function seen(){draw();post({box:edge()})}
-var pen=document.createElement('canvas').getContext('2d'),wide={},big=function(t){if(!wide[t]){pen.font='700 13px "Malgun Gothic",sans-serif';wide[t]=Math.ceil(pen.measureText(t).width)+18}return wide[t]};
+var pen=document.createElement('canvas').getContext('2d'),wide={},big=function(t){if(!wide[t]){pen.font='700 13px "Malgun Gothic",sans-serif';wide[t]=Math.ceil(pen.measureText(t).width)+21}return wide[t]};
 // 가까이 보면 말풍선을 묶지 않고, 제자리에서 가까운 빈 곳으로 조금씩 옮겨 겹치지 않게 놓는다. 옮긴 것은 실제 위치와 선으로 잇는다
 var OFF=[];for(var ax=-8;ax<=8;ax++)for(var ay=-13;ay<=13;ay++)OFF.push([ax*26,ay*15]);OFF.sort(function(m,n){return m[0]*m[0]+m[1]*m[1]*1.6-n[0]*n[0]-n[1]*n[1]*1.6});
 function draw(){
@@ -67,7 +67,7 @@ function draw(){
   var on=p.id===sel,c=/^#[0-9a-f]{6}$/i.test(p.c||'')?p.c:p.k==='월세'?'#0b6b4f':p.k==='전세'?'#7a4300':'#1a4fb8',ty=best.y-7-g.h/2,len=Math.sqrt(best.x*best.x+ty*ty),far=best.x||best.y;
   V.push({p:p,c:c,dx:best.x,dy:best.y,w:g.w,h:g.h});
   M.push(new N.Marker({position:LL(p),map:map,clickable:false,zIndex:1,icon:{content:(far?'<i class="ln" style="width:'+len+'px;transform:rotate('+Math.atan2(ty,best.x)+'rad);background:'+c+'"></i>':'')+'<i class="dt" style="background:'+c+'"></i>',anchor:new N.Point(0,0)}}));
-  var m=new N.Marker({position:LL(p),map:map,zIndex:on?999:10,icon:{content:'<div class="pin'+(on?' on':'')+'" style="left:'+(best.x-g.w/2)+'px;top:'+(best.y-7-g.h)+'px;width:'+g.w+'px;height:'+g.h+'px;background:'+c+'">'+(p.s?'★ ':'')+h(p.t)+(p.e?'<b>'+h(p.e)+'</b>':'')+'</div>',anchor:new N.Point(0,0)}});
+  var m=new N.Marker({position:LL(p),map:map,zIndex:on?999:10,icon:{content:'<div class="pin'+(on?' on':'')+'" style="left:'+(best.x-g.w/2)+'px;top:'+(best.y-7-g.h)+'px;width:'+g.w+'px;height:'+g.h+'px;background:'+T(c,'#ffffff',.13)+';color:'+T(c,'#14181f',.7)+';border-color:'+T(c,'#ffffff',.55)+';border-left-color:'+c+'">'+(p.s?'★ ':'')+h(p.t)+(p.e?'<b>'+h(p.e)+'</b>':'')+'</div>',anchor:new N.Point(0,0)}});
   N.Event.addListener(m,'click',function(){sel=p.id;draw();post({pick:[p.id]})});M.push(m)})}
 // 지금 보이는 지도를 그림으로 만든다. 지도 조각은 두 배로 또렷한 것을 받아 쓰고, 말풍선은 다시 그린다
 function shot(){
@@ -80,7 +80,7 @@ function shot(){
   g.textAlign='center';g.textBaseline='middle';
   V.forEach(function(v){if(v.n)return;var o=at(v.p);g.strokeStyle=g.fillStyle=v.c;g.lineWidth=2;if(v.dx||v.dy){g.globalAlpha=.75;g.beginPath();g.moveTo(o[0],o[1]);g.lineTo(o[0]+v.dx,o[1]+v.dy-7-v.h/2);g.stroke();g.globalAlpha=1}g.beginPath();g.arc(o[0],o[1],3.5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1;g.stroke()});
   V.forEach(function(v){var o=at(v.n?v:v.p);if(v.n){g.fillStyle='#10243e';g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(o[0],o[1],v.s/2-1,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='700 '+(v.n<50?15:17)+'px '+F;g.fillText(v.n,o[0],o[1]+1);return}
-   var x=o[0]+v.dx-v.w/2,y=o[1]+v.dy-7-v.h;g.save();rr(x,y,v.w,v.h,6);g.fillStyle=v.c;g.fill();if(v.p.e){g.clip();g.fillStyle='#000';g.fillRect(x,y+24,v.w,v.h)}g.restore();rr(x,y,v.w,v.h,6);g.strokeStyle='#fff';g.lineWidth=1;g.stroke();g.fillStyle='#fff';g.font='700 13px '+F;g.fillText((v.p.s?'★ ':'')+v.p.t.replace(/^✓ /,''),o[0]+v.dx,y+13);if(v.p.e){g.font='700 12px '+F;g.fillText(v.p.e,o[0]+v.dx,y+33)}});
+   var x=o[0]+v.dx-v.w/2,y=o[1]+v.dy-7-v.h;g.save();rr(x,y,v.w,v.h,6);g.fillStyle=T(v.c,'#ffffff',.13);g.fill();g.clip();g.fillStyle=v.c;g.fillRect(x,y,5,v.h);if(v.p.e){g.fillStyle='#000';g.fillRect(x+5,y+24,v.w,v.h)}g.restore();rr(x,y,v.w,v.h,6);g.strokeStyle=T(v.c,'#ffffff',.55);g.lineWidth=1;g.stroke();g.fillStyle=T(v.c,'#14181f',.7);g.font='700 13px '+F;g.fillText((v.p.s?'★ ':'')+v.p.t.replace(/^✓ /,''),o[0]+v.dx+2,y+13);if(v.p.e){g.fillStyle='#fff';g.font='700 12px '+F;g.fillText(v.p.e,o[0]+v.dx+2,y+33)}});
   g.font='700 13px '+F;g.lineWidth=3;g.strokeStyle='#fff';g.textAlign='left';g.strokeText('© NAVER Corp.',10,H2-14);g.fillStyle='#222';g.fillText('© NAVER Corp.',10,H2-14);
   return new Promise(function(ok,no){cv.toBlob(function(b){b?b.arrayBuffer().then(ok,no):no()},'image/png')})}).then(function(b){post({shot:b})}).catch(function(){post({shot:0})})}
 var again=0;addEventListener('resize',function(){clearTimeout(again);again=setTimeout(function(){if(!map)return;if(map.autoResize)map.autoResize();seen()},150)});
@@ -168,7 +168,7 @@ JS;
     $id = secret_open(read_file(path('list', office_id(TOKEN)))['keys'] ?? '')['nid'] ?? '';
     header("Content-Security-Policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self' chrome-extension:");
     if ($k === 'pins') { // 여러 매물을 올리는 지도. 매물은 이 화면을 띄운 프로그램이 넘기고, 서버는 매물을 싣지 않는다
-        echo $head . '<title>매물 지도</title><style>.pin{position:absolute;box-sizing:border-box;padding:3px 0 0;border:1px solid #fff;border-radius:6px;color:#fff;font:700 13px/18px "Malgun Gothic",sans-serif;text-align:center;white-space:nowrap;overflow:hidden;box-shadow:0 1px 4px #0008;cursor:pointer}.pin b{display:block;margin-top:2px;background:#000;color:#fff;font-size:12px;line-height:18px}.grp{position:absolute;box-sizing:border-box;display:grid;place-items:center;border:3px solid #fff;border-radius:50%;background:#10243e;color:#fff;font:700 15px/1 "Malgun Gothic",sans-serif;box-shadow:0 1px 5px #0009;cursor:pointer}.pin.on{outline:3px solid #ffd60a;box-shadow:0 0 0 5px #14181f}.dt{position:absolute;left:-4px;top:-4px;width:6px;height:6px;border:1px solid #fff;border-radius:50%}.ln{position:absolute;left:0;top:-1px;height:2px;transform-origin:0 50%;opacity:.75;pointer-events:none}</style><div id="box"></div>'
+        echo $head . '<title>매물 지도</title><style>.pin{position:absolute;box-sizing:border-box;padding:3px 0 0;border:1px solid;border-left-width:5px;border-radius:6px;font:700 13px/18px "Malgun Gothic",sans-serif;text-align:center;white-space:nowrap;overflow:hidden;box-shadow:0 1px 4px #0008;cursor:pointer}.pin b{display:block;margin-top:2px;background:#000;color:#fff;font-size:12px;line-height:18px}.grp{position:absolute;box-sizing:border-box;display:grid;place-items:center;border:3px solid #fff;border-radius:50%;background:#10243e;color:#fff;font:700 15px/1 "Malgun Gothic",sans-serif;box-shadow:0 1px 5px #0009;cursor:pointer}.pin.on{outline:3px solid #ffd60a;box-shadow:0 0 0 5px #14181f}.dt{position:absolute;left:-4px;top:-4px;width:6px;height:6px;border:1px solid #fff;border-radius:50%}.ln{position:absolute;left:0;top:-1px;height:2px;transform-origin:0 50%;opacity:.75;pointer-events:none}</style><div id="box"></div>'
             . '<script>window.navermap_authFailure=function(){parent.postMessage({seven:"pins",error:"auth"},"*")}</script>' . ($id === '' ? '' : '<script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' . rawurlencode($id) . '&submodules=geocoder"></script>') . '<script>' . PINS . '</script></html>';
         exit;
     }
