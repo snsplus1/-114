@@ -1,7 +1,9 @@
 const $ = s => document.querySelector(s), esc = RankCore.esc, F = Forms, view = $('#view');
 const DB = { props: [], clients: [], contracts: [], shop: {}, clauses: [], calls: [], books: {} };
 const say = t => { const m = $('#msg'); m.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => { m.textContent = ''; }, 6000); };
-const persist = async k => { await Gate.set('biz_' + k, DB[k]); if (k === 'shop') Look.title(DB.shop.brand); if (['calls', 'clients'].includes(k)) { CallUI.count(); Team.soon(); } if (k === 'contracts') { WorkUI.sync().catch(() => {}); Deals.soon(); Firm.soon(); } if (k === 'props') Share.soon(); if (k !== 'calls' && Gate.me?.consent) await Gate.set('copyDirty', Date.now()); };
+// biz_books에는 손익과 함께 통화·고객을 서버와 맞춘 자리(calls, clients)도 들어 있다. 손익을 저장할 때 옛 자리로 되돌리지 않는다
+const booksNow = async () => { const { calls, clients } = (await Gate.get('biz_books')) || {}; return { ...DB.books, calls, clients }; };
+const persist = async k => { await Gate.set('biz_' + k, k === 'books' && Gate.LIVE ? await booksNow() : DB[k]); if (k === 'shop') Look.title(DB.shop.brand); if (['calls', 'clients'].includes(k)) { CallUI.count(); Team.soon(); } if (k === 'contracts') { WorkUI.sync().catch(() => {}); Deals.soon(); Firm.soon(); } if (k === 'props') Share.soon(); if (k !== 'calls' && Gate.me?.consent) await Gate.set('copyDirty', Date.now()); };
 const office1 = () => ({ ...DB.shop, hosted: !!Gate.me?.consent }); // 서버에 사본을 두면 동의서에도 알린다
 /* 서버에 둘 사본. 지도에서 다시 받을 수 있는 원본은 빼고 상세 설명만 넣는다.
    저장한 특약과 네이버에서 읽은 매물은 그 내용까지 동의했을 때만 shop.extra에 넣는다. 서버는 shop을 그대로 보관하므로 서버 파일을 바꾸지 않아도 된다 */

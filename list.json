@@ -153,13 +153,13 @@
    "dir": "office",
    "folder": "중개업 프로그램",
    "id": "lledlcopiflhpcmcicliebimdgebbgmh",
-   "version": "2.34.0",
+   "version": "2.35.0",
    "files": {
     "app.js": "c55c576166b4da013897ef831bdc34d25ba6cdb049d487d2ed9a71e9565b6785",
     "atlas.js": "db1345467925d1393befb4827af44040083833ebab6922576db803c82f256e0f",
     "background.js": "264e256c5d538a9d500bd157f5ebf779e4f2158c4cabe408ad8a3fa4c2f7d4d2",
     "backup.js": "58d11ef07aee9da6b0e4edf1729f63861bbfaedd8a86104076b56745a9fca2e5",
-    "biz.js": "f0252397370ee34daa55d6201bd3e7a95623506b2617ae4de46eb853ad938bfd",
+    "biz.js": "85c3db42049d6d1c8791ded7a86661e8038e9c3ab40fb96e49ecafddc9246cf8",
     "calls-ui.js": "862a890fe53112b5218e739e9945fd41f33c42919a5b63d225327c97376e756a",
     "calls.js": "2ae62da907559ac1622db13cbcf2f39de1bb41ccf86ecd84bb7484b777452993",
     "core.js": "21630cad32778fd525f8853b2c7492a1b2dbc82eaf90cd3a51d811b52f3734c6",
@@ -176,7 +176,7 @@
     "many.js": "6352e2d795cd1d5e101e5b0730caa9141be11a3d15988bbc530d33a16d16797c",
     "map.js": "aa20ed89d22ace3c84cbea3e7d39440dd80afbb1643f64337867bcf5d3d83a5e",
     "office-core.js": "c4534d1a4fb1e75a780bb210f55edf92871b0c4598ee817402d1b355ba143dd6",
-    "office.js": "07655fcec46c80b0e70c49ba5ccbc56a2ee9ac488da48734b88ad70931f6f5c9",
+    "office.js": "206821e697e9c0eb54135a227fd62450898b77ee6f36785fabf7735080810fbf",
     "paper.js": "80886c9e06c9a8f35e8a0ce17948f5394f12b2a27f3eaafe062ff44fd633d3da",
     "photos.js": "cda1a42b910520d665412dadaf1f2beb53aca81902c6293bd07ab0c5fc935958",
     "pledge.js": "790cfb8da974143907ee7fc065894121eb3492de4075d8d820257f6ff280ef18",
@@ -195,8 +195,8 @@
     "office.html": "3c0833885c2994cb10ff21e696c2712363d03bb73103961dd69dd47df815c593",
     "app.css": "4d506683dfa981e5411d1be97e51e2458bb46290a54a232bcba483ad8bc0cb4d",
     "look.css": "ca34e28abc19b7cfb94a44729f5636c2301cdd8c9d96ec042079048680174db5",
-    "office.css": "f2f669610572dcde1897d0c600344f9589f7f9e5befc4aa7087f00d2c06d5652",
-    "manifest.json": "c6e750bb47f6c2c6fd6022386654e2324bf0b9e717289a11fdc0085851cf54f6",
+    "office.css": "e575a930a608512d8eb60639f7ed0ad0cdcad9b7190ba2e38a8a35d9aa1e20a1",
+    "manifest.json": "85fa04d30685a4c5eefda455c691392d5fbaa64976642f1e5044324a4ebb9135",
     "icons/128.png": "dc140a4b48d925bf49bf232ae4dfaf8ee103ebeb9366e3bc834634a739b23cce",
     "icons/16.png": "535aa5bb3074b3651cc0a77f2e889c9bcc97b90e803bf6b23fb9ec7cee9c28c8",
     "icons/48.png": "c385d7c5a42e3cbd3e8b69fa53f90f57a39fc4469a8612c0858ed7dd7b2a543a",
@@ -224,7 +224,7 @@
     "server/office.php.txt": "c985058fc61c531f0915ee3b811f63d2081932c517c84a1e194e5c7b8604e3cd",
     "server/lease1.png": "f1559460d695c0867502a750d96a03b4ef6d6fec37a6217600d181aa09fa5949",
     "server/sale1.png": "df6d8c1e1e339bb52ee67d07e95750534aa308f22c15e774243c04c4c216013b",
-    "files.json": "aacfcaa2f2f4fe1db7271857de3a4149c99bc0ef6ad4aa59e668a1caa17bac87"
+    "files.json": "eb1dfc272723f031ea7838ce1ec2c541c9b04e7341b0162dfc7ce842c32baaaf"
    }
   }
  ]
