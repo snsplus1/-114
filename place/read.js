@@ -32,6 +32,6 @@ function readFrame() {
     if (!best || items.length > best.items.length) best = { total: num(box.total), query: /"query":"((?:[^"\\]|\\.)*)"/.exec(k)?.[1] || '', items };
   }
   if (!best) return null;
-  return { kind: 'list', total: best.total, query: best.query, items: best.items.map((i, n) => ({ rank: n + 1, id: String(i.id), name: i.name, category: i.category || '', visitor: num(i.visitorReviewCount), blog: num(i.blogCafeReviewCount), photos: num(i.imageCount) })) };
+  return { kind: 'list', total: best.total, query: best.query, items: best.items.map((i, n) => ({ rank: n + 1, id: String(i.id), name: i.name, category: i.category || '', address: [i.fullAddress || i.address, i.roadAddress].filter(x => typeof x === 'string').join(' '), visitor: num(i.visitorReviewCount), blog: num(i.blogCafeReviewCount), photos: num(i.imageCount) })) };
 }
 if (typeof module !== 'undefined') module.exports = readFrame;

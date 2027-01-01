@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4jYGbVMXRmQ17h6ofmw1qxB5Db7vPLlt+AEBH4XCjdu1LRcOdUXCSsEAkKWAvkoVLeS0266WC+wNj79eHo/atRkMupbnluZ8YcwSJI39QvmNztTkwPeo9ydDOdkkloq1ofCKWKMF2u0Sodk806jZWmk1dgqLtS8ID/POwSmeZva1mKojD701I8aQoGDD8DGeAjF9CX0pzrAC1wC0S5wd9Fe2mg+uYOv1HrJCSxNxH8qrNiR4S4sl9R5DSm6f4JuJk0HJ6gy6l8AD1hj/bA/EaJkZ5EdgCXEd7w2IG9YynERRrR3hUhOiQ6iUrrSkuGFztl8bZszkKIUhWMc/Gy8uRQIDAQAB",
   "name": "세븐플레이스 순위추적",
-  "version": "1.0.0",
+  "version": "1.2.3",
   "description": "네이버 지도에서 내 업소의 키워드별 순위와 리뷰 수를 매일 기록하고 카카오톡으로 알려 줍니다.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -17,8 +17,6 @@
     "https://map.naver.com/*",
     "https://*.place.naver.com/*",
     "https://naver.me/*",
-    "https://api.naver.com/*",
-    "https://api.searchad.naver.com/*",
     "https://p.nice314.com/*",
     "https://script.google.com/*",
     "https://script.googleusercontent.com/*"
