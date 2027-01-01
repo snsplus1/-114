@@ -230,10 +230,14 @@ async function linkTalk() {
 /* ---------- 화면에서 부탁하는 것 ---------- */
 async function open() {
   if (ENV.open) return ENV.open();
-  const url = chrome.runtime.getURL('app.html'), [t] = await chrome.tabs.query({ url });
-  if (t) { await chrome.tabs.update(t.id, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); } else await chrome.tabs.create({ url });
+  const url = chrome.runtime.getURL('app.html'), t = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find(x => x.documentUrl?.split(/[?#]/)[0] === url); // tabs 권한이 없으면 주소로는 찾지 못한다
+  if (t) { await chrome.tabs.update(t.tabId, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); } else await chrome.tabs.create({ url });
 }
-if (!ENV.tag && !ENV.demo) chrome.action.onClicked.addListener(open);
+if (!ENV.tag && !ENV.demo) {
+  chrome.action.onClicked.addListener(open);
+  // 세븐매물관리프로그램의 ‘지도 상위노출’ 메뉴를 누르면 이 화면을 연다. 여는 일 말고는 아무것도 해 주지 않는다 (개발 PC에서는 세븐의 확장 번호가 달라 번호로 가리지 않는다)
+  chrome.runtime.onMessageExternal.addListener((m, _, reply) => { if (m?.type !== 'OPEN') return; open().then(() => reply({ ok: true }), () => reply({ error: true })); return true; });
+}
 const idle = async f => { if (busy || (await ses.get('queue')).queue?.length) return { error: '순위를 읽는 중입니다. 끝난 뒤에 다시 눌러 주세요.' }; let r; busy = (async () => { r = await f(); })().finally(() => { busy = null; }); await busy; return r; };
 const DO = {
   register: m => register(m.email), check,

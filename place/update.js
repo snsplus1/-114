@@ -63,7 +63,7 @@ async function show() {
   box.hidden = !u && !broken;
   const ready = u ? u.ready : broken;
   go.style.display = u?.online ? 'none' : '';
-  text.textContent = u?.online ? `지금 ${u.now} → 새 버전 ${u.next}. 세븐프로그램 업데이터를 열어 플레이스 순위추적의 [업데이트]를 누른 뒤, 이 화면을 다시 열어 [지금 적용]을 눌러 주세요. 기록은 그대로 남습니다.`
+  text.textContent = u?.online ? `지금 ${u.now} → 새 버전 ${u.next}. 세븐프로그램 업데이터를 열어 N 지도 상위노출의 [업데이트]를 누른 뒤, 이 화면을 다시 열어 [지금 적용]을 눌러 주세요. 기록은 그대로 남습니다.`
     : u && !u.ready ? `새 버전 ${u.next}의 파일을 받는 중입니다. 잠시 뒤 자동으로 다시 확인합니다.`
     : u ? `지금 ${u.now} → 새 버전 ${u.next}. ${NOTE}` : '파일을 새로 읽어야 합니다. [지금 적용]을 누른 뒤 확장 아이콘을 눌러 다시 열어 주세요.';
   if (ready && busy) text.textContent += ' 지금 하는 작업이 끝나면 누를 수 있습니다.';
