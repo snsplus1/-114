@@ -33,10 +33,12 @@ export async function allowedFor(email) {
   const r = await fetch(USERS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: 'n2m-usage-v1', type: 'list', email }), signal: AbortSignal.timeout(30000) }).then(x => x.json()).catch(() => null);
   return Array.isArray(r?.programs) ? r.programs : null;
 }
-export async function loadMine() {
+// quick: 배경에서 자주 확인할 때. 승인 서버에 묻지 않고 마지막으로 받은 허용 목록을 쓴다.
+export async function loadMine(quick) {
   const all = await loadList(), u = await userOf();
   let names = [];
-  if (u.email) {
+  if (quick && u.email && u.names) names = u.names;
+  else if (u.email) {
     names = await allowedFor(u.email);
     if (names) { if ((await userOf()).email === u.email) await chrome.storage.local.set({ user: { email: u.email, names } }); }
     else if (!(names = u.names)) throw new Error('사용자를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 [다시 확인]을 눌러 주세요.');
@@ -127,8 +129,18 @@ export const state = async () => ({ saved: {}, wait: {}, ...(await chrome.storag
 let queue = Promise.resolve();
 export const patch = f => (queue = queue.then(async () => { const s = await state(); f(s); await chrome.storage.local.set({ state: s }); return s; }));
 
+// 새 버전이 나온 프로그램. 이 업데이터로 넣지 않았어도 크롬에서 쓰고 있으면 함께 센다.
+export async function fresh(list) {
+  const { saved } = await state(), me = chrome.runtime.getManifest().version, all = await chrome.management.getAll();
+  return list.filter(p => {
+    const now = p.id === chrome.runtime.id ? me : saved[p.folder] || all.find(x => x.id === p.id)?.version;
+    return now && newer(p.version, now);
+  });
+}
 export async function badge(list) {
-  const { saved } = await state(), me = chrome.runtime.getManifest().version;
-  const n = list.filter(p => p.id === chrome.runtime.id ? newer(p.version, me) : saved[p.folder] && newer(p.version, saved[p.folder])).length;
-  await chrome.action.setBadgeText({ text: n ? String(n) : '' });
+  const out = await fresh(list);
+  await chrome.action.setBadgeBackgroundColor({ color: '#d5222a' });
+  await chrome.action.setBadgeText({ text: out.length ? String(out.length) : '' });
+  if (!out.length) chrome.notifications.clear('new');
+  return out;
 }

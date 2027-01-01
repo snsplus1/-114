@@ -7,21 +7,21 @@
    "dir": "updater",
    "folder": "세븐업데이터",
    "id": "dhhhniocoefkckligefnfocccepodneo",
-   "version": "1.1.6",
+   "version": "1.1.7",
    "files": {
-    "background.js": "74cf0a486698a7413d0de1e717516668c2186300a4574bc05f83f3d94ac39508",
+    "background.js": "d5eaca5160760b31acf657dbf2e1aded3dc829198e79b6704462ff86ddbbfc05",
     "config.js": "eb130f6720b1030a43aa46171dbbb666493548880b246ab7df1d3c2fe6023e28",
     "guide.js": "4cd5c2c7a138131f308deb2c926560ad137f5245843c2121aaeb59d278dcfdec",
-    "lib.js": "7c84310fbdf8ec4f1a273c719005c6ef22f08177fb77d78c69ad6a65ef3a54f1",
-    "panel.js": "b4cb6b22ebe14d00797a7bea28cc314d687c0caf41acd12030f56342f482ddea",
+    "lib.js": "9143f38b98055da8e0d58b55028872dccc5766076f0ae7ccee0dd72815b9ef08",
+    "panel.js": "2a6378ebda9b65d857012e9b353e7c14f097c7a94a2c09c94ed4451449a2d5c7",
     "panel.html": "09a2d33950e183d683003934e437c814a8761a9f1a8700aba4e3b7d01c886e63",
     "guide.css": "e1f3ab9c92227fd771baa20f3ff34f2912adc416278f948be0c5a13ddc2c53d1",
     "panel.css": "c8cd62a2d7b64d7bfce929900b3d7376bc0ad30f306aca078e9279d6648367fa",
-    "manifest.json": "43b3814dfb14086af6121837078523a2872718f43d3fcdc49b9bc90815f2c758",
+    "manifest.json": "2aeb8b3a34b55d91b751c2b1bfdb878c09c9d9bfb89bfb2a630d20765590ea01",
     "icons/128.png": "3f45cbc48f86114ffd1f5f09855fcb3b700421117611190332df1464f70cff2a",
     "icons/16.png": "cfab61c6e27f9210d5695505278f7fe305f1687105a403dbd20508cce8189d81",
     "icons/48.png": "e0d1e453c9dd20301f4e0468809c1613ad499b4153724c9513f686f49ba58bbc",
-    "files.json": "d6da026c30140a42dd781aaf9b7b9830beb91f076980cb111800099947a618ed"
+    "files.json": "aab1c0d6e15f38f4e221a4a76b5fcba8cc9ba0f63af5e7a688b3e0ad81befe10"
    }
   },
   {

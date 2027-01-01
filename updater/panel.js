@@ -178,5 +178,7 @@ $('ver').textContent = `업데이터 ${me.version}`;
 chrome.storage.onChanged.addListener(() => { if (!busy) draw(); });
 for (const e of ['onInstalled', 'onUninstalled', 'onEnabled', 'onDisabled']) chrome.management[e].addListener(() => { if (!busy) setTimeout(draw, 300); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && Date.now() - last > 600000) $('refresh').click(); });
+// 옆 패널을 계속 열어 둬도 새 버전이 보이게 한다. 안내나 오류를 읽는 중이면 지우지 않는다.
+setInterval(() => { if (!document.hidden && !busy && !$('msg').textContent && $('how').hidden && Date.now() - last > 600000) $('refresh').click(); }, 60000);
 root = await loadRoot().catch(() => null) || null;
 await work(refresh)();
