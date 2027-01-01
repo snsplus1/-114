@@ -181,7 +181,7 @@
    "dir": "office",
    "folder": "중개업 프로그램",
    "id": "lledlcopiflhpcmcicliebimdgebbgmh",
-   "version": "2.39.2",
+   "version": "2.39.3",
    "files": {
     "app.js": "c55c576166b4da013897ef831bdc34d25ba6cdb049d487d2ed9a71e9565b6785",
     "atlas.js": "b68cdbc208cb8365f3b4be55eff188d3701804c2017230fe831396dc9f8c50a3",
@@ -206,7 +206,7 @@
     "many.js": "6352e2d795cd1d5e101e5b0730caa9141be11a3d15988bbc530d33a16d16797c",
     "map.js": "7c632b8ab7a67c1d68eac6595000835cb0a78ab4b66b4da52c05228f45a13545",
     "office-core.js": "f38b9b4b64fe5408ab4f08517737dea21adb33db1aa6beab91221faf9a16dc60",
-    "office.js": "0de2cb4431f27e6a3354677fd5f72a6967203e7779f1eea6012650f0379b8119",
+    "office.js": "92a446aeb7ddfc3600988053245840889ba40d0b23d8f0c5f4e15d6029d5daf8",
     "paper.js": "80886c9e06c9a8f35e8a0ce17948f5394f12b2a27f3eaafe062ff44fd633d3da",
     "photos.js": "079345b8198fa9d76886c085141e1704237ee9698633b45721e3ac8eb4d03c78",
     "pledge.js": "790cfb8da974143907ee7fc065894121eb3492de4075d8d820257f6ff280ef18",
@@ -225,8 +225,8 @@
     "office.html": "a27d9522de884d5399b44454b562d8a68221c676748755398eae759e0d15eb86",
     "app.css": "4d506683dfa981e5411d1be97e51e2458bb46290a54a232bcba483ad8bc0cb4d",
     "look.css": "ca34e28abc19b7cfb94a44729f5636c2301cdd8c9d96ec042079048680174db5",
-    "office.css": "0c096c73d38be3ae89d9040cc0e4f93e5273ca0055d60b28d90ff2e7effb4c3f",
-    "manifest.json": "e20d24835806e22f11518c62c880af25b5120b9da55e9a0e592647f27d13ecc2",
+    "office.css": "0d753175001b5d8259b73c1efdee86d2579e0e87c60fe852ec7f83c457866a76",
+    "manifest.json": "a6cd5754401f94f256cf77a40f09015ddb8e6d8c10b45306f45776e79a4878b7",
     "icons/128.png": "dc140a4b48d925bf49bf232ae4dfaf8ee103ebeb9366e3bc834634a739b23cce",
     "icons/16.png": "535aa5bb3074b3651cc0a77f2e889c9bcc97b90e803bf6b23fb9ec7cee9c28c8",
     "icons/48.png": "c385d7c5a42e3cbd3e8b69fa53f90f57a39fc4469a8612c0858ed7dd7b2a543a",
@@ -268,7 +268,7 @@
     "server/demo1.png": "de94865139a09709b5c54187a12c914917f1277adf89b3efeb5fd1d7559c9e2e",
     "server/lease1.png": "f1559460d695c0867502a750d96a03b4ef6d6fec37a6217600d181aa09fa5949",
     "server/sale1.png": "df6d8c1e1e339bb52ee67d07e95750534aa308f22c15e774243c04c4c216013b",
-    "files.json": "c011054f3d3f10741bea6356870cd8561b59674065e6184c8afc679bdb1130c9"
+    "files.json": "0a9d830bdc2bea24680dff050cd3726e7173d47a315289bad26d5c70f626703c"
    }
   }
  ]

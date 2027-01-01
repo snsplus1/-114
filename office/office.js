@@ -189,7 +189,7 @@ function ordered() {
   return l.map(p => [of(p), p]).sort(([a], [b]) => { if (none(a[0]) || none(b[0])) return none(a[0]) - none(b[0]); for (let i = 0; i < a.length; i++) { const c = typeof a[i] === 'number' ? a[i] - b[i] : a[i].localeCompare(b[i], 'ko', { numeric: true }); if (c) return c * dir; } return 0; }).map(x => x[1]);
 }
 const V = {
-  props: { top: () => Share.html() + Photos.state() + `<p id="getNote" class="help" role="status"${MAP.busy || Feed.warn() ? '' : ' hidden'}>${esc(MAP.busy || Feed.warn())}</p>` + bar(PROP[0][1][0][2], '물건 등록', `<button type="button" data-act="naver">매물번호로 보고서</button><select id="orderBox" aria-label="순서">${Work.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${t}</option>`).join('')}<option value="head" hidden>제목줄 순서</option></select><select id="pyBox" aria-label="전용평">${Atlas.bandOpts(DB.props, pyb)}</select>` + favBox() + '<label class="inline"><input type="checkbox" id="near" checked> 번지순으로 저장</label><button type="button" data-act="excel">엑셀 저장</button>' + (Gate.me.admin ? `<button type="button" data-act="getMine">매물 가져오기</button>` : '') + (Gate.me.wipe ? '<button type="button" data-act="wipe">물건 전체 삭제</button>' : ''), '광고종료 빼고 모두'),
+  props: { top: () => Share.html() + Photos.state() + `<p id="getNote" class="help" role="status"${MAP.busy || Feed.warn() ? '' : ' hidden'}>${esc(MAP.busy || Feed.warn())}</p>` + bar(PROP[0][1][0][2], '물건 등록', `<button type="button" data-act="naver" title="네이버 매물번호로 보고서">N보고서</button><select id="orderBox" aria-label="순서">${Work.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${t}</option>`).join('')}<option value="head" hidden>제목줄 순서</option></select><select id="pyBox" aria-label="전용평">${Atlas.bandOpts(DB.props, pyb).replace('모든 전용평', '전용평')}</select>` + favBox() + '<label class="inline" title="엑셀을 번지순으로 저장"><input type="checkbox" id="near" checked> 번지순</label><button type="button" data-act="excel">엑셀 저장</button>' + (Gate.me.admin ? `<button type="button" data-act="getMine"><span class="lo">매물 </span>가져오기</button>` : '') + (Gate.me.wipe ? '<button type="button" data-act="wipe"><span class="lo">물건 </span>전체 삭제</button>' : ''), '광고종료 빼고'),
     list: () => table(['사진', th('addr', '소재지'), th('src', '출처'), th('kind', '종류·거래'), th('money', '금액'), th('area', '면적'), '의뢰인', '상태', '할 일'], ordered().map(p => `<tr class="pr" data-tone="${Atlas.kind(p)}" data-row="${esc(p.id)}"><td>${pic(p)}</td><td class="ad"><b>${esc(F.full(p))}</b>${p.title ? `<small>${esc(p.title.slice(0, 60))}</small>` : ''}${p.memo ? `<small>${esc(p.memo.slice(0, 60))}</small>` : ''}${star(p)}</td><td>${esc(p.src || '직접 등록')}${Share.on && p.by ? `<small>${esc(p.by)}</small>` : ''}</td><td><span class="tone">${esc(p.type || '기타')}</span> ${esc(p.trade)}</td><td class="r">${esc(price(p))}</td><td>${py(p.area)}</td><td class="tel">${esc(p.owner)}<small class="tel">${esc(p.phone)}</small>${p.keeper || p.keeperTel ? `<small>관리인 ${esc(p.keeper)}</small><small class="tel">${esc(p.keeperTel)}</small>` : ''}${(a => (a ? `<small>의뢰 ${Paper.stamp(a.at)}</small>` : ''))(Paper.asks(p)[0])}</td>${td(p.state)}<td><div class="row"><button type="button" class="star" data-act="fav" data-id="${esc(p.id)}" aria-pressed="${favOn(p)}" aria-label="즐겨찾기">${favOn(p) ? '★' : '☆'}</button>${btn('view', p.id, '보기')}${canDeal() ? btn('contract', p.id, '계약서') : ''}${btn('report', p.id, '보고서')}<span class="pair">${btn('edit', p.id, '수정')}${dropBtn(p.id)}</span></div></td></tr>`), find || state || order || favs || pyb ? '조건에 맞는 물건이 없습니다.' : '등록한 물건이 없습니다. 물건을 등록하면 바로 계약서를 쓸 수 있습니다.') },
   clients: { top: () => Team.html() + bar(CLIENT[0][1][3][2], '고객 등록', CallUI.whoBox(), '모든 등급'),
     list: () => table(['이름', '구분', '찾는 조건', '다음 연락', '담당', '개인정보 동의', '고객등급', '할 일'], shown('clients').map(c => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></td>${td(c.kind)}<td>${esc([c.area, c.type, want(c), c.budget].filter(Boolean).join(' · '))}<small>${esc((c.memo || '').slice(0, 60))}</small></td>${td([c.next, c.next && c.nextAt].filter(Boolean).join(' '))}${td(c.who || c.by)}${td(c.agreed || '받지 않음')}<td class="grade" data-g="${esc(c.state)}">${esc(c.state)}</td><td><div class="row">${btn('hand', c.id, '이관')}${btn('story', c.id, '기록')}${btn('privacy', c.id, '동의서')}${btn('edit', c.id, '수정')}${dropBtn(c.id)}</div></td></tr>`), find || state ? '조건에 맞는 고객이 없습니다.' : '등록한 고객이 없습니다.') },
@@ -233,7 +233,8 @@ function draw() {
   if (tab === 'atlas') return atlas();
   if (tab === 'place') { if (!$('.placeBox')) view.innerHTML = `<div class="placeBox"><iframe src="place/${Gate.LIVE ? 'index' : 'demo'}.html" title="지도 상위노출" allow="clipboard-write"></iframe></div>`; $('.placeBox').style.setProperty('--top', `${Math.round($('.placeBox').getBoundingClientRect().top + scrollY)}px`); return; }
   if (tab === 'contracts' && !canDeal()) { view.innerHTML = `<p class="empty">${NODEAL}.</p>`; return; }
-  if (!$('#list')) view.innerHTML = V[tab].top();
+  if (!$('#list')) { view.innerHTML = V[tab].top(); if (tab === 'props') $('.bar')?.classList.add('one'); }
+  fitBar();
   $('#list').innerHTML = V[tab].list(); V[tab].side?.();
 }
 async function go(t) {
@@ -243,14 +244,22 @@ async function go(t) {
   await draw();
 }
 $('#tabs').onclick = e => { if (e.target.dataset.t) go(e.target.dataset.t); };
-view.addEventListener('input', e => { if (e.target.id === 'find') find = e.target.value.trim(); else if (e.target.id === 'stateBox') state = e.target.value; else if (e.target.id === 'orderBox') order = e.target.value; else if (e.target.id === 'favBox') { favs = e.target.value; favBtn(); } else if (e.target.id === 'pyBox') pyb = e.target.value; else if (e.target.id === 'wideBox') wideView = !!e.target.value; else return; $('#list').innerHTML = V[tab].list(); });
+view.addEventListener('input', e => { if (e.target.matches('.bar.one>select')) fitBar(); if (e.target.id === 'find') find = e.target.value.trim(); else if (e.target.id === 'stateBox') state = e.target.value; else if (e.target.id === 'orderBox') order = e.target.value; else if (e.target.id === 'favBox') { favs = e.target.value; favBtn(); } else if (e.target.id === 'pyBox') pyb = e.target.value; else if (e.target.id === 'wideBox') wideView = !!e.target.value; else return; $('#list').innerHTML = V[tab].list(); });
 
 // ---------- 즐겨찾기 ----------
 // 직원마다 따로 저장하고, 별칭과 저장한 사람은 함께 보는 직원 모두에게 보인다
 const star = p => { const l = Paper.favs(p); return l.length ? `<small class="stars">${l.map(f => `★ ${esc(f.n)} (${esc(f.by)})`).join('<br>')}</small>` : ''; };
 const favOn = p => !!p[Paper.favKey(Gate.me.code)]?.n;
-const favBox = () => `<select id="favBox" aria-label="즐겨찾기">${Paper.favOpts(DB.props, Gate.me.code, favs, esc)}</select><button type="button" data-act="favDrop"${Paper.favMine(DB.props, Gate.me.code, favs).length ? '' : ' hidden'}>이 별칭 삭제</button>`;
-const favDraw = () => { if (tab === 'atlas') return Atlas.refresh(); if (tab !== 'props' || !$('#list')) return; $('#list').innerHTML = V.props.list(); if ($('#favBox')) $('#favBox').innerHTML = Paper.favOpts(DB.props, Gate.me.code, favs, esc); favBtn(); }, favBtn = () => { const b = $('[data-act=favDrop]'); if (b) b.hidden = !Paper.favMine(DB.props, Gate.me.code, favs).length; };
+const favOpts = () => Paper.favOpts(DB.props, Gate.me.code, favs, esc).replace('즐겨찾기 상관없이', '즐겨찾기');
+/* 물건관리 위쪽 단추를 한 줄에 맞춘다. 넘치면 글자, 여백, 칸을 한 단계씩 줄이고(s1~s3), 그래도 넘치는 좁은 화면에서만 줄을 바꾼다 */
+function fitBar() {
+  const b = $('#view>.bar.one'); if (!b) return; b.classList.remove('s1', 's2', 's3', 'wrap');
+  for (const s of ['s1', 's2', 's3']) { if (b.scrollWidth <= b.clientWidth) return; b.classList.add(s); }
+  if (b.scrollWidth > b.clientWidth) { b.classList.remove('s1', 's2', 's3'); b.classList.add('wrap'); }
+}
+addEventListener('resize', fitBar); document.fonts?.addEventListener('loadingdone', fitBar); new MutationObserver(fitBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-look', 'style', 'class'] });
+const favBox = () => `<select id="favBox" aria-label="즐겨찾기">${favOpts()}</select><button type="button" data-act="favDrop"${Paper.favMine(DB.props, Gate.me.code, favs).length ? '' : ' hidden'}>이 별칭 삭제</button>`;
+const favDraw = () => { if (tab === 'atlas') return Atlas.refresh(); if (tab !== 'props' || !$('#list')) return; $('#list').innerHTML = V.props.list(); if ($('#favBox')) $('#favBox').innerHTML = favOpts(); favBtn(); }, favBtn = () => { const b = $('[data-act=favDrop]'); if (b) b.hidden = !Paper.favMine(DB.props, Gate.me.code, favs).length; fitBar(); };
 async function favDrop() {
   const how = favs, k = Paper.favKey(Gate.me.code), l = Paper.favMine(DB.props, Gate.me.code, how); if (!l.length) return;
   if (!await Gate.form(`<h2>이 별칭을 삭제할까요?</h2><p>내가 <b>${esc(how.slice(2))}</b> 별칭으로 저장한 즐겨찾기 <b>${l.length}건</b>을 삭제합니다.</p><p class="help">물건은 지우지 않습니다. 다른 직원이 저장한 즐겨찾기도 그대로 남습니다.</p>`, async () => ({ ok: true }), true)) return;
@@ -349,7 +358,7 @@ $('#print').onclick = () => { document.activeElement?.blur?.(); setTimeout(print
 $('#closePaper').onclick = () => { shut(); $('#paperBox').hidden = true; $('#paper').innerHTML = ''; if (tab === 'contracts') draw(); Deals.soon(); setTimeout(Firm.load, 1500); };
 // 네이버 매물번호로 보고서. 다른 업소의 매물도 되고, 물건관리에는 저장하지 않는다
 async function naverReport() {
-  const p = await Gate.form('<h2>매물번호로 보고서</h2><p>네이버 부동산 매물번호를 넣으면 그 매물로 보고서를 만듭니다. 다른 업소의 매물도 됩니다.</p><label>매물번호 또는 네이버 부동산 주소<input name="no" required autocomplete="off" placeholder="예: 2612345678"></label><p class="help">확인을 누르면 네이버 부동산 탭이 잠깐 열렸다가 저절로 닫힙니다. 10초에서 30초쯤 걸리니 그 탭을 닫지 마세요.</p>', async v => {
+  const p = await Gate.form('<h2>N보고서</h2><p>네이버 부동산 매물번호를 넣으면 그 매물로 보고서를 만듭니다. 다른 업소의 매물도 됩니다.</p><label>매물번호 또는 네이버 부동산 주소<input name="no" required autocomplete="off" placeholder="예: 2612345678"></label><p class="help">확인을 누르면 네이버 부동산 탭이 잠깐 열렸다가 저절로 닫힙니다. 10초에서 30초쯤 걸리니 그 탭을 닫지 마세요.</p>', async v => {
     const no = NaverLand.number(v('no')); if (!no) return { error: '매물번호는 숫자 8~12자리입니다. 다시 확인해 주세요' };
     if (!Gate.LIVE) return { ...structuredClone(DB.props[0]), id: '', naver: no, office: { name: '예시다른공인중개사사무소', owner: '', reg: '', tel: '02-0000-0009' } };
     const here = await chrome.tabs.getCurrent();
