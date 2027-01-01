@@ -225,20 +225,12 @@ const rankTab = async () => {
   await Ranks.open(view, { me, call: Gate.call, esc, say, head: me.rankRun === false ? '' : '<button type="button" class="main" data-act="workRank">순위체크 하기</button>',
     ...(kept ? {} : { local: async () => { const r = Gate.LIVE ? await Gate.get('biz_rank') : Ranks.demo; return { list: r && (!r.code || r.code === me.code || me.admin) ? [{ ...r, code: r.code || me.code, name: r.code && r.code !== me.code ? r.code : me.name, old: !r.rows.some(x => 'gap' in x) }] : [] }; }, none: me.hosted && Gate.LIVE ? '이 PC에 순위체크 결과가 없습니다. 다른 직원의 결과를 함께 보려면 관리자가 설정에서 서버에 자료를 보관하도록 동의해야 합니다.' : '아직 순위체크 결과가 없습니다.' }) });
 };
-/* ‘지도 상위노출’은 따로 설치한 세븐플레이스 순위추적 확장에서 연다. 데모에서만 이 안에 보여 준다 */
-const PLACE = 'dpelimmihjhijjnkogemhakjjdiogpmd';
-async function openPlace() {
-  const r = await chrome.runtime.sendMessage(PLACE, { type: 'OPEN' }).catch(() => null); if (tab !== 'place') return;
-  view.innerHTML = `<div class="empty placeAsk"><h2>지도 상위노출</h2>${r?.ok ? '<p><b>세븐플레이스 순위추적</b>을 새 탭에서 열었습니다.</p>' : '<p>이 메뉴는 <b>세븐플레이스 순위추적</b> 확장프로그램에서 실행됩니다. 아직 설치하지 않았거나 예전 버전입니다.</p><ol><li>세븐업데이터에서 ‘N 지도 상위노출’을 설치하거나 1.2.4 이상으로 업데이트하세요.</li><li>처음이면 이메일을 등록하고 사용 승인을 받으세요.</li><li>아래 단추를 다시 누르세요.</li></ol>'}<p><button type="button" class="main" data-act="placeOpen">${r?.ok ? '다시 열기' : '열기'}</button></p></div>`;
-}
 function draw() {
   if (tab === 'rank') return rankTab();
   if (tab === 'admin' || tab === 'staff') return admin();
   if (tab === 'work') return WorkUI.draw();
   if (tab === 'biz') return Biz.draw();
   if (tab === 'atlas') return atlas();
-  if (tab === 'place' && Gate.LIVE) return openPlace();
-  if (tab === 'place') { if (!$('.placeBox')) view.innerHTML = '<div class="placeBox"><iframe src="place/demo.html" title="지도 상위노출" allow="clipboard-write"></iframe></div>'; $('.placeBox').style.setProperty('--top', `${Math.round($('.placeBox').getBoundingClientRect().top + scrollY)}px`); return; }
   if (tab === 'contracts' && !canDeal()) { view.innerHTML = `<p class="empty">${NODEAL}.</p>`; return; }
   if (!$('#list')) { view.innerHTML = V[tab].top(); if (tab === 'props') $('.bar')?.classList.add('one'); }
   fitBar();
@@ -385,7 +377,7 @@ async function propExcel() {
 view.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'), tr = !b && tab === 'props' && !e.target.closest('a,button,input,select,label') && !String(getSelection()) && e.target.closest('tr[data-row]');
   if (tr) { const p = byId('props', tr.dataset.row); return p && viewProp(p); } // 줄을 눌러도 물건을 연다
-  if (!b) return; if (b.dataset.act === 'placeOpen') return await openPlace(); if (b.dataset.act === 'naver') return await naverReport(); if (b.dataset.act === 'getMine') return await getMine(); if (b.dataset.act === 'wipe') return await wipeProps(); if (b.dataset.act === 'favDrop') return await favDrop();
+  if (!b) return; if (b.dataset.act === 'naver') return await naverReport(); if (b.dataset.act === 'getMine') return await getMine(); if (b.dataset.act === 'wipe') return await wipeProps(); if (b.dataset.act === 'favDrop') return await favDrop();
   const { act, id } = b.dataset, x = id && !['admin', 'staff', 'work', 'biz'].includes(tab) ? byId(tab, id) : null;
   if (act === 'cal') { cal = cal ? '' : today().slice(0, 7); calId = ''; b.textContent = cal ? '목록으로 보기' : '달력으로 보기'; b.setAttribute('aria-pressed', !!cal); $('#list').innerHTML = V.contracts.list(); return; }
   if (act === 'calGo') { const t = b.getAttribute('aria-label'); cal = b.dataset.id; calId = ''; $('#list').innerHTML = V.contracts.list(); return $(t ? `.calBar [aria-label="${t}"]` : '.calBar button:last-of-type')?.focus(); }
@@ -897,7 +889,7 @@ function demoData() {
   if (me.waiting) document.querySelector('[data-t=staff]').textContent = `직원관리 (요청 ${me.waiting})`;
   $('#tabs').hidden = view.hidden = false; CallUI.start(); WorkUI.start(); Biz.start(); await Share.start(); await Team.start(); Deals.start(); Photos.start(); $('#phone').hidden = !me.hosted;
   const told = t => { if (t.startsWith('사무소 정보를')) say(t); };
-  Pledge.shop().then(told).catch(() => {}); await go(!Gate.LIVE && location.hash === '#place' ? 'place' : 'work');
+  Pledge.shop().then(told).catch(() => {}); await go('work');
   if (Gate.LIVE) setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) Pledge.shop('quiet').then(told).catch(() => {}); }, 60000); // 다른 PC나 휴대폰에서 고친 사무소 정보
   const seen = () => { rankBtn(); return `${canDeal()} ${Gate.me.paperAll} ${Gate.me.scan} ${Gate.me.rankRun} ${Gate.me.rankSee}`; }; let could = seen(); setInterval(async () => { if (!me.hosted) await Gate.refresh(); if (could === seen() || document.querySelector('dialog[open]') || !$('#paperBox').hidden) return; could = seen(); if (tab === 'rank' && $('[data-t=rank]').hidden) go('work'); else if (['props', 'contracts', 'rank'].includes(tab)) { view.innerHTML = ''; draw(); } }, 30000); // 관리자가 계약서 권한을 바꾸면 화면도 바꾼다
   await Feed.start(); if (Gate.LIVE) { const turn = () => autoMap().then(() => Feed.tick()).catch(() => {}); turn(); setInterval(turn, 60000); pushCopy(); setInterval(pushCopy, 20000); const t = await Gate.get('bkSay'); if (t) { await Gate.drop('bkSay'); say(t); } }

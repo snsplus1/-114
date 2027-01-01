@@ -1,6 +1,6 @@
 // 사용자 등록과 승인 확인, 좌표 → 주소. 다른 세븐프로그램과 같은 사용자 시트를 쓴다.
 importScripts('geo.js', 'calls.js', 'land/common.js', 'land/naver.js', 'relay.js');
-chrome.alarms.clear('place'); // ‘지도 상위노출’은 세븐플레이스 순위추적 확장에서 돈다. 2.39.3까지 여기서 순위를 읽던 알람을 끈다
+chrome.alarms.clear('place'); // 2.39.3까지 있던 ‘지도 상위노출’ 메뉴의 알람을 끈다
 // 아이콘을 누르면 브라우저 오른쪽에 패널을 연다.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 // 아이콘에 오늘 할 전화 수를 보인다. 통화나 고객이 바뀔 때와 30분마다 다시 센다.
