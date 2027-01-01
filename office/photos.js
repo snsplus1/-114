@@ -106,13 +106,14 @@ globalThis.Photos = (() => {
         const r = await get(id).catch(() => null); if (!r?.f || r.up === k) continue;
         const x = await Gate.call('photoPut', { id, t: r.t.split(',')[1], f: r.f.split(',')[1], name: `${F.full(p)} ${i + 1}` });
         if (x.error) { note = x.error; if (x.drive === '') Gate.me.drive = ''; if (/읽지 못했/.test(x.error)) continue; return; }
-        note = ''; await put({ ...r, up: k }); sent.add(k + id); left = Math.max(0, left - 1); tell();
+        note = ''; const { f, ...small } = r; await put({ ...(Object.values(p.pics || {}).includes(id) ? small : r), up: k }); sent.add(k + id); // 사이트에서 옮긴 사진은 올린 뒤 이 PC에 작은 것만 둔다
+        left = Math.max(0, left - 1); tell();
       }
     } catch (e) { note = e.message; } finally { sending = false; tell(); }
   }
   let note = '';
   // 물건에서 뺀 사진. 함께 보기를 켰으면 서버가 물건을 고칠 때 스스로 치운다
-  async function forget(ids) { if (ids.length && Gate.LIVE && Gate.me?.drive && !Share.on) await Gate.call('photoDel', { ids }).catch(() => {}); }
+  async function forget(ids) { if (ids.length && Gate.LIVE && Gate.me?.drive && !Share.on) for (let i = 0; i < ids.length; i += 60) await Gate.call('photoDel', { ids: ids.slice(i, i + 60) }).catch(() => {}); }
   async function clean() { const used = new Set(DB.props.flatMap(p => p.photos || [])); const old = []; for (const id of await keys()) if (!used.has(id)) { const r = await get(id); if (Date.now() - (r?.at || 0) > 30 * DAY) old.push(id); } if (old.length) await drop(old); }
   // 백업 파일에 넣을 사진. 합쳐서 200MB까지
   async function pack() { const out = {}; let n = 0, left = 0; for (const id of new Set(DB.props.flatMap(p => p.photos || []))) { const r = await get(id).catch(() => null); if (!r?.f) continue; n += r.f.length; if (n > 2e8) left++; else out[id] = [r.t, r.f]; } return { out, left }; }

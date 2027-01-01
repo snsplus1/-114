@@ -147,13 +147,29 @@ globalThis.MapSync = (() => {
   }
   /* 세븐지도를 거치지 않고 사이트에서 읽은 매물 하나를 물건 목록(list)에 바로 넣는다. got: { 사이트 매물 열쇠: 서명 }
      이미 가져온 매물은 금액과 사진만 고치고, 같은 매물이 있으면 열쇠만 적어 두어 다음에 다시 읽지 않는다 */
+  const back = ({ off, ...p }) => (off && p.state === '광고종료' ? { ...p, state: '광고중' } : p); // 끝났던 광고를 다시 올렸다
+  /* 사이트 목록에서 빠진 매물. 그 물건을 올린 다른 사이트도 없으면 ‘광고종료’로 바꾼다. 물건은 지우지 않는다
+     pre: 사이트 열쇠의 앞글자, keys: 지금 광고 중인 열쇠. 목록을 끝까지 읽었을 때만 부른다 */
+  function ended(list, pre, keys) {
+    let n = 0;
+    list.forEach((p, i) => {
+      const gone = Object.keys(p.got || {}).filter(k => k.startsWith(pre) && p.got[k] && !keys.has(k)); if (!gone.length) return;
+      const got = { ...p.got, ...Object.fromEntries(gone.map(k => [k, ''])) }, q = { ...p, got };
+      if (!p.map?.no && SITES.includes(p.src) && p.state === '광고중' && Object.values(got).every(v => !v)) { q.state = '광고종료'; q.off = 1; n++; }
+      list[i] = q;
+    });
+    return n;
+  }
   const has = (list, row) => list.some(p => p.got?.[row.key] === row.sig);
-  function take(list, site, row, d, id) {
+  function take(list, site, row, d, id, drop = () => {}) {
     const rec = record(site, row, d); rec.address = rec.place; rec.images = (d.images || []).slice(0, 30); delete rec.place; delete rec.exact;
-    const p = { ...toProp(rec, '', undefined), id, name: text(d.listing.complexName), got: { [row.key]: row.sig } }, at = list.findIndex(x => x.got?.[row.key]);
-    if (at >= 0) { const o = list[at]; list[at] = { ...o, price: p.price, rent: p.rent, fee: p.fee, naver: p.naver || o.naver, images: p.images.length ? p.images : o.images || [], map: o.map?.no ? o.map : { ...o.map, ...p.map }, got: { ...o.got, ...p.got } }; return 'changed'; }
+    const p = { ...toProp(rec, '', undefined), id, name: text(d.listing.complexName), got: { [row.key]: row.sig } }, at = list.findIndex(x => x.got && row.key in x.got);
+    if (at >= 0) {
+      const o = back(list[at]), pics = o.pics || {}, out = p.images.length ? Object.keys(pics).filter(u => !p.images.includes(u)) : [], ids = out.map(u => pics[u]); if (ids.length) drop(ids); // 사이트에서 뺀 사진
+      const had = o.pics ? { photos: (o.photos || []).filter(x => !ids.includes(x)), pics: Object.fromEntries(Object.entries(pics).filter(([u]) => !out.includes(u))) } : {};
+      list[at] = { ...o, ...had, price: p.price, rent: p.rent, fee: p.fee, naver: p.naver || o.naver, images: p.images.length ? p.images.filter(u => !pics[u]) : o.images || [], map: o.map?.no ? o.map : { ...o.map, ...p.map }, got: { ...o.got, ...p.got } }; return 'changed'; }
     const i = list.findIndex(x => alike(x, p) || (p.naver && text(x.naver) === p.naver));
-    if (i >= 0) { list[i] = { ...list[i], naver: list[i].naver || p.naver, got: { ...list[i].got, ...p.got } }; return 'skipped'; }
+    if (i >= 0) { const o = back(list[i]); list[i] = { ...o, ...(o.images?.length || o.photos?.length ? {} : { images: p.images }), naver: list[i].naver || p.naver, got: { ...list[i].got, ...p.got } }; return 'skipped'; }
     list.unshift(p); return 'new';
   }
   // 같은 매물이 이미 지도에 있는지 (이실장과 서브에 함께 올린 매물)
@@ -211,5 +227,5 @@ globalThis.MapSync = (() => {
     log('');
     return stat;
   }
-  return { SITES, DAY, toProp, take, has, pull, push, record, twin, status, due, ieSync, alike, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
+  return { SITES, DAY, toProp, take, has, ended, pull, push, record, twin, status, due, ieSync, alike, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
 })();

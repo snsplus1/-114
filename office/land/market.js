@@ -53,7 +53,7 @@ const manager = (conf, api, files, tidy) => async (known, onItem, onError, log, 
     for (let n = 1; n <= 40; n++) {
       const before = seen.size, p = await run('page', n); total = p.expected || 0;
       for (const x of p.rows) { const r = tidy(x); seen.add(r.key); if (r.on !== false) rows.set(r.key, r); }
-      if (seen.size === before || (total && seen.size >= total)) break;
+      if (seen.size === before || (total && rows.size >= total)) break; // 광고가 끝난 매물은 세지 않는다
       await sleep(300);
     }
     const todo = [...rows.values()].filter(r => !known(r)); let n = 0;
@@ -63,7 +63,7 @@ const manager = (conf, api, files, tidy) => async (known, onItem, onError, log, 
       await sleep(300);
     }
   } finally { site.close(); }
-  return { keys: new Set(rows.keys()), complete: total > 0 && seen.size >= total };
+  return { keys: new Set(rows.keys()), complete: total > 0 && rows.size >= total };
 };
 const bank = manager(BANK, '__nblBk', ['land/common.js', 'land/bank.js'], r => ({ ...r, label: r.sig.replace(/^bank\|/, '').split('|').filter(Boolean).slice(0, 4).join(' ') }));
 const maekyung = manager(MK, '__nblMk', ['land/common.js', 'land/ieseljang.js', 'land/maekyung.js'], r => { const l = [r.category, r.dong, r.full_name, r.deal_type, r.price_text]; return { ...r, key: `mk:${r.seq}`, naver: r.naver_no || '', sig: `mk|${l.join('|')}`, label: l.filter(Boolean).join(' '), on: !r.ad_status || r.ad_status.includes('광고중') }; });

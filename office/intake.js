@@ -38,5 +38,5 @@ globalThis.Intake = (() => {
     };
     f.click();
   }
-  return { APP, read, plan, act };
+  return { APP, KEYS, FILL, read, plan, act };
 })();

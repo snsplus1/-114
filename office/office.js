@@ -189,7 +189,7 @@ function ordered() {
   return l.map(p => [of(p), p]).sort(([a], [b]) => { if (none(a[0]) || none(b[0])) return none(a[0]) - none(b[0]); for (let i = 0; i < a.length; i++) { const c = typeof a[i] === 'number' ? a[i] - b[i] : a[i].localeCompare(b[i], 'ko', { numeric: true }); if (c) return c * dir; } return 0; }).map(x => x[1]);
 }
 const V = {
-  props: { top: () => Share.html() + Photos.state() + `<p id="getNote" class="help" role="status"${MAP.busy ? '' : ' hidden'}>${esc(MAP.busy)}</p>` + bar(PROP[0][1][0][2], '물건 등록', `<button type="button" data-act="naver">매물번호로 보고서</button><select id="orderBox" aria-label="순서">${Work.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${t}</option>`).join('')}<option value="head" hidden>제목줄 순서</option></select><select id="pyBox" aria-label="전용평">${Atlas.bandOpts(DB.props, pyb)}</select>` + favBox() + '<label class="inline"><input type="checkbox" id="near" checked> 번지순으로 저장</label><button type="button" data-act="excel">엑셀 저장</button>' + (Gate.me.admin ? `<button type="button" data-act="getMine">매물 가져오기</button>` : '') + (Gate.me.wipe ? '<button type="button" data-act="wipe">물건 전체 삭제</button>' : ''), '광고종료 빼고 모두'),
+  props: { top: () => Share.html() + Photos.state() + `<p id="getNote" class="help" role="status"${MAP.busy || Feed.warn() ? '' : ' hidden'}>${esc(MAP.busy || Feed.warn())}</p>` + bar(PROP[0][1][0][2], '물건 등록', `<button type="button" data-act="naver">매물번호로 보고서</button><select id="orderBox" aria-label="순서">${Work.ORDERS.map(([k, t]) => `<option value="${k}"${k === order ? ' selected' : ''}>${t}</option>`).join('')}<option value="head" hidden>제목줄 순서</option></select><select id="pyBox" aria-label="전용평">${Atlas.bandOpts(DB.props, pyb)}</select>` + favBox() + '<label class="inline"><input type="checkbox" id="near" checked> 번지순으로 저장</label><button type="button" data-act="excel">엑셀 저장</button>' + (Gate.me.admin ? `<button type="button" data-act="getMine">매물 가져오기</button>` : '') + (Gate.me.wipe ? '<button type="button" data-act="wipe">물건 전체 삭제</button>' : ''), '광고종료 빼고 모두'),
     list: () => table(['사진', th('addr', '소재지'), th('src', '출처'), th('kind', '종류·거래'), th('money', '금액'), th('area', '면적'), '의뢰인', '상태', '할 일'], ordered().map(p => `<tr class="pr" data-tone="${Atlas.kind(p)}" data-row="${esc(p.id)}"><td>${pic(p)}</td><td class="ad"><b>${esc(F.full(p))}</b>${p.title ? `<small>${esc(p.title.slice(0, 60))}</small>` : ''}${p.memo ? `<small>${esc(p.memo.slice(0, 60))}</small>` : ''}${star(p)}</td><td>${esc(p.src || '직접 등록')}${Share.on && p.by ? `<small>${esc(p.by)}</small>` : ''}</td><td><span class="tone">${esc(p.type || '기타')}</span> ${esc(p.trade)}</td><td class="r">${esc(price(p))}</td><td>${py(p.area)}</td><td class="tel">${esc(p.owner)}<small class="tel">${esc(p.phone)}</small>${p.keeper || p.keeperTel ? `<small>관리인 ${esc(p.keeper)}</small><small class="tel">${esc(p.keeperTel)}</small>` : ''}${(a => (a ? `<small>의뢰 ${Paper.stamp(a.at)}</small>` : ''))(Paper.asks(p)[0])}</td>${td(p.state)}<td><div class="row"><button type="button" class="star" data-act="fav" data-id="${esc(p.id)}" aria-pressed="${favOn(p)}" aria-label="즐겨찾기">${favOn(p) ? '★' : '☆'}</button>${btn('view', p.id, '보기')}${canDeal() ? btn('contract', p.id, '계약서') : ''}${btn('report', p.id, '보고서')}<span class="pair">${btn('edit', p.id, '수정')}${dropBtn(p.id)}</span></div></td></tr>`), find || state || order || favs || pyb ? '조건에 맞는 물건이 없습니다.' : '등록한 물건이 없습니다. 물건을 등록하면 바로 계약서를 쓸 수 있습니다.') },
   clients: { top: () => Team.html() + bar(CLIENT[0][1][3][2], '고객 등록', CallUI.whoBox(), '모든 등급'),
     list: () => table(['이름', '구분', '찾는 조건', '다음 연락', '담당', '개인정보 동의', '고객등급', '할 일'], shown('clients').map(c => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></td>${td(c.kind)}<td>${esc([c.area, c.type, want(c), c.budget].filter(Boolean).join(' · '))}<small>${esc((c.memo || '').slice(0, 60))}</small></td>${td([c.next, c.next && c.nextAt].filter(Boolean).join(' '))}${td(c.who || c.by)}${td(c.agreed || '받지 않음')}<td class="grade" data-g="${esc(c.state)}">${esc(c.state)}</td><td><div class="row">${btn('hand', c.id, '이관')}${btn('story', c.id, '기록')}${btn('privacy', c.id, '동의서')}${btn('edit', c.id, '수정')}${dropBtn(c.id)}</div></td></tr>`), find || state ? '조건에 맞는 고객이 없습니다.' : '등록한 고객이 없습니다.') },
@@ -431,7 +431,9 @@ const mapNote = () => {
 };
 // cfg.pick: 없으면 지도와 똑같이, 있으면 고른 출처만
 const NAMES = { 이실장: '부동산매경 (이실장)' };
-const mapBox = () => { const c = MAP.cfg, pick = c.pick || c.last || MapSync.SITES; return `<h2>물건 출처</h2><p id="mapNote">${esc(mapNote())}</p><p>${c.url ? `<button type="button" class="main" data-act="mapSync"${MAP.busy ? ' disabled' : ''}>지금 가져오기</button> ` : ''}<button type="button" data-act="mapSet">연동 설정</button></p>${c.url ? `<label class="inline"><input type="checkbox" data-act="mapSame"${c.pick ? '' : ' checked'}> 세븐지도와 완전히 똑같이 연동하기</label><p class="help">${c.pick ? '있던 물건은 지우지 않습니다. 주소, 가격, 면적이 같은 물건이 있으면 건너뛰고, 네이버 매물번호가 바뀌었으면 번호만 새것으로 바꿉니다. 세븐지도에서 내려간 물건도 그대로 둡니다.' : '세븐지도에 없는 물건은 물건관리에서도 빠집니다. 의뢰인, 전화, 메모를 적은 물건은 ‘광고종료’로 남기고, 직접 등록한 물건은 건드리지 않습니다.'}</p>${c.pick ? `<fieldset><legend>가져올 곳</legend>${MapSync.SITES.map(s => `<label class="inline"><input type="checkbox" data-act="mapPick" data-id="${s}"${pick.includes(s) ? ' checked' : ''}> ${NAMES[s] || s}</label>`).join(' ')}</fieldset>` : ''}` : ''}`; };
+// 세븐지도는 이미 이어 쓰는 PC와 개발자에게만 보인다. 대리점은 매물 업데이트(feed.js)만 쓴다
+const useMap = () => !!(MAP.cfg.url || Gate.me?.dev);
+const mapBox = () => { const c = MAP.cfg, pick = c.pick || c.last || MapSync.SITES; return !useMap() ? '' : `<h2>세븐지도 연동</h2><p id="mapNote">${esc(mapNote())}</p><p>${c.url ? `<button type="button" class="main" data-act="mapSync"${MAP.busy ? ' disabled' : ''}>지금 가져오기</button> ` : ''}<button type="button" data-act="mapSet">연동 설정</button>${c.url ? ' <button type="button" data-act="mapCut">연동 끊기</button>' : ''}</p>${c.url ? `<label class="inline"><input type="checkbox" data-act="mapSame"${c.pick ? '' : ' checked'}> 세븐지도와 완전히 똑같이 연동하기</label><p class="help">${c.pick ? '있던 물건은 지우지 않습니다. 주소, 가격, 면적이 같은 물건이 있으면 건너뛰고, 네이버 매물번호가 바뀌었으면 번호만 새것으로 바꿉니다. 세븐지도에서 내려간 물건도 그대로 둡니다.' : '세븐지도에 없는 물건은 물건관리에서도 빠집니다. 의뢰인, 전화, 메모를 적은 물건은 ‘광고종료’로 남기고, 직접 등록한 물건은 건드리지 않습니다.'}</p>${c.pick ? `<fieldset><legend>가져올 곳</legend>${MapSync.SITES.map(s => `<label class="inline"><input type="checkbox" data-act="mapPick" data-id="${s}"${pick.includes(s) ? ' checked' : ''}> ${NAMES[s] || s}</label>`).join(' ')}</fieldset>` : ''}` : ''}`; };
 async function mapMode(act, id, el) {
   if (MAP.busy) { el.checked = !el.checked; return say('업데이트하는 중입니다. 끝난 뒤 바꿔 주세요.'); }
   if (act === 'mapPick') { const l = MapSync.SITES.filter(s => (s === id ? el.checked : MAP.cfg.pick.includes(s))); if (!l.length) { el.checked = true; return say('한 곳은 골라야 합니다.'); } MAP.cfg.pick = MAP.cfg.last = l; }
@@ -440,7 +442,7 @@ async function mapMode(act, id, el) {
   else { el.checked = false; return; }
   await saveMap(); await admin(); say('바꿨습니다. ‘지금 가져오기’를 누르면 바로, 아니면 다음 업데이트 때 적용됩니다.');
 }
-const busy = t => { MAP.busy = t; const n = $('#mapNote'), b = $('[data-act=mapSync]'); if (n) n.textContent = mapNote(); if (b) b.disabled = !!t; const g = $('#getNote'); if (g) { g.textContent = t; g.hidden = !t; } };
+const busy = t => { MAP.busy = t; const n = $('#mapNote'), b = $('[data-act=mapSync]'); if (n) n.textContent = mapNote(); if (b) b.disabled = !!t; const g = $('#getNote'); if (g) { g.textContent = t || Feed.warn(); g.hidden = !g.textContent; } };
 const saveMap = () => Promise.all([Gate.set('biz_map', MAP.cfg), Gate.set('biz_mapState', MAP.st)]);
 async function pullMap(full) {
   const base = MAP.cfg.url, s = await MapSync.status(base).catch(() => null), now = Date.now();
@@ -477,7 +479,7 @@ const ieRun = (pw, notes) => MapSync.ieSync(MAP.cfg.url, pw, busy).then(() => no
 async function autoMap() {
   if (!MAP.cfg.url || MAP.busy || Date.now() < (MAP.next || 0)) return;
   MAP.next = Date.now() + 10 * 60000; // 10분마다 지도 서버가 새로 가져왔는지 본다
-  if ((await Gate.call('me')).error) return;
+  if (!(Gate.me.admin ? await Feed.awake() : (await Gate.call('me')).ok)) return;
   const s = await MapSync.status(MAP.cfg.url).catch(() => null), hours = s?.hours || MAP.st.hours || 24;
   const sites = Gate.me.admin && Date.now() - (MAP.st.pushed || 0) >= hours * 3600000 ? (MAP.cfg.auto || []).filter(x => x !== '이실장') : [];
   // 지도 서버가 스스로 가져온 지 한 주기가 안 지났으면 다시 시키지 않는다
@@ -510,39 +512,34 @@ async function syncDialog() {
 async function getMine() {
   if (!Gate.LIVE) return say('데모에서는 가져올 수 없습니다.');
   if (MAP.busy) return say('지금 가져오는 중입니다.');
-  const r = await Gate.form(`<h2>매물 가져오기</h2><p>광고 중인 내 매물을 물건관리로 바로 가져옵니다. 읽기만 하며, 사이트와 세븐지도는 바뀌지 않습니다.</p>${MapSync.SITES.slice(0, 3).map(s => `<label class="inline"><input type="checkbox" value="${s}"> ${NAMES[s] || s}</label>`).join('')}<p>고른 사이트가 새 탭으로 열립니다. 로그인 화면이 나오면 그 탭에서 직접 로그인해 주세요. 5분 동안 기다립니다.</p><p class="help">끝날 때까지 열린 탭을 닫지 마세요. 주소, 가격, 면적이 같은 물건은 한 번만 넣습니다.</p>`, async () => {
+  const r = await Gate.form(`<h2>매물 가져오기</h2><p>광고 중인 내 매물을 물건관리로 바로 가져옵니다. 읽기만 하며, ${useMap() ? '사이트와 세븐지도는' : '사이트의 매물은'} 바뀌지 않습니다.</p>${MapSync.SITES.slice(0, 3).map(s => `<label class="inline"><input type="checkbox" value="${s}"> ${NAMES[s] || s}</label>`).join('')}<p>고른 사이트가 새 탭으로 열립니다. 로그인 화면이 나오면 그 탭에서 직접 로그인해 주세요. 5분 동안 기다립니다.</p><p class="help">끝날 때까지 열린 탭을 닫지 마세요. 주소, 가격, 면적이 같은 물건은 한 번만 넣습니다.</p>`, async () => {
     const sites = [...document.querySelectorAll('.gate [type=checkbox]:checked')].map(e => e.value); if (!sites.length) return { error: '가져올 곳을 골라 주세요' };
     if (sites.includes('이실장') && !await chrome.permissions.request({ origins: ['https://*.aipartner.com/*'] })) return { error: '부동산매경에 접속하도록 허용해야 합니다' };
     return { sites };
   }, true);
   if (!r) return;
-  const here = await chrome.tabs.getCurrent(), out = await mapJob(async notes => {
-    const { collect } = await import('./land/market.js');
-    for (const s of r.sites) {
-      const n = { new: 0, changed: 0, skipped: 0, same: 0 }, bad = [], name = NAMES[s] || s; let wait = 0;
-      const keep = async () => { wait = 0; await persist('props'); if (tab === 'props' && $('#list')) $('#list').innerHTML = V.props.list(); };
-      try {
-        await collect[s](row => { const h = MapSync.has(DB.props, row); if (h) n.same++; return h; }, async (row, d) => { n[MapSync.take(DB.props, s, row, d, Gate.id())]++; if (++wait >= 10) await keep(); }, (row, e) => bad.push(`${row.label || row.key}: ${e}`), busy);
-        notes.push(`${name}: 새 물건 ${n.new}건, 금액이나 사진을 고친 물건 ${n.changed}건, 이미 있는 물건 ${n.skipped + n.same}건${bad.length ? `, 못 읽은 물건 ${bad.length}건 (${bad[0]})` : ''}.`);
-      } catch (e) { notes.push(`${name}: ${e.message.replace(/\.$/, '')}.${n.new ? ` 그전까지 읽은 새 물건 ${n.new}건은 넣었습니다.` : ''}`); } finally { if (wait) await keep(); }
-    }
-  });
+  const here = await chrome.tabs.getCurrent(), out = await mapJob(notes => Feed.run(r.sites, notes)); if (out) await Feed.clear();
   if (here) chrome.tabs.update(here.id, { active: true }).catch(() => {});
   if (tab === 'props') draw();
   if (out) await Gate.form(`<h2>가져오기 결과</h2>${out.map(t => `<p>${esc(t)}</p>`).join('')}`, async () => ({ ok: true })); else say('이미 가져오는 중입니다.');
 }
-// 물건을 모두 지운다. 개발자와 시연 업소의 대표 관리자만 할 수 있고(서버가 확인), 비밀번호를 그때마다 다시 묻는다
+// 물건을 모두 지운다. 관리자가 자기 비밀번호와 개발자가 정한 삭제 비밀번호를 모두 넣어야 한다(서버가 확인)
 async function wipeProps() {
-  if (!Gate.me.wipe) return say('물건 전체 삭제는 개발자만 할 수 있습니다.');
+  if (!Gate.me.wipe) return say('물건 전체 삭제는 관리자만 할 수 있습니다.');
   const n = DB.props.length; if (!n) return say('삭제할 물건이 없습니다.');
   if (MAP.busy) return say('매물을 가져오는 중입니다. 끝난 뒤 삭제해 주세요.');
   const hand = DB.props.filter(p => !p.map?.no && !(p.got && MapSync.SITES.includes(p.src))).length, linked = DB.props.filter(p => p.map?.no && !p.map.gone).length;
-  const ok = await Gate.form(`<h2>물건 ${n}건을 모두 삭제할까요?</h2><p><b>화면에서 고른 조건과 상관없이 물건관리의 모든 물건</b>을 삭제합니다. 의뢰인, 전화, 메모, 사진도 함께 지워지며 <b>되돌릴 수 없습니다.</b></p><ul>${hand ? `<li>직접 등록한 물건 ${hand}건도 들어 있습니다.</li>` : ''}${Share.on ? '<li>다른 직원 PC와 휴대폰에서도 사라집니다.</li>' : ''}${linked ? `<li>세븐지도에는 그대로 있고, 지운 ${linked}건은 세븐지도에서 다시 받지 않습니다.</li>` : ''}<li>고객, 계약, 통화, 손익 자료는 그대로 남습니다.</li></ul><p class="help">남겨 둘 자료가 있으면 먼저 ‘설정’에서 백업해 주세요.</p><label>관리자 비밀번호<input name="p" type="password" autocomplete="off" required></label>`, async v => { const r = await Gate.prove(v('p')); return r.error ? r : Gate.call('wipe', { n }); }, true);
+  const ok = await Gate.form(`<h2>물건 ${n}건을 모두 삭제할까요?</h2><p><b>화면에서 고른 조건과 상관없이 물건관리의 모든 물건</b>을 삭제합니다. 의뢰인, 전화, 메모, 사진도 함께 지워지며 <b>되돌릴 수 없습니다.</b></p><ul>${hand ? `<li>직접 등록한 물건 ${hand}건도 들어 있습니다.</li>` : ''}${Share.on ? '<li>다른 직원 PC와 휴대폰에서도 사라집니다.</li>' : ''}${linked ? `<li>세븐지도에는 그대로 있고, 지운 ${linked}건은 세븐지도에서 다시 받지 않습니다.</li>` : ''}${Feed.cfg.sites.length ? '<li>매물 자동 업데이트도 꺼집니다.</li>' : ''}<li>고객, 계약, 통화, 손익 자료는 그대로 남습니다.</li></ul><p class="help">남겨 둘 자료가 있으면 먼저 ‘설정’에서 백업해 주세요.</p><label>${Gate.me.boss ? '내' : '관리자'} 비밀번호<input name="p" type="password" autocomplete="off" required></label><label>개발자 비밀번호<input name="k" type="password" autocomplete="off" required></label><p class="help">개발자 비밀번호는 프로그램 개발자(주식회사 세븐텔비즈)만 알고 있습니다.</p>`, async v => { const r = await Gate.prove(v('p')); return r.error ? r : Gate.call('wipe', { n, key: v('k') }); }, true);
   if (!ok) return;
   const all = [...DB.props], nos = all.filter(p => p.map?.no && !p.map.gone).map(p => p.map.no);
   await Share.gone(all.map(p => p.id));
   if (nos.length) { MAP.st.drop = [...new Set([...(MAP.st.drop || []), ...nos])]; await saveMap(); }
-  DB.props = []; await persist('props'); Photos.forget(all.flatMap(p => p.photos || [])); draw(); say(`물건 ${all.length}건을 삭제했습니다.`);
+  DB.props = []; await persist('props'); await Feed.wiped(); Photos.forget(all.flatMap(p => p.photos || [])); draw(); say(`물건 ${all.length}건을 삭제했습니다.`);
+}
+async function mapCut() {
+  if (!Gate.LIVE) return say('데모에서는 연동을 바꿀 수 없습니다.'); if (MAP.busy) return say('업데이트하는 중입니다. 끝난 뒤 끊어 주세요.');
+  if (!await Gate.form('<h2>세븐지도 연동을 끊을까요?</h2><p>이 PC에서 세븐지도의 매물을 더 받지 않고, 세븐지도에 올리지도 않습니다. 이미 받은 물건과 세븐지도는 그대로 남습니다.</p>', async () => ({ ok: true }), true)) return;
+  MAP.cfg = {}; MAP.st = {}; await saveMap(); await Gate.drop(PW); Feed.hold(); await admin(); say('세븐지도 연동을 끊었습니다.');
 }
 async function mapSetup() {
   if (!Gate.LIVE) return say('데모에서는 연동을 설정할 수 없습니다.');
@@ -570,7 +567,7 @@ function findAddr(done) {
   const got = e => { if (e.source !== d.querySelector('iframe').contentWindow || e.data?.seven !== 'addr') return; const t = k => String(e.data[k] || '').slice(0, 200).trim(); done({ jibun: t('jibun'), road: t('road'), name: t('name') }); d.close(); };
   addEventListener('message', got); d.onclose = () => { removeEventListener('message', got); d.remove(); }; d.querySelector('button').onclick = () => d.close(); d.showModal();
 }
-const editProp = x => saveRow('props', x || { state: '광고중', src: '직접 등록', type: '아파트', trade: '매매' }, PROP1(), `물건 ${x ? '수정' : '등록'}`, x?.map ? '<p>세븐지도에서 받은 매물입니다. 주소, 금액, 면적은 다음 업데이트 때 지도 값으로 바뀔 수 있습니다. 소유자와 관리인, 전화, 메모, 의뢰 내용은 그대로 남습니다.</p>' : '');
+const editProp = x => saveRow('props', x || { state: '광고중', src: '직접 등록', type: '아파트', trade: '매매' }, (useMap() || x?.src === '세븐지도' ? PROP1() : PROP1().map(([h, l]) => [h, l.map(f => (f[0] === 'src' ? ['src', f[1], f[2].filter(s => s !== '세븐지도')] : f))])), `물건 ${x ? '수정' : '등록'}`, x?.map ? '<p>세븐지도에서 받은 매물입니다. 주소, 금액, 면적은 다음 업데이트 때 지도 값으로 바뀔 수 있습니다. 소유자와 관리인, 전화, 메모, 의뢰 내용은 그대로 남습니다.</p>' : '');
 const dropProp = p => remove('props', p.id, F.full(p), `${Share.on ? '다른 직원 PC에서도 사라집니다. ' : ''}${p.map && !p.map.gone ? '세븐지도에는 그대로 있고, 물건관리로는 다시 받지 않습니다. ' : ''}`);
 // brief: 브리핑 모드. 의뢰 정보, 의뢰 기록, 통화관리만 보이지 않는다
 function viewProp(p, brief) {
@@ -629,8 +626,8 @@ ${(n => (n && !oldDeal() ? `<p class="help"><b>계약서 권한을 아직 고르
 ${table(['코드', '이름', '프로그램 사용', '엑셀 바로 저장', '삭제 권한', '다른 직원 통화기록', '순위체크 하기', '순위 결과 보기', '계약서 권한', '계약서 사본보기', '관리자 권한', '계좌번호', '서약서', '할 일'], r.staff.map(s => `<tr><td><b>${esc(s.code)}</b></td>${td(s.name)}<td><input type="checkbox" data-act="use" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 프로그램 사용"${s.use ? ' checked' : ''}></td><td><input type="checkbox" data-act="xl" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 엑셀 바로 저장"${s.boss ? ' checked disabled' : s.excel ? ' checked' : ''}></td><td><input type="checkbox" data-act="dl" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 삭제 권한"${s.boss ? ' checked disabled' : s.noDel ? '' : ' checked'}></td><td><input type="checkbox" data-act="ca" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 다른 직원 통화기록 보기"${s.boss ? ' checked disabled' : s.calls ? ' checked' : ''}></td>${[['rr', 'rankRun', '순위체크 하기'], ['rs', 'rankSee', '순위체크 결과 보기']].map(([a, k, t]) => `<td><input type="checkbox" data-act="${a}" data-id="${esc(s.code)}" aria-label="${esc(s.name)} ${t}"${s.boss ? ' checked disabled' : s[k] === false ? '' : ' checked'}></td>`).join('')}<td>${s.boss ? '모든 계약' : `<select data-paper="${esc(s.code)}" aria-label="${esc(s.name)} 계약서 권한"${oldDeal() ? ' disabled' : ''}>${paperOpts(s.paper)}</select>`}</td><td><input type="checkbox" data-act="sv" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 계약서 사본보기"${s.boss ? ' checked disabled' : s.scan ? ' checked' : ''}></td><td><input type="checkbox" data-act="bs" data-id="${esc(s.code)}" aria-label="${esc(s.name)} 관리자 권한"${s.boss ? ' checked' : ''}${Gate.me.boss ? ' disabled' : ''}></td><td>${s.bank?.n ? `${esc([s.bank.b, s.bank.n].filter(Boolean).join(' '))}<small>${esc(s.bank.h)}</small>` : '<small>없음</small>'}</td><td>${Pledge.cell(s)}</td><td><div class="row">${btn('staffEdit', esc(s.code), '수정')}${btn('staffDel', esc(s.code), '삭제')}</div></td></tr>`), '등록한 직원이 없습니다.')}${Pledge.rest()}</section><section><details><summary>사용 기록</summary>${table(['때', '누가', '내용'], r.logs.map(l => `<tr>${td(time(l.at))}${td(l.who)}${td(l.what)}</tr>`), '기록이 없습니다.')}</details></section></div>`; return; }
   view.innerHTML = `<div class="two"><section>
 <h2>상호와 사무소 정보</h2><p>프로그램 제목: <b id="brandNow">세븐매물관리프로그램${DB.shop.brand ? `(${esc(DB.shop.brand)})` : ''}</b></p><p id="shopNow">${esc(DB.shop.name || '아직 넣지 않았습니다')} ${esc(DB.shop.tel || '')}</p><button type="button" data-act="shop">상호와 사무소 정보 수정</button>
-${mapBox()}
-<h2>관리자 서버</h2>${conn ? `<p>연결되어 있습니다. 직원 PC에서는 아래 코드를 넣으면 됩니다.</p>${Gate.me.hosted ? `<p>${Gate.me.consent ? `물건, 고객, 계약 사본을 서버에 저장하고 있습니다. ${note?.error ? `<b>마지막 저장 실패: ${esc(note.error)}.</b>` : note?.at ? `마지막 저장: ${time(note.at)}` : '곧 처음 저장합니다.'}${Gate.me.boss ? '' : ' <button type="button" data-act="agreeOff">동의 거두고 사본 지우기</button>'}` : '물건, 고객, 계약은 이 PC에만 저장됩니다.' + (Gate.me.boss ? '' : ' <button type="button" data-act="agreeOn">서버에 사본 저장</button>')}</p>` : ''}<button type="button" data-act="code">직원용 연결 코드 복사</button> <button type="button" data-act="cut">연결 끊기</button>${(Gate.me.dev || (maker && !Gate.me.hosted)) && conn.token === mine ? ' <button type="button" data-act="serverFile">서버 파일 저장</button>' : ''}` : `<p>지금은 이 PC에서만 직원 코드가 통합니다. 다른 PC의 직원을 관리하고 메일을 받으려면 서버를 연결하세요. 서버에서는 관리자 비밀번호와 직원을 새로 등록합니다.</p><p><button type="button" class="main" data-act="join">서버 연결하기</button></p>${maker ? `<details><summary>직접 운영하는 서버 만들기 (개발자용)</summary><ol><li><button type="button" data-act="serverFile">서버 파일 저장</button>을 눌러 office.php를 받습니다. 연결 암호가 들어 있으니 다른 사람에게 주지 마세요.</li><li>호스팅어 hPanel에서 웹사이트의 파일 관리자를 열고 public_html 안에 office.php를 올립니다.</li><li>크롬에서 https://내도메인/office.php 를 한 번 열어 오류가 없는지 봅니다. 그 뒤로는 열 일이 없습니다.</li><li>그 주소로 <button type="button" data-act="link">연결하기</button></li></ol></details><details><summary>호스팅 없이 구글로 연결하기</summary><ol><li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Apps Script 새 프로젝트</a>를 관리자 구글 계정으로 엽니다.</li><li><button type="button" data-act="script">서버 코드 복사</button>한 내용을 붙여 넣고 저장합니다.</li><li>배포, 새 배포, 웹 앱을 고릅니다. 실행 계정은 ‘나’, 액세스 권한은 ‘모든 사용자’입니다.</li><li>나온 웹 앱 주소로 <button type="button" data-act="link">연결하기</button></li></ol></details>` : ''}`}
+${Feed.html()}${mapBox()}
+<h2>관리자 서버</h2>${conn ? `${Gate.me.hosted && Gate.me.wipe !== undefined ? `<p>지금 로그인: <b>${Gate.me.dev ? '개발자' : Gate.me.demo ? '시연용 업소' : '일반 업소'}</b>${Gate.me.boss ? ' (권한받은 관리자)' : ''} </p>` : ''}<p>연결되어 있습니다. 직원 PC에서는 아래 코드를 넣으면 됩니다.</p>${Gate.me.hosted ? `<p>${Gate.me.consent ? `물건, 고객, 계약 사본을 서버에 저장하고 있습니다. ${note?.error ? `<b>마지막 저장 실패: ${esc(note.error)}.</b>` : note?.at ? `마지막 저장: ${time(note.at)}` : '곧 처음 저장합니다.'}${Gate.me.boss ? '' : ' <button type="button" data-act="agreeOff">동의 거두고 사본 지우기</button>'}` : '물건, 고객, 계약은 이 PC에만 저장됩니다.' + (Gate.me.boss ? '' : ' <button type="button" data-act="agreeOn">서버에 사본 저장</button>')}</p>` : ''}<button type="button" data-act="code">직원용 연결 코드 복사</button> <button type="button" data-act="cut">연결 끊기</button>${(Gate.me.dev || (maker && !Gate.me.hosted)) && conn.token === mine ? ' <button type="button" data-act="serverFile">서버 파일 저장</button>' : ''}` : `<p>지금은 이 PC에서만 직원 코드가 통합니다. 다른 PC의 직원을 관리하고 메일을 받으려면 서버를 연결하세요. 서버에서는 관리자 비밀번호와 직원을 새로 등록합니다.</p><p><button type="button" class="main" data-act="join">서버 연결하기</button></p>${maker ? `<details><summary>직접 운영하는 서버 만들기 (개발자용)</summary><ol><li><button type="button" data-act="serverFile">서버 파일 저장</button>을 눌러 office.php를 받습니다. 연결 암호가 들어 있으니 다른 사람에게 주지 마세요.</li><li>호스팅어 hPanel에서 웹사이트의 파일 관리자를 열고 public_html 안에 office.php를 올립니다.</li><li>크롬에서 https://내도메인/office.php 를 한 번 열어 오류가 없는지 봅니다. 그 뒤로는 열 일이 없습니다.</li><li>그 주소로 <button type="button" data-act="link">연결하기</button></li></ol></details><details><summary>호스팅 없이 구글로 연결하기</summary><ol><li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Apps Script 새 프로젝트</a>를 관리자 구글 계정으로 엽니다.</li><li><button type="button" data-act="script">서버 코드 복사</button>한 내용을 붙여 넣고 저장합니다.</li><li>배포, 새 배포, 웹 앱을 고릅니다. 실행 계정은 ‘나’, 액세스 권한은 ‘모든 사용자’입니다.</li><li>나온 웹 앱 주소로 <button type="button" data-act="link">연결하기</button></li></ol></details>` : ''}`}
 
 ${Share.box()}
 ${Team.box()}
@@ -670,6 +667,9 @@ async function adminAct(act, id, el) {
   if (act === 'mapSame' || act === 'mapPick') return mapMode(act, id, el);
   if (act === 'mapSync') return syncDialog();
   if (act === 'mapSet') return mapSetup();
+  if (act === 'mapCut') return mapCut();
+  if (act === 'feedNow') return getMine();
+  if (act === 'feedSet') return Feed.setup();
   if (act.startsWith('of')) return officesAct(act, id, el);
   if (act === 'script') { let t = await Gate.get('serverToken'); if (!t) { t = Gate.id() + Gate.id(); await Gate.set('serverToken', t); } return copy(serverScript(t), '서버 코드를 복사했습니다.'); }
   if (act === 'serverFile') {
@@ -742,7 +742,7 @@ async function offices() {
   const r = await Gate.call('offices'), box = $('#offices'); if (!box) return;
   if (r.error) { box.innerHTML = `<p class="help">${esc(r.error)}.</p>`; return; }
   OF = r.offices;
-  box.innerHTML = `<p class="help">아래 API 키는 개발자만 한 번 넣습니다. 이 서버를 쓰는 모든 업소에 바로 적용되고, 사용자 화면에는 입력칸이 없습니다.</p><p>공적장부 인증키: 건축물대장 ${r.keys?.data ? '등록됨' : '<b>없음</b>'}, 토지·공시가격 ${r.keys?.land ? '등록됨' : '<b>없음</b>'} <button type="button" data-act="ofKeys">인증키 넣기</button></p><p>네이버 지도 키: ${r.keys?.naver ? '등록됨' : '<b>없음</b>'} <button type="button" data-act="ofNaver">네이버 지도 키 넣기</button></p><p>구글 드라이브 연결 준비: ${r.keys?.google ? '완료' : '<b>아직</b>'} <button type="button" data-act="ofGoogle">구글 연결 준비</button></p><p><button type="button" class="main" data-act="ofAll">모든 업소 자료 한 번에 보기</button></p>` + table(['업소', '이메일', '연결한 날', '직원', '물건 / 고객 / 계약', '마지막 저장', '서버 사용', '시연용', '할 일'], OF.map(o => `<tr><td><b>${esc(o.shop || '이름 없음')}</b>${o.mine ? ' (내 업소)' : ''}</td>${td(o.email)}${td(o.at ? new Date(o.at).toLocaleDateString('ko-KR') : '-')}<td class="r">${o.staff}</td>${td(o.consent ? many(o.n) : '동의 안 함')}${td(o.last ? time(o.last) : '-')}<td><input type="checkbox" data-act="ofUse" data-id="${esc(o.id)}" aria-label="${esc(o.shop || o.email)} 서버 사용"${o.use ? ' checked' : ''}${o.mine ? ' disabled' : ''}></td><td>${o.mine ? '' : `<input type="checkbox" data-act="ofDemo" data-id="${esc(o.id)}" aria-label="${esc(o.shop || o.email)} 시연용"${o.demo ? ' checked' : ''}>`}</td><td><div class="row">${btn('ofView', esc(o.id), '보기')}${o.mine ? '' : btn('ofDel', esc(o.id), '삭제')}</div></td></tr>`), '연결한 업소가 없습니다.');
+  box.innerHTML = `<p class="help">아래 API 키는 개발자만 한 번 넣습니다. 이 서버를 쓰는 모든 업소에 바로 적용되고, 사용자 화면에는 입력칸이 없습니다.</p><p>공적장부 인증키: 건축물대장 ${r.keys?.data ? '등록됨' : '<b>없음</b>'}, 토지·공시가격 ${r.keys?.land ? '등록됨' : '<b>없음</b>'} <button type="button" data-act="ofKeys">인증키 넣기</button></p><p>네이버 지도 키: ${r.keys?.naver ? '등록됨' : '<b>없음</b>'} <button type="button" data-act="ofNaver">네이버 지도 키 넣기</button></p><p>구글 드라이브 연결 준비: ${r.keys?.google ? '완료' : '<b>아직</b>'} <button type="button" data-act="ofGoogle">구글 연결 준비</button></p><p>물건 전체 삭제 비밀번호: ${r.wipe ? '정해 두었습니다' : '<b>없음</b> (정하기 전에는 아무도 전체 삭제를 할 수 없습니다)'} <button type="button" data-act="ofWipe">삭제 비밀번호 ${r.wipe ? '바꾸기' : '정하기'}</button></p><p><button type="button" class="main" data-act="ofAll">모든 업소 자료 한 번에 보기</button></p>` + table(['업소', '이메일', '연결한 날', '직원', '물건 / 고객 / 계약', '마지막 저장', '서버 사용', '시연용', '할 일'], OF.map(o => `<tr><td><b>${esc(o.shop || '이름 없음')}</b>${o.mine ? ' (내 업소)' : ''}</td>${td(o.email)}${td(o.at ? new Date(o.at).toLocaleDateString('ko-KR') : '-')}<td class="r">${o.staff}</td>${td(o.consent ? many(o.n) : '동의 안 함')}${td(o.last ? time(o.last) : '-')}<td><input type="checkbox" data-act="ofUse" data-id="${esc(o.id)}" aria-label="${esc(o.shop || o.email)} 서버 사용"${o.use ? ' checked' : ''}${o.mine ? ' disabled' : ''}></td><td>${o.mine ? '' : `<input type="checkbox" data-act="ofDemo" data-id="${esc(o.id)}" aria-label="${esc(o.shop || o.email)} 시연용"${o.demo ? ' checked' : ''}>`}</td><td><div class="row">${btn('ofView', esc(o.id), '보기')}${o.mine ? '' : btn('ofDel', esc(o.id), '삭제')}</div></td></tr>`), '연결한 업소가 없습니다.');
 }
 // ---------- 개발자: 업소 자료의 모든 항목 보기와 엑셀 ----------
 const flat = (groups, first) => groups.flatMap(([h, fs], i) => fs.filter(f => f[2] !== 'rrn').map(([k, l, kind]) => [k, i < first ? l : `${h} ${l}`, kind]));
@@ -790,9 +790,13 @@ async function allOffices(el) {
   box.oninput = box.oncancel = null; box.querySelector('.no').onclick = () => box.close(); showData(box.querySelector('#copy'), sets.length ? sets : [{ shop: '', who: '', data: {} }], '모든 업소'); say(''); box.showModal(); box.scrollTop = 0;
 }
 async function officesAct(act, id, el) {
+  if (act === 'ofWipe') {
+    const r = await Gate.form('<h2>물건 전체 삭제 비밀번호</h2><p>모든 업소에서 물건을 전체 삭제할 때, 관리자 비밀번호 다음에 한 번 더 넣는 <b>개발자 비밀번호</b>입니다. 이 서버를 쓰는 모든 업소에 바로 적용됩니다.</p><p>다른 업소의 PC에서도 넣게 되니 관리자 비밀번호와 다르게 정하고, 업소에는 알려 주지 마세요.</p><label>삭제 비밀번호 (8자 이상)<input name="p" type="password" minlength="8" required autocomplete="new-password"></label><label>한 번 더<input name="q" type="password" required autocomplete="new-password"></label>', async v => (v('p') !== v('q') ? { error: '두 비밀번호가 다릅니다' } : Gate.call('wipeSet', { pw: v('p') })), true);
+    await offices(); if (r) say('물건 전체 삭제 비밀번호를 정했습니다.'); return;
+  }
   if (act === 'ofDemo') {
     const o = OF.find(x => x.id === id), on = el.checked;
-    const r = await Gate.form(on ? `<h2>시연용 업소로 정할까요?</h2><p><b>${esc(o.shop || o.email)}</b></p><ul><li>이 업소의 대표 관리자가 <b>물건 전체 삭제</b>를 할 수 있습니다.</li><li>‘휴대폰 연결’이 ‘업(시연)’ 아이콘으로 열립니다.</li></ul><p>실제로 쓰는 업소에는 켜지 마세요.</p>` : `<h2>시연용을 해제할까요?</h2><p>${esc(o.shop || o.email)}에서 물건 전체 삭제를 할 수 없게 됩니다.</p>`, () => Gate.call('officeDemo', { id, on }), true);
+    const r = await Gate.form(on ? `<h2>시연용 업소로 정할까요?</h2><p><b>${esc(o.shop || o.email)}</b></p><p>‘휴대폰 연결’이 ‘업(시연)’ 아이콘으로 열립니다.</p><p>실제로 쓰는 업소에는 켜지 마세요.</p>` : `<h2>시연용을 해제할까요?</h2><p>${esc(o.shop || o.email)}의 ‘휴대폰 연결’이 보통 아이콘으로 열립니다.</p>`, () => Gate.call('officeDemo', { id, on }), true);
     await offices(); if (r) say(on ? '시연용으로 정했습니다. 그 업소의 프로그램을 새로 열면 적용됩니다.' : '시연용을 해제했습니다.'); return;
   }
   if (act === 'ofNaver') {
@@ -881,7 +885,7 @@ function demoData() {
   if (Gate.LIVE) chrome.runtime.onMessage.addListener(m => { if (m?.type === 'PLACE_OPEN' && !document.querySelector('dialog[open]') && $('#paperBox').hidden) go('place'); }); // 순위 알림을 누르면 이 메뉴로 온다
   if (Gate.LIVE) setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) Pledge.shop('quiet').then(told).catch(() => {}); }, 60000); // 다른 PC나 휴대폰에서 고친 사무소 정보
   const seen = () => { rankBtn(); return `${canDeal()} ${Gate.me.paperAll} ${Gate.me.scan} ${Gate.me.rankRun} ${Gate.me.rankSee}`; }; let could = seen(); setInterval(async () => { if (!me.hosted) await Gate.refresh(); if (could === seen() || document.querySelector('dialog[open]') || !$('#paperBox').hidden) return; could = seen(); if (tab === 'rank' && $('[data-t=rank]').hidden) go('work'); else if (['props', 'contracts', 'rank'].includes(tab)) { view.innerHTML = ''; draw(); } }, 30000); // 관리자가 계약서 권한을 바꾸면 화면도 바꾼다
-  if (Gate.LIVE) { autoMap(); setInterval(autoMap, 60000); pushCopy(); setInterval(pushCopy, 20000); const t = await Gate.get('bkSay'); if (t) { await Gate.drop('bkSay'); say(t); } }
+  await Feed.start(); if (Gate.LIVE) { const turn = () => autoMap().then(() => Feed.tick()).catch(() => {}); turn(); setInterval(turn, 60000); pushCopy(); setInterval(pushCopy, 20000); const t = await Gate.get('bkSay'); if (t) { await Gate.drop('bkSay'); say(t); } }
   // 예전에 동의한 업소: 새로 보관하는 자료는 따로 동의를 받은 뒤에만 보낸다
   if (Gate.LIVE && me.admin && !me.boss && me.consent && await Gate.get('consentMore') === undefined) Gate.form('<h2>보관하는 자료가 늘었습니다</h2><p>물건, 고객, 계약과 함께 <b>저장한 특약</b>과 <b>네이버에서 마지막으로 읽은 매물 목록</b>도 서버에 보관합니다. 볼 수 있는 사람은 전과 같이 이 프로그램의 개발자인 주식회사 세븐텔비즈입니다.</p><p>동의하지 않아도 지금처럼 쓸 수 있습니다.</p><label class="inline"><input type="checkbox" required> 추가로 보관하는 데 동의합니다.</label>', async () => ({ ok: true }), '동의하지 않음').then(async y => { await Gate.set('consentMore', !!y); if (y) await Gate.set('copyDirty', Date.now()); });
   Backup.auto(); setInterval(Backup.auto, 10 * 60000);

@@ -8,7 +8,7 @@ globalThis.Gate = (() => {
   const id = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   const URL_RX = /^https:\/\/[\w.-]+(:\d+)?\/\S+$/;
   let me = null, box = null, step = ''; // step: 직원·설정을 여는 동안만 메모리에 두는 관리자 열쇠
-  const ADMIN = ['wipe', 'officeDemo', 'bizPut', 'bizOff', 'boltaGet', 'boltaSet', 'boltaOff', 'boltaIssue', 'boltaState', 'boltaCancel', 'staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'bookSet', 'driveLink', 'driveCut', 'pledgeDel'];
+  const ADMIN = ['wipe', 'wipeSet', 'officeDemo', 'bizPut', 'bizOff', 'boltaGet', 'boltaSet', 'boltaOff', 'boltaIssue', 'boltaState', 'boltaCancel', 'staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'bookSet', 'driveLink', 'driveCut', 'pledgeDel'];
 
   /* 관리자 확인은 30분 동안만 유효하다. 지났으면 비밀번호를 다시 받아 이어서 한다.
      창 안에서 부른 일이면 form이 그 창에 비밀번호 칸을 보이고, 아니면 확인 창을 띄운다 */
@@ -32,7 +32,7 @@ globalThis.Gate = (() => {
     });
   }
   // 로그인한 뒤에 관리자가 바꾼 것(드라이브 연결, 권한)을 다시 읽는다
-  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'paper', 'paperAll', 'callsAll', 'rankRun', 'rankSee', 'scan', 'rankShare', 'maps', 'deals', 'biz', 'excel', 'admin', 'boss']) me[k] = r[k]; return r; }
+  async function refresh() { const r = await call('me'); if (r.ok && me) for (const k of ['drive', 'driveAt', 'driveReady', 'mobile', 'noDel', 'paper', 'paperAll', 'callsAll', 'rankRun', 'rankSee', 'scan', 'rankShare', 'maps', 'deals', 'biz', 'excel', 'admin', 'boss', 'dev', 'demo', 'wipe']) me[k] = r[k]; return r; }
   function dialog(html) {
     box ||= document.body.appendChild(Object.assign(document.createElement('dialog'), { className: 'gate' }));
     box.innerHTML = html;
@@ -40,8 +40,8 @@ globalThis.Gate = (() => {
     return s => box.querySelector(s);
   }
   // 창의 확인을 누를 때까지 기다린다. work가 오류 글자를 돌려주면 그대로 두고 알려준다.
-  const form = (html, work, cancel) => new Promise(done => {
-    const $ = dialog(`<form>${html}<p class="err" role="alert"></p><div class="acts"><button class="main">확인</button>${cancel ? `<button type="button" class="no">${cancel === true ? '취소' : cancel}</button>` : ''}</div></form>`);
+  const form = (html, work, cancel, yes = '확인') => new Promise(done => {
+    const $ = dialog(`<form>${html}<p class="err" role="alert"></p><div class="acts"><button class="main">${yes}</button>${cancel ? `<button type="button" class="no">${cancel === true ? '취소' : cancel}</button>` : ''}</div></form>`);
     box.oncancel = e => { e.preventDefault(); if (cancel) end(null); };
     const end = v => { box.close(); done(v); };
     if (cancel) $('.no').onclick = () => end(null);
