@@ -1,8 +1,9 @@
 import { SOURCE } from './config.js';
-import { loadMine, userOf, download, writeAll, jsonAt, loadRoot, saveRoot, state, patch, newer, badge } from './lib.js';
+import { loadList, loadMine, userOf, download, writeAll, jsonAt, loadRoot, saveRoot, state, patch, newer, badge } from './lib.js';
 
 const $ = id => document.getElementById(id), me = chrome.runtime.getManifest();
 let list = [], user = {}, root = null, busy = false, last = 0, retry = null;
+let first = false, later = false; // first: 업데이터부터 바꿔야 한다, later: 사용자가 업데이터는 나중에 바꾸기로 했다
 const say = (text, bad) => { $('msg').textContent = text || ''; $('msg').className = bad ? 'bad' : ''; };
 const eul = s => s + ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? '을' : '를');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -78,7 +79,7 @@ function help(e, fn) {
 $('blockRetry').onclick = $('clashRetry').onclick = () => work(retry)();
 // 크롬이 준 영어 오류는 무엇을 하면 되는지 한글로 먼저 적고, 원래 문구를 뒤에 붙인다
 const korean = e => /[가-힣]/.test(e.message) ? e.message : `작업을 끝내지 못했습니다. 다시 눌러 보고, 또 나오면 이 화면을 찍어 관리자에게 보내 주세요. (${e.name}: ${e.message})`;
-const lock = () => document.querySelectorAll('#list button, #choose, #refresh, #change, #loginForm button, #other').forEach(b => { b.disabled = busy; });
+const lock = () => document.querySelectorAll('#list button, #choose, #openTab, #refresh, #change, #loginForm button, #other').forEach(b => { b.disabled = busy; });
 
 async function install(p, running) {
   if (!await allowed()) return;
@@ -90,7 +91,7 @@ async function install(p, running) {
   await writeAll(root, p, data, at).catch(e => { throw Object.assign(e, { folder: at ? '' : p.folder }); });
   await patch(s => { s.saved[p.folder] = p.version; if (!self && (!running || first)) s.wait[p.id] = true; });
   await badge(list);
-  if (self) { say('업데이터를 새 버전으로 바꿨습니다. 아이콘을 눌러 다시 열어 주세요.'); await new Promise(r => setTimeout(r, 1500)); return chrome.runtime.reload(); }
+  if (self) { say('업데이터를 새 버전으로 바꿨습니다. 잠시 뒤 새 탭에서 다시 열고 프로그램을 확인합니다.'); await chrome.storage.local.set({ reopen: true }); await new Promise(r => setTimeout(r, 1500)); return chrome.runtime.reload(); }
   if (!running || first) { say(''); how(p); } else if (running.version === p.version) say('파일을 다시 넣었습니다. 프로그램이 이상하면 확장 관리 화면에서 새로고침(동그란 화살표)을 눌러 주세요.');
   else say(`${p.name}의 새 파일을 넣었습니다. 프로그램을 열어 [지금 적용]을 눌러 주세요.`);
 }
@@ -132,6 +133,7 @@ async function draw() {
   for (const p of list) {
     const self = p.id === chrome.runtime.id, run = all.find(x => x.id === p.id), saved = self ? me.version : s.saved[p.folder], waiting = !self && saved && (s.wait[p.id] || !run);
     if (self && !newer(p.version, me.version)) continue; // 업데이터는 새 버전이 있을 때만 보인다
+    if (first && !self) continue; // 업데이터를 먼저 바꾼 뒤에 프로그램을 보여 준다
     const old = !self && all.find(x => x.id !== p.id && x.type === 'extension' && x.installType === 'development' && x.name === p.title);
     let now, label = '', note = '';
     if (!saved) { label = '설치'; now = run ? `다른 폴더에서 ${run.version} 버전을 쓰고 있습니다.` : '설치하지 않았습니다.'; if (run) note = '설치하면 세븐프로그램 폴더로 옮깁니다. 먼저 프로그램의 [백업과 복구]에서 백업 파일을 만들어 주세요.'; }
@@ -146,14 +148,16 @@ async function draw() {
     top.append(el('b', '', p.name));
     if (label) { const b = el('button', '', label); b.type = 'button'; b.setAttribute('aria-label', `${p.name} ${label}`); b.onclick = work(() => install(p, run)); top.append(b); }
     li.append(top, el('p', 'desc', p.desc), el('p', 'now', now));
+    if (self && first) note = '업데이터를 먼저 바꿔 주세요. 바꾸면 화면이 다시 열리고, 이어서 프로그램의 새 버전을 확인합니다.';
     if (note) li.append(el('p', 'note', note));
+    if (self && first) { const b = el('button', 'plain', '나중에 하고 프로그램 보기'); b.type = 'button'; b.id = 'later'; b.onclick = () => { if (busy) return; later = true; first = false; say(''); work(refresh)(); }; li.append(b); }
     if (waiting && !label) { const b = el('button', 'plain', '추가하는 방법 보기'); b.type = 'button'; b.onclick = () => how(p); li.append(b); }
     if (saved && !label && !self) { const b = el('button', 'plain', '파일 다시 넣기'); b.type = 'button'; b.onclick = work(() => install(p, run)); li.append(waiting ? ' ' : '', b); }
     rows.push(li);
   }
   $('list').replaceChildren(...rows);
-  $('login').hidden = !!user.email;
-  $('pick').hidden = !user.email || !!root || !list.some(p => p.id !== chrome.runtime.id);
+  $('login').hidden = first || !!user.email;
+  $('pick').hidden = first || !user.email || !!root || !list.some(p => p.id !== chrome.runtime.id);
   $('who').replaceChildren(...user.email ? [`이메일: ${user.email} `, Object.assign(el('button', 'plain', '바꾸기'), { id: 'other', type: 'button', onclick: work(other) })] : []);
   $('where').replaceChildren(...root ? [`저장 폴더: ${root.name} `, Object.assign(el('button', 'plain', '바꾸기'), { id: 'change', type: 'button', onclick: work(choose) })] : []);
   lock();
@@ -161,12 +165,18 @@ async function draw() {
 
 async function refresh() {
   if (!SOURCE) throw new Error('아직 배포하지 않은 개발용 폴더입니다.');
-  say('프로그램 목록을 확인하는 중입니다.');
+  // 업데이터 자신의 버전을 먼저 확인하고, 최신일 때만 프로그램을 확인해 보여 준다
+  say('업데이터 버전을 확인하는 중입니다.');
   user = await userOf();
-  list = await loadMine(); last = Date.now();
+  const all = await loadList(), self = all.find(p => p.id === chrome.runtime.id), old = !!self && newer(self.version, me.version);
+  first = old && !later;
+  $('ver').textContent = `업데이터 ${me.version}${old ? ` (새 버전 ${self.version})` : ' (최신 버전)'}`;
+  if (!first) say('프로그램의 새 버전을 확인하는 중입니다.');
+  try { list = await loadMine(false, all); } catch (e) { if (!first) throw e; list = [self]; } // 승인 서버가 안 돼도 업데이터는 바꿀 수 있다
+  last = Date.now();
   await badge(list);
   say('');
-  if (user.email && !list.some(p => p.id !== chrome.runtime.id)) say(`${user.email} 이메일로 승인을 기다리고 있습니다. 관리자가 승인한 뒤 오른쪽 위 [다시 확인]을 누르면 프로그램이 나옵니다. 이메일이 틀렸으면 아래 [바꾸기]를 눌러 주세요.`);
+  if (!first && user.email && !list.some(p => p.id !== chrome.runtime.id)) say(`${user.email} 이메일로 승인을 기다리고 있습니다. 관리자가 승인한 뒤 오른쪽 위 [다시 확인]을 누르면 프로그램이 나옵니다. 이메일이 틀렸으면 아래 [바꾸기]를 눌러 주세요.`);
 }
 const login = email => async () => { user = { email }; list = []; await chrome.storage.local.set({ user }); await refresh(); };
 async function other() { user = {}; list = []; closeHow(); await chrome.storage.local.set({ user }); await refresh(); }

@@ -34,8 +34,8 @@ export async function allowedFor(email) {
   return Array.isArray(r?.programs) ? r.programs : null;
 }
 // quick: 배경에서 자주 확인할 때. 승인 서버에 묻지 않고 마지막으로 받은 허용 목록을 쓴다.
-export async function loadMine(quick) {
-  const all = await loadList(), u = await userOf();
+export async function loadMine(quick, got) {
+  const all = got || await loadList(), u = await userOf();
   let names = [];
   if (quick && u.email && u.names) names = u.names;
   else if (u.email) {

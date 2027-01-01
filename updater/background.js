@@ -28,11 +28,13 @@ const soon = () => { check(); chrome.alarms.create('again', { delayInMinutes: 1 
 chrome.runtime.onInstalled.addListener(soon);
 chrome.runtime.onStartup.addListener(soon);
 chrome.alarms.onAlarm.addListener(check);
-chrome.notifications.onClicked.addListener(async id => {
-  chrome.notifications.clear(id);
+async function openPanel() {
   const url = chrome.runtime.getURL('panel.html'), [tab] = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [url] });
   if (tab) { await chrome.tabs.update(tab.tabId, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); }
   else await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).then(w => chrome.tabs.create({ url, windowId: w.id })).catch(() => chrome.windows.create({ url }));
   const w = await chrome.windows.getLastFocused(); chrome.windows.update(w.id, { focused: true });
-});
+}
+chrome.notifications.onClicked.addListener(id => { chrome.notifications.clear(id); openPanel(); });
+// 업데이터가 자신을 새 버전으로 바꾼 뒤에는 화면을 다시 열어 이어서 프로그램을 확인하게 한다
+chrome.storage.local.get('reopen').then(async ({ reopen }) => { if (reopen) { await chrome.storage.local.remove('reopen'); await openPanel(); } });
 chrome.management.onInstalled.addListener(x => patch(s => { delete s.wait[x.id]; }));
