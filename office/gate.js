@@ -8,7 +8,7 @@ globalThis.Gate = (() => {
   const id = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   const URL_RX = /^https:\/\/[\w.-]+(:\d+)?\/\S+$/;
   let me = null, box = null, step = ''; // step: 직원·설정을 여는 동안만 메모리에 두는 관리자 열쇠
-  const ADMIN = ['bizPut', 'bizOff', 'boltaGet', 'boltaSet', 'boltaOff', 'boltaIssue', 'boltaState', 'boltaCancel', 'staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'bookSet', 'driveLink', 'driveCut', 'pledgeDel'];
+  const ADMIN = ['wipe', 'officeDemo', 'bizPut', 'bizOff', 'boltaGet', 'boltaSet', 'boltaOff', 'boltaIssue', 'boltaState', 'boltaCancel', 'staff', 'staffSave', 'staffDelete', 'decide', 'offices', 'office', 'officeCopy', 'officeUse', 'officeDelete', 'ledgerKeys', 'workAll', 'workSet', 'workFix', 'workGrades', 'workWipe', 'shareSet', 'bookSet', 'driveLink', 'driveCut', 'pledgeDel'];
 
   /* 관리자 확인은 30분 동안만 유효하다. 지났으면 비밀번호를 다시 받아 이어서 한다.
      창 안에서 부른 일이면 form이 그 창에 비밀번호 칸을 보이고, 아니면 확인 창을 띄운다 */
@@ -223,5 +223,5 @@ globalThis.Gate = (() => {
     go('excel', { tok: go('login', { code: 'staff01', pw: 'demo1234' }).tok, pw: 'demo1234', what: '전체 물건', rows: 11 });
     s.logs = []; mem.office = s; mem.tok = go('login', { code: '관리자', pw: 'demo1234' }).tok;
   }
-  return { LIVE, get, set, drop, id, call, refresh, ensure, unlock, lock, get unlocked() { return !!step; }, logout, excel, form, save, demo, useServer, address, SERVER, joinForm, CONSENT, consent, device, pushCopy, get me() { return me; } };
+  return { LIVE, get, set, drop, id, call, refresh, ensure, unlock, prove, lock, get unlocked() { return !!step; }, logout, excel, form, save, demo, useServer, address, SERVER, joinForm, CONSENT, consent, device, pushCopy, get me() { return me; } };
 })();

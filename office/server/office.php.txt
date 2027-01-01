@@ -27,6 +27,7 @@ const BOLTA_API = 'https://xapi.bolta.io'; // 세금계산서와 현금영수증
 const MOBILE = '__MOBILE__'; // 휴대폰 화면 (server/mobile.html.txt)
 const FORMS = ['sale' => '__SALE__', 'lease' => '__LEASE__']; // 계약서 양식 그림 (server/sale1.png, lease1.png)
 const ICON = '__ICON__'; // 홈 화면 아이콘 (icons/128.png)
+const ICON_DEMO = '__DEMO__'; // 시연용 아이콘 (server/demo1.png)
 const NAVER_API = 'https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc';
 const NAVER_FIND = 'https://maps.apigw.ntruss.com/map-geocode/v2/geocode';
 const NAVER_PIC = 'https://maps.apigw.ntruss.com/map-static/v2/raster';
@@ -121,7 +122,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
         header('Content-Type: text/html; charset=utf-8');
         header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$n'; style-src 'nonce-$n' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
         header('Referrer-Policy: no-referrer');
-        echo str_replace('__NONCE__', $n, (string) base64_decode(MOBILE));
+        $page = str_replace('__NONCE__', $n, (string) base64_decode(MOBILE));
+        // ?m&demo: 시연 업소용. 이름과 아이콘이 다르고, 로그인도 쓰던 업소와 따로 저장한다
+        echo isset($_GET['demo']) ? str_replace(['href="?manifest"', 'href="?icon"', 'content="세븐매물"', '<title>세븐매물관리</title>'], ['href="?manifest&amp;demo"', 'href="?icon=demo"', 'content="업(시연)"', '<title>업(시연)</title>'], $page) : $page;
         exit;
     }
     if (isset($_GET['state'])) drive_back();
@@ -144,8 +147,8 @@ function out(array $r): void
 // 남의 스크립트가 같은 주소에 저장된 로그인 정보를 가져가지 못하게, 지도는 sandbox로 떼어 놓고 주소 검색은 카카오 말고는 접속할 수 없게 한다
 function page(string $k): void
 {
-    if ($k === 'icon') { header('Content-Type: image/png'); header('Cache-Control: max-age=86400'); echo base64_decode(ICON); exit; }
-    if ($k === 'manifest') { header('Content-Type: application/manifest+json; charset=utf-8'); $tone = preg_match('/^[0-9a-f]{6}$/D', str($_GET, 'manifest')) ? '#' . $_GET['manifest'] : '#1a4fb8'; echo json_encode(['name' => '세븐매물관리', 'short_name' => '세븐매물', 'display' => 'standalone', 'background_color' => $tone, 'theme_color' => $tone, 'icons' => [['src' => '?icon', 'sizes' => '128x128', 'type' => 'image/png']]], JSON_UNESCAPED_UNICODE); exit; }
+    if ($k === 'icon') { header('Content-Type: image/png'); header('Cache-Control: max-age=86400'); echo base64_decode(($_GET['icon'] === 'demo') ? ICON_DEMO : ICON); exit; }
+    if ($k === 'manifest') { header('Content-Type: application/manifest+json; charset=utf-8'); $tone = preg_match('/^[0-9a-f]{6}$/D', str($_GET, 'manifest')) ? '#' . $_GET['manifest'] : '#1a4fb8'; $demo = isset($_GET['demo']); echo json_encode(['name' => $demo ? '업(시연)' : '세븐매물관리', 'short_name' => $demo ? '업(시연)' : '세븐매물', 'display' => 'standalone', 'background_color' => $tone, 'theme_color' => $tone, 'icons' => [['src' => $demo ? '?icon=demo' : '?icon', 'sizes' => '128x128', 'type' => 'image/png']]], JSON_UNESCAPED_UNICODE); exit; }
     if ($k === 'sw') {
         header('Content-Type: application/javascript; charset=utf-8');
         echo <<<'JS'
@@ -1352,8 +1355,9 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
     if ($a === 'me' && $phone) $store['sessions'][$tok]['exp'] = $now + 30 * 24 * HOUR; // 쓰는 동안은 다시 묻지 않는다
     if ($a === 'me') $keys = secret_open(read_file($list)['keys'] ?? '');
     $brand0 = $dev ? '제니' : ''; // 제목에 넣을 상호를 아직 정하지 않았을 때
+    $demo = !$dev && !empty(read_file($list)['offices'][$oid]['demo']); // 개발자가 ‘시연용’으로 정한 업소
     if ($a === 'me') return ['ok' => true, 'phone' => $phone, 'noDel' => !empty($me['noDel']), 'maps' => !empty($keys['nid']), 'geo' => !empty($keys['nid']) && !empty($keys['nsecret']), 'push' => !empty($ses['push']), 'code' => $code, 'name' => $me['name'], 'admin' => $admin, 'boss' => $admin && !$owner, 'excel' => !empty($me['excel']),
-        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'callsAll' => $admin || !empty($me['calls']), 'rankRun' => $admin || ($me['rankRun'] ?? true), 'rankSee' => $admin || ($me['rankSee'] ?? true), 'scan' => $admin || (!empty($me['scan']) && !empty($me['paper'])), 'rankShare' => !empty($store['rankShare']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'biz' => !empty($store['biz']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
+        'hosted' => true, 'work' => true, 'paper' => $admin || !empty($me['paper']), 'paperAll' => $admin || ($me['paper'] ?? null) === 'all', 'callsAll' => $admin || !empty($me['calls']), 'rankRun' => $admin || ($me['rankRun'] ?? true), 'rankSee' => $admin || ($me['rankSee'] ?? true), 'scan' => $admin || (!empty($me['scan']) && !empty($me['paper'])), 'rankShare' => !empty($store['rankShare']), 'deals' => !empty($store['consent']['ok']) && ($admin || !empty($me['paper'])), 'nv' => true, 'pledge' => count(pledge_need($store, $code)), 'shop' => isset($store['shop']) ? $store['shop'] + ['brand' => $brand0] : null, 'share' => !empty($store['share']['on']), 'books' => !empty($store['books']['on']), 'biz' => !empty($store['biz']['on']), 'people' => people($store), 'mobile' => strlen(MOBILE) > 100, 'demo' => $demo, 'wipe' => $owner && ($dev || $demo), 'drive' => $store['drive']['on'] ?? '', 'driveAt' => $store['drive']['at'] ?? 0, 'driveReady' => (bool) google_keys(), 'consent' => $store['consent']['ok'] ?? null, 'copies' => array_map('strval', array_keys($store['copies'])), 'dev' => $dev && $owner, 'ledger' => (bool) array_intersect_key($keys, ['data' => 1, 'land' => 1]),
         'waiting' => $admin ? count(array_filter($store['requests'], fn($r) => $r['state'] === '대기')) : 0];
     if ($a === 'rankPut') { // 순위체크를 마친 PC가 결과를 올린다
         if (empty($store['consent']['ok'])) return ['ok' => true, 'off' => true];
@@ -1784,6 +1788,11 @@ function handle(array &$store, array $req, int $now, bool $dev, string $oid, str
         }
         return $bad('이미 처리한 요청입니다');
     }
+    if ($a === 'wipe') { // 물건 전체 삭제는 개발자 업소의 대표 관리자와 시연 업소에서만. 관리자 권한을 받은 직원은 할 수 없다
+        if (!$owner || !($dev || $demo)) return $bad('물건 전체 삭제는 개발자만 할 수 있습니다');
+        $log($code, '물건 전체 삭제 ' . max(0, (int) ($req['n'] ?? 0)) . '건');
+        return ['ok' => true];
+    }
     if ($dev && $owner) return developer($store, $req, $oid, $list, $log);
     return $bad('알 수 없는 요청');
 }
@@ -2139,6 +2148,12 @@ function developer(array &$own, array $req, string $oid, string $list, callable 
         $use = !empty($req['use']);
         edit_file($list, function (array &$d) use ($id, $use): void { $d['offices'][$id]['use'] = $use; });
         $log('개발자', $all[$id]['email'] . ' 서버 사용 ' . ($use ? '허용' : '중지'));
+        return ['ok' => true];
+    }
+    if ($a === 'officeDemo') { // 시연 업소: 물건 전체 삭제와 휴대폰 ‘업(시연)’ 아이콘을 쓴다
+        $on = !empty($req['on']);
+        edit_file($list, function (array &$d) use ($id, $on): void { $d['offices'][$id]['demo'] = $on; });
+        $log('개발자', $all[$id]['email'] . ' 시연용 ' . ($on ? '지정' : '해제'));
         return ['ok' => true];
     }
     if ($a === 'officeDelete') {

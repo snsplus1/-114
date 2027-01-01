@@ -53,12 +53,12 @@ globalThis.MapSync = (() => {
       for (const r of d.items || []) rows.set(r.no, r);
       if (rows.size === before || rows.size >= total) break;
     }
-    const old = new Map(props.filter(p => p.map).map(p => [p.map.no, p]));
+    const old = new Map(props.filter(p => p.map?.no).map(p => [p.map.no, p]));
     if (total === null || rows.size < total * 0.8 || (!rows.size && old.size)) throw new Error(`지도 목록을 일부만 읽었습니다(${rows.size}/${total ?? '?'}건). 물건은 그대로 두었습니다`);
     for (let i = drop.length; i--;) if (!rows.delete(drop[i])) drop.splice(i, 1); // 직원이 지운 매물은 다시 받지 않는다. 지도에서도 내려가면 잊는다
     const stat = { new: 0, changed: 0, same: 0, removed: 0, ended: 0, errors: 0, skipped: 0, kept: 0 }, got = new Map(), todo = [];
     if (pick) return add();
-    const gone = props.filter(p => p.map && !rows.has(p.map.no)), moved = new Map(); // 다시 등록해 번호만 바뀐 매물은 적어 둔 의뢰인, 메모를 이어 간다
+    const gone = props.filter(p => p.map?.no && !rows.has(p.map.no)), moved = new Map(); // 다시 등록해 번호만 바뀐 매물은 적어 둔 의뢰인, 메모를 이어 간다
     for (const r of rows.values()) { const sig = JSON.stringify(r); let o = old.get(r.no); if (!o) { const l = toProp(r, sig, base), i = gone.findIndex(p => alike(p, l)); if (i >= 0) { o = gone.splice(i, 1)[0]; moved.set(o.map.no, r.no); } } if (o && o.map.no === r.no && o.map.sig === sig && !full) { got.set(r.no, o); stat.same++; } else todo.push([r, sig, o]); }
     let i = 0, done = 0;
     await Promise.all([0, 1, 2, 3].map(async () => {
@@ -76,8 +76,8 @@ globalThis.MapSync = (() => {
     }));
     const out = [];
     for (const p of props) {
-      const no = p.map && (moved.get(p.map.no) || p.map.no);
-      if (!p.map) out.push(p);
+      const no = p.map?.no && (moved.get(p.map.no) || p.map.no);
+      if (!no) out.push(p);
       else if (got.has(no)) { out.push(got.get(no)); got.delete(no); }
       else if (kept(p)) { if (p.state === '광고중') { out.push({ ...p, state: '광고종료' }); stat.ended++; } else out.push(p); }
       else stat.removed++;
@@ -89,7 +89,7 @@ globalThis.MapSync = (() => {
       const naver = new Set([...rows.values()].map(r => text(r.naver_id)).filter(Boolean)), list = [...props], at = new Map(list.map((p, i) => [p.map?.no, i])), fresh = [];
       const what = r => { const l = toProp(r, '', base); return [l.trade, l.price, l.rent, l.area, l.addr, l.map.st].join('|'); };
       const read = async (r, o) => { const d = await json(base, `/api/products/${encodeURIComponent(r.no)}`); if (d.no !== r.no) throw new Error('다른 매물'); return toProp({ ...r, ...d }, JSON.stringify(r), base, o); };
-      list.forEach((p, i) => { if (p.map && !rows.has(p.map.no) !== !!p.map.gone) { const { gone, ...m } = p.map; list[i] = { ...p, map: gone ? m : { ...m, gone: true } }; } }); // 지도에서 내려간 표시. 물건은 그대로 두고, 지울 수만 있게 한다
+      list.forEach((p, i) => { if (p.map?.no && !rows.has(p.map.no) !== !!p.map.gone) { const { gone, ...m } = p.map; list[i] = { ...p, map: gone ? m : { ...m, gone: true } }; } }); // 지도에서 내려간 표시. 물건은 그대로 두고, 지울 수만 있게 한다
       // 있던 매물과 같으면 건너뛴다. 매물번호가 바뀌었으면 번호만 새것으로 잇는다
       const twin = (l, r) => {
         const same = list.map((p, i) => [p, i]).filter(([p]) => alike(p, l)), hit = same.find(([p]) => p.map?.gone) || same[0]; if (!hit) return false;
@@ -144,6 +144,17 @@ globalThis.MapSync = (() => {
       supply_area: n(L.supplySpace), real_area: n(L.exclusiveSpace), floor: text(L.floor), all_floor: text(L.totalFloor), options: d.options || [], desc: L.description || '',
       agent_name: text(d.office?.owner), office_name: text(d.office?.name), office_tel: text(d.office?.tel), direction: N2M.DIRECTION[L.direction] || '', rooms: n(L.rooms), toilets: n(L.baths), parking_count: n(L.totalParking),
       move_in_date: text(L.moveIn), completion_date: text(L.buildDate), building_use: text(L.buildingUse), naver_id: row.naver || '', source: site };
+  }
+  /* 세븐지도를 거치지 않고 사이트에서 읽은 매물 하나를 물건 목록(list)에 바로 넣는다. got: { 사이트 매물 열쇠: 서명 }
+     이미 가져온 매물은 금액과 사진만 고치고, 같은 매물이 있으면 열쇠만 적어 두어 다음에 다시 읽지 않는다 */
+  const has = (list, row) => list.some(p => p.got?.[row.key] === row.sig);
+  function take(list, site, row, d, id) {
+    const rec = record(site, row, d); rec.address = rec.place; rec.images = (d.images || []).slice(0, 30); delete rec.place; delete rec.exact;
+    const p = { ...toProp(rec, '', undefined), id, name: text(d.listing.complexName), got: { [row.key]: row.sig } }, at = list.findIndex(x => x.got?.[row.key]);
+    if (at >= 0) { const o = list[at]; list[at] = { ...o, price: p.price, rent: p.rent, fee: p.fee, naver: p.naver || o.naver, images: p.images.length ? p.images : o.images || [], map: o.map?.no ? o.map : { ...o.map, ...p.map }, got: { ...o.got, ...p.got } }; return 'changed'; }
+    const i = list.findIndex(x => alike(x, p) || (p.naver && text(x.naver) === p.naver));
+    if (i >= 0) { list[i] = { ...list[i], naver: list[i].naver || p.naver, got: { ...list[i].got, ...p.got } }; return 'skipped'; }
+    list.unshift(p); return 'new';
   }
   // 같은 매물이 이미 지도에 있는지 (이실장과 서브에 함께 올린 매물)
   const twin = (list, r) => list.find(x => x.trade_type === r.trade_type && Math.abs(x.lat - r.lat) < 1e-4 && Math.abs(x.lng - r.lng) < 1e-4
@@ -200,5 +211,5 @@ globalThis.MapSync = (() => {
     log('');
     return stat;
   }
-  return { SITES, DAY, toProp, pull, push, record, twin, status, due, ieSync, alike, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
+  return { SITES, DAY, toProp, take, has, pull, push, record, twin, status, due, ieSync, alike, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
 })();

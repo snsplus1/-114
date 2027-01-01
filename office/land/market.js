@@ -1,10 +1,11 @@
-// 부동산서브와 부동산뱅크에서 서비스 중인 내 매물을 읽는다. 로그인은 사용자가 직접 하고, 두 사이트에 저장이나 수정 요청은 보내지 않는다.
-// 읽는 방법은 쇼츠 자동화, 자동 포스팅 확장과 같다. (bank.js, extract.js, list.js는 그대로 가져왔다)
+// 부동산매경(이실장), 부동산서브, 부동산뱅크에서 서비스 중인 내 매물을 읽는다. 로그인은 사용자가 직접 하고, 사이트에 저장이나 수정 요청은 보내지 않는다.
+// 읽는 방법은 쇼츠 자동화, 자동 포스팅 확장과 같다. (bank.js, extract.js, list.js, ieseljang.js, maekyung.js는 그대로 가져왔다)
 import './naver.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function waitFor(fn, timeout, step = 400) { const end = Date.now() + timeout; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return null; await sleep(step); } }
 
 const BANK = { name: '부동산뱅크', url: 'https://agency.neonet.co.kr/novo-agency/view/offerings/NaverOfferingsList.neo?status_gbn=70', host: /(^|\.)neonet\.co\.kr$/, path: '/novo-agency/view/offerings/NaverOfferingsList.neo', ready: () => !!document.getElementById('list_cnt') };
+const MK = { name: '부동산매경', url: 'https://www.aipartner.com/offerings/ad_list', host: /^www\.aipartner\.com$/, path: '/offerings/ad_list', ready: () => !!document.querySelector('[name=_token]')?.value && !document.querySelector('input[type=password]') };
 const SERVE = { name: '부동산서브', url: 'https://ma.serve.co.kr/good/articleRegistList', host: /(^|\.)serve\.co\.kr$/, path: '/good/articleRegistList', ready: () => !!document.querySelector('a[href*="fin.land.naver.com/articles/"]') || /전체\s*\(0\)/.test(document.body.innerText) };
 
 // quiet: 자동으로 돌 때. 화면을 앞으로 띄우지 않고, 로그인이 풀려 있으면 기다리지 않는다
@@ -37,32 +38,35 @@ async function openSite({ name, url, host, path, ready }, log, quiet) {
   } catch (e) { close(); throw e; }
 }
 
-async function bank(known, onItem, onError, log, quiet) {
-  const site = await openSite(BANK, log, quiet), rows = new Map(); let total = 0;
+// 로그인된 관리 화면 안에서 목록과 상세를 읽는다 (부동산매경, 부동산뱅크)
+const manager = (conf, api, files, tidy) => async (known, onItem, onError, log, quiet) => {
+  const site = await openSite(conf, log, quiet), rows = new Map(), seen = new Set(); let total = 0;
   const run = async (name, arg) => {
-    if (!await site.inTab(() => !!globalThis.__nblBk)) await chrome.scripting.executeScript({ target: { tabId: site.tab }, files: ['land/common.js', 'land/bank.js'] });
-    const r = await site.inTab(async (n, a) => { try { return { ok: await globalThis.__nblBk[n](a) }; } catch (e) { return { error: e.message }; } }, [name, arg], 30000);
-    if (!r) { await site.where(); throw new Error('부동산뱅크 화면을 읽지 못했습니다'); }
+    if (!await site.inTab(k => !!globalThis[k], [api])) await chrome.scripting.executeScript({ target: { tabId: site.tab }, files });
+    const r = await site.inTab(async (k, n, a) => { try { return { ok: await globalThis[k][n](a) }; } catch (e) { return { error: e.message }; } }, [api, name, arg], 30000);
+    if (!r) { await site.where(); throw new Error(`${conf.name} 화면을 읽지 못했습니다`); }
     if (r.error) throw new Error(r.error.replace(/\.$/, ''));
     return r.ok;
   };
   try {
-    log('부동산뱅크 매물 목록을 읽는 중입니다.');
+    log(`${conf.name} 매물 목록을 읽는 중입니다.`);
     for (let n = 1; n <= 40; n++) {
-      const before = rows.size, p = await run('page', n); total = p.expected;
-      for (const r of p.rows) rows.set(r.key, { ...r, label: r.sig.replace(/^bank\|/, '').split('|').filter(Boolean).slice(0, 4).join(' ') });
-      if (rows.size === before || rows.size >= total) break;
+      const before = seen.size, p = await run('page', n); total = p.expected || 0;
+      for (const x of p.rows) { const r = tidy(x); seen.add(r.key); if (r.on !== false) rows.set(r.key, r); }
+      if (seen.size === before || (total && seen.size >= total)) break;
       await sleep(300);
     }
     const todo = [...rows.values()].filter(r => !known(r)); let n = 0;
     for (const row of todo) {
-      log(`부동산뱅크 매물을 지도에 올리는 중입니다. ${++n}/${todo.length}`);
+      log(`${conf.name} 매물을 가져오는 중입니다. ${++n}/${todo.length}`);
       try { const d = await run('detail', row); await onItem(row, { ...d, lot: d.law?.lot }); } catch (e) { if (/로그인|탭이 닫/.test(e.message)) throw e; onError(row, e.message); }
       await sleep(300);
     }
   } finally { site.close(); }
-  return { keys: new Set(rows.keys()), complete: total > 0 && rows.size >= total };
-}
+  return { keys: new Set(rows.keys()), complete: total > 0 && seen.size >= total };
+};
+const bank = manager(BANK, '__nblBk', ['land/common.js', 'land/bank.js'], r => ({ ...r, label: r.sig.replace(/^bank\|/, '').split('|').filter(Boolean).slice(0, 4).join(' ') }));
+const maekyung = manager(MK, '__nblMk', ['land/common.js', 'land/ieseljang.js', 'land/maekyung.js'], r => { const l = [r.category, r.dong, r.full_name, r.deal_type, r.price_text]; return { ...r, key: `mk:${r.seq}`, naver: r.naver_no || '', sig: `mk|${l.join('|')}`, label: l.filter(Boolean).join(' '), on: !r.ad_status || r.ad_status.includes('광고중') }; });
 
 // 부동산서브 목록에서 네이버 매물번호와 번지를 읽고, 내용과 사진은 네이버에 올라간 내 매물 화면에서 읽는다.
 function serveRows() {
@@ -95,7 +99,7 @@ async function serve(known, onItem, onError, log, quiet) {
     try {
       let n = 0;
       for (const row of todo) {
-        log(`부동산서브 매물을 지도에 올리는 중입니다. ${++n}/${todo.length}`);
+        log(`부동산서브 매물을 가져오는 중입니다. ${++n}/${todo.length}`);
         try {
           const L = await naver.get(row.naver);
           await onItem(row, { listing: L, images: L.photos || [], options: L.facilities || [], office: L.office, lot: L.addressHidden ? '' : L.jibun });
@@ -105,4 +109,4 @@ async function serve(known, onItem, onError, log, quiet) {
   }
   return { keys: new Set(rows.keys()), complete: total > 0 && rows.size >= total };
 }
-export const collect = { 부동산서브: serve, 부동산뱅크: bank };
+export const collect = { 이실장: maekyung, 부동산서브: serve, 부동산뱅크: bank };

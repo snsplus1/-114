@@ -4,6 +4,7 @@
 globalThis.Backup = (() => {
   const DAY = 86400000, KEEP = 10, EVERY = { 0: '하지 않음', 1: '매일', 3: '3일마다', 7: '매주', 14: '2주마다', 30: '매월(30일마다)' };
   const LISTS = ['props', 'clients', 'contracts', 'clauses', 'calls'], MORE = ['settings', 'biz_map', 'biz_links', 'biz_report']; // 접속 암호와 인증키는 넣지 않는다
+  const PLACE = k => /^pl_(places|set|[hdm]:[\w-]+)$/.test(k); // 지도 상위노출의 업소와 순위 기록. 카카오톡 연결은 넣지 않는다
   const cfg = async () => ({ every: 1, last: 0, file: false, list: [], ...await Gate.get('bk') }), put = async v => Gate.set('bk', { ...await cfg(), ...v });
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -21,6 +22,7 @@ globalThis.Backup = (() => {
     const db = {}, more = {};
     for (const k of Object.keys(DB)) db[k] = (Gate.LIVE && await Gate.get('biz_' + k)) || DB[k];
     for (const k of MORE) { const v = await Gate.get(k); if (v !== undefined) more[k] = v; }
+    if (Gate.LIVE) for (const [k, v] of Object.entries(await chrome.storage.local.get(null))) if (PLACE(k)) more[k] = v;
     return { app: '중개업 프로그램', v: 2, at: Date.now(), db, more, look: Look.get() };
   }
   // 백업 내용을 읽어 확인한다. 예전 파일은 { props, clients, contracts, shop } 그대로다
@@ -30,7 +32,7 @@ globalThis.Backup = (() => {
     const db = {}; for (const k of LISTS) if (Array.isArray(src[k])) db[k] = src[k].filter(isObj).map(x => (/^[\w-]{1,80}$/.test(x.id) ? x : { ...x, id: Gate.id() }));
     if (isObj(src.shop)) db.shop = src.shop;
     if (isObj(src.books)) db.books = src.books;
-    return { db, more: Object.fromEntries(MORE.filter(k => isObj(d.more) && k in d.more).map(k => [k, d.more[k]])), look: d.look, at: Number(d.at) || 0 };
+    return { db, more: Object.fromEntries(Object.entries(isObj(d.more) ? d.more : {}).filter(([k, v]) => MORE.includes(k) || PLACE(k) && (k === 'pl_places' ? Array.isArray(v) : isObj(v)))), look: d.look, at: Number(d.at) || 0 };
   }
   const count = db => [db.props, db.clients, db.contracts, db.calls].map(x => (x || []).length);
 

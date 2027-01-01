@@ -90,6 +90,12 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
 <main id="view"><p>불러오는 중입니다.</p></main>
 <p id="say" role="status"></p>
 <dialog id="big"></dialog><dialog id="ask"></dialog><dialog id="addr"></dialog><dialog id="tones"></dialog><dialog id="bell"></dialog>
+<script nonce="__NONCE__">
+/* 시연용(?m&demo)은 로그인과 화면 설정을 'demo.'을 붙인 칸에 따로 저장한다. 같은 휴대폰에서 쓰던 업소의 로그인을 덮지 않는다 */
+globalThis.DEMO = new URLSearchParams(location.search).has('demo');
+if (DEMO) { const s = localStorage, k = n => 'demo.' + n, f = { getItem: n => s.getItem(k(n)), setItem: (n, v) => s.setItem(k(n), v), removeItem: n => s.removeItem(k(n)) };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: new Proxy({}, { get: (_, n) => f[n] || (typeof n === 'string' ? s.getItem(k(n)) ?? undefined : undefined), set: (_, n, v) => { s.setItem(k(n), v); return true; }, deleteProperty: (_, n) => { s.removeItem(k(n)); return true; } }) }); }
+</script>
 <script nonce="__NONCE__">/*__WORK__*/</script>
 <script nonce="__NONCE__">/*__PAPER__*/</script>
 <script nonce="__NONCE__">/*__CALLS__*/</script>
@@ -121,7 +127,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   // 화면 색상: PC의 ‘화면 디자인’과 같은 10가지와 분홍 2가지. 밝은 색은 [글자색, 버튼 바탕, 버튼 글자]로 적어 글씨가 보이게 한다. 이 휴대폰에만 저장하고 로그아웃해도 남는다
   const TONES = { 파랑: '#1a4fb8', 남색: '#22356b', 청록: '#0f666b', 초록: '#1f6b3f', 올리브: '#5a6120', 와인: '#7d1f3c', 벽돌: '#a13d1c', 갈색: '#6b4a2b', 보라: '#5a3a9a', 먹색: '#343a44', 핫핑크: '#e3007b', 연핑크: ['#b0245f', '#f9bcd3', '#4a1029'] };
   const toned = () => Object.hasOwn(TONES, localStorage.tone || '') ? localStorage.tone : '파랑';
-  const tint = () => { const [c, fill = c, on = '#fff'] = [TONES[toned()]].flat(), s = document.documentElement.style; s.setProperty('--deep', c); s.setProperty('--fill', fill); s.setProperty('--on', on); s.setProperty('--tint', `color-mix(in srgb, ${c} 9%, #fff)`); $('meta[name=theme-color]').content = fill; $('link[rel=manifest]').href = `?manifest=${fill.slice(1)}`; document.documentElement.style.background = fill; };
+  const tint = () => { const [c, fill = c, on = '#fff'] = [TONES[toned()]].flat(), s = document.documentElement.style; s.setProperty('--deep', c); s.setProperty('--fill', fill); s.setProperty('--on', on); s.setProperty('--tint', `color-mix(in srgb, ${c} 9%, #fff)`); $('meta[name=theme-color]').content = fill; $('link[rel=manifest]').href = `?manifest=${fill.slice(1)}${DEMO ? '&demo' : ''}`; document.documentElement.style.background = fill; };
   tint(); addEventListener('storage', e => { if (e.key === 'tone') tint(); });
   $('#tone').onclick = () => {
     const d = $('#tones'); d.innerHTML = `<h2>화면 색상과 글꼴</h2><div class="tones" role="radiogroup" aria-label="화면 색상">${Object.keys(TONES).map(k => `<label><input type="radio" name="tone" value="${k}"${k === toned() ? ' checked' : ''}><i></i>${k}</label>`).join('')}</div><p class="help">누르면 배경까지 바로 바뀌고 이 휴대폰에 저장됩니다. 계약서와 보고서의 색은 바뀌지 않습니다.</p>${Fonts.box()}<div class="row"><button type="button" class="main">닫기</button></div>`;
@@ -139,7 +145,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   }
 
   // 제목 뒤에 업소가 정한 상호를 붙인다. 로그인 화면에도 나오도록 이 휴대폰에 적어 둔다
-  function brand() { if (me) localStorage.brand = me.shop?.brand || ''; const b = localStorage.brand; document.title = '세븐매물관리' + (b ? `(${b})` : ''); $('#brand').innerHTML = `세븐매물관리${b ? `<wbr><span>(${esc(b)})</span>` : ''}`; }
+  function brand() { if (me) localStorage.brand = me.shop?.brand || ''; const b = localStorage.brand; document.title = DEMO ? '업(시연)' : '세븐매물관리' + (b ? `(${b})` : ''); $('#brand').innerHTML = `${DEMO ? '[시연] ' : ''}세븐매물관리${b ? `<wbr><span>(${esc(b)})</span>` : ''}`; }
   brand();
 
   // ---------- 로그인 ----------
@@ -840,6 +846,7 @@ dialog{border-radius:14px}#say,.pad{border-radius:10px}
   const can = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   function alarmBox() {
     const el = $('#push'); if (!el) return;
+    if (DEMO) { el.innerHTML = '<p>시연용 화면에서는 알림을 쓰지 않습니다.</p>'; return; } // 알림 주소는 휴대폰에 하나뿐이라 쓰던 업소의 알림과 섞인다
     if (!can()) { el.innerHTML = '<p>이 화면에서는 알림을 켤 수 없습니다. 아이폰은 ‘공유’의 ‘홈 화면에 추가’로 만든 아이콘으로 열고, 안드로이드는 크롬으로 여세요.</p>'; return; }
     el.innerHTML = me.push ? `<p><b>켜져 있습니다.</b> 화면이 꺼져 있어도 통화할 날과 시각을 알려 드립니다.${me.admin ? ' 직원이 근태를 누를 때도 알려 드립니다.' : ''}</p><div class="row"><button type="button" id="p1">시험 알림 보내기</button><button type="button" id="p0">알림 끄기</button></div>` : '<p>켜면 통화하기로 한 날 아침 9시와 약속 30분 전에 이 휴대폰이 울립니다.</p><div class="row"><button type="button" class="main" id="p2">알림 켜기</button></div>';
     const on = (id, f) => { const b = $(id); if (b) b.onclick = async () => { b.disabled = true; try { say(await f()); } catch (e) { say(e.message + '.'); } if (me) alarmBox(); }; };
