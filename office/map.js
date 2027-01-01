@@ -161,15 +161,17 @@ globalThis.MapSync = (() => {
     return n;
   }
   const has = (list, row) => list.some(p => p.got?.[row.key] === row.sig);
+  // 예전 판이 네이버에서 읽어 둔 사진 주소는 쓰지 않는다. 사진은 매물을 올린 사이트에서만 받는다
+  const NV = /^https?:\/\/[\w.-]+\.(?:pstatic\.net|naver\.com|naver\.net)\//, own = l => (l || []).filter(u => !NV.test(u));
   function take(list, site, row, d, id, drop = () => {}) {
-    const rec = record(site, row, d); rec.address = rec.place; rec.images = (d.images || []).slice(0, 30); delete rec.place; delete rec.exact;
+    const rec = record(site, row, d); rec.address = rec.place; rec.images = own(d.images).slice(0, 30); delete rec.place; delete rec.exact;
     const p = { ...toProp(rec, '', undefined), id, name: text(d.listing.complexName), got: { [row.key]: row.sig } }, at = list.findIndex(x => x.got && row.key in x.got);
     if (at >= 0) {
       const o = back(list[at]), pics = o.pics || {}, out = p.images.length ? Object.keys(pics).filter(u => !p.images.includes(u)) : [], ids = out.map(u => pics[u]); if (ids.length) drop(ids); // 사이트에서 뺀 사진
       const had = o.pics ? { photos: (o.photos || []).filter(x => !ids.includes(x)), pics: Object.fromEntries(Object.entries(pics).filter(([u]) => !out.includes(u))) } : {};
-      list[at] = { ...o, ...had, price: p.price, rent: p.rent, fee: p.fee, naver: p.naver || o.naver, images: p.images.length ? p.images.filter(u => !pics[u]) : o.images || [], map: o.map?.no ? o.map : { ...o.map, ...p.map }, got: { ...o.got, ...p.got } }; return 'changed'; }
+      list[at] = { ...o, ...had, price: p.price, rent: p.rent, fee: p.fee, naver: p.naver || o.naver, images: p.images.length ? p.images.filter(u => !pics[u]) : own(o.images), map: o.map?.no ? o.map : { ...o.map, ...p.map }, got: { ...o.got, ...p.got } }; return 'changed'; }
     const i = list.findIndex(x => alike(x, p) || (p.naver && text(x.naver) === p.naver));
-    if (i >= 0) { const o = back(list[i]); list[i] = { ...o, ...(o.images?.length || o.photos?.length ? {} : { images: p.images }), naver: list[i].naver || p.naver, got: { ...list[i].got, ...p.got } }; return 'skipped'; }
+    if (i >= 0) { const o = back(list[i]); list[i] = { ...o, ...(own(o.images).length || o.photos?.length ? { images: own(o.images) } : { images: p.images }), naver: list[i].naver || p.naver, got: { ...list[i].got, ...p.got } }; return 'skipped'; }
     list.unshift(p); return 'new';
   }
   // 같은 매물이 이미 지도에 있는지 (이실장과 서브에 함께 올린 매물)
@@ -227,5 +229,5 @@ globalThis.MapSync = (() => {
     log('');
     return stat;
   }
-  return { SITES, DAY, toProp, take, has, ended, pull, push, record, twin, status, due, ieSync, alike, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
+  return { SITES, DAY, toProp, take, own, has, ended, pull, push, record, twin, status, due, ieSync, alike, clean: u => { const x = url(u); return /^https:/.test(x) ? new URL(x).origin : ''; } };
 })();

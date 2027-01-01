@@ -1,4 +1,4 @@
-/* 네이버 부동산 매물 한 건을 매물번호로 읽는다. 물건관리의 보고서, 휴대폰 부탁(background.js), 부동산서브 가져오기(market.js)가 함께 쓴다.
+/* 네이버 부동산 매물 한 건을 매물번호로 읽는다. 물건관리의 보고서, 휴대폰 부탁(background.js)이 함께 쓴다.
    네이버 화면을 탭으로 열어 그 화면이 받은 내용만 읽고 바로 닫는다. */
 globalThis.NaverLand = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));

@@ -46,7 +46,7 @@ globalThis.Feed = (() => {
      pics는 { 사진 주소: 사진 번호 }이고, 못 받은 사진은 images에 남겨 다음에 다시 받는다 */
   async function stash() {
     for (const id of DB.props.filter(p => p.got && !p.map?.no && p.images?.length && (p.photos || []).length < Photos.MAX).map(p => p.id)) {
-      for (const u of [...(byId('props', id)?.images || [])]) {
+      for (const u of MapSync.own(byId('props', id)?.images)) {
         let p = byId('props', id); if (!p || (p.photos || []).length >= Photos.MAX) break;
         let r; try { const x = await fetch(u, { credentials: 'omit' }), b = await x.blob(); if (!x.ok || !/^image\//.test(b.type)) continue; r = await Photos.shrink(b); } catch { continue; }
         await Photos.put(r); p = byId('props', id); if (!p?.images?.includes(u)) continue;
