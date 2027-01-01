@@ -181,11 +181,11 @@
    "dir": "office",
    "folder": "중개업 프로그램",
    "id": "lledlcopiflhpcmcicliebimdgebbgmh",
-   "version": "2.39.3",
+   "version": "2.39.4",
    "files": {
     "app.js": "c55c576166b4da013897ef831bdc34d25ba6cdb049d487d2ed9a71e9565b6785",
     "atlas.js": "b68cdbc208cb8365f3b4be55eff188d3701804c2017230fe831396dc9f8c50a3",
-    "background.js": "9c08aaddfe8efd4a261b950f76335c29b4e9a9f9524c88e418eb8f714a3cac17",
+    "background.js": "c4ca399ee3b341f75862ffebe448f62b77ea3c48bad1e857b57067d10400daa4",
     "backup.js": "72dafa4a8febb2a85693532c4d4773323d5aa7f7cbe855445be63d1ddfffb3a3",
     "biz.js": "0ca35862559f46c782f9dab465121cb62b12b29cde94fbf610e3f438e7c554b6",
     "bolta.js": "4a29ed2973b5a1b85eec144c242a7e7e31d0d69f6abfe02a7cf1f90c6ff16cd7",
@@ -206,7 +206,7 @@
     "many.js": "6352e2d795cd1d5e101e5b0730caa9141be11a3d15988bbc530d33a16d16797c",
     "map.js": "7c632b8ab7a67c1d68eac6595000835cb0a78ab4b66b4da52c05228f45a13545",
     "office-core.js": "f38b9b4b64fe5408ab4f08517737dea21adb33db1aa6beab91221faf9a16dc60",
-    "office.js": "92a446aeb7ddfc3600988053245840889ba40d0b23d8f0c5f4e15d6029d5daf8",
+    "office.js": "47bf03874004c76a5079a90b4a22c90d1219699f5c1300e1322db8018d795271",
     "paper.js": "80886c9e06c9a8f35e8a0ce17948f5394f12b2a27f3eaafe062ff44fd633d3da",
     "photos.js": "079345b8198fa9d76886c085141e1704237ee9698633b45721e3ac8eb4d03c78",
     "pledge.js": "790cfb8da974143907ee7fc065894121eb3492de4075d8d820257f6ff280ef18",
@@ -225,8 +225,8 @@
     "office.html": "a27d9522de884d5399b44454b562d8a68221c676748755398eae759e0d15eb86",
     "app.css": "4d506683dfa981e5411d1be97e51e2458bb46290a54a232bcba483ad8bc0cb4d",
     "look.css": "ca34e28abc19b7cfb94a44729f5636c2301cdd8c9d96ec042079048680174db5",
-    "office.css": "0d753175001b5d8259b73c1efdee86d2579e0e87c60fe852ec7f83c457866a76",
-    "manifest.json": "a6cd5754401f94f256cf77a40f09015ddb8e6d8c10b45306f45776e79a4878b7",
+    "office.css": "af12f42ff79066978f22296dc66eae7ad83c4b2d81e6cf23e2bfc7636b02d1d3",
+    "manifest.json": "d7bd86180b02581e61ca8c6422b5d7edb5a5deac6088b7a525165c27f8c7305c",
     "icons/128.png": "dc140a4b48d925bf49bf232ae4dfaf8ee103ebeb9366e3bc834634a739b23cce",
     "icons/16.png": "535aa5bb3074b3651cc0a77f2e889c9bcc97b90e803bf6b23fb9ec7cee9c28c8",
     "icons/48.png": "c385d7c5a42e3cbd3e8b69fa53f90f57a39fc4469a8612c0858ed7dd7b2a543a",
@@ -255,12 +255,10 @@
     "sheet/spec.js": "9e20e3d15a9f354717f7fbdb072d15c96700953942b77fd244c7969d4eb46a49",
     "place/app.css": "d056ec765e5fbabee837807d52bbadd0f545f95153dc4e904edb258371153597",
     "place/app.js": "c160868832819f476add3bfaa599d932590d7b7c2e8b75f6f7fdae84f9d210d0",
-    "place/demo-data.js": "020f8e04b143847d2f02288cc1224c04e465377d84e3723d7ca2071d7df50bc3",
+    "place/demo-data.js": "3dbc2f374bd53a869257ca461f9c3291083af91db5fe8969a17222d49754fa15",
     "place/demo-env.js": "659e0bfee1f5e541772ed6f416e473113405bc70a4f55bb1b44ab8e439939ee6",
     "place/demo.html": "083edf8d0ba48f31cbc359e80f7f0bae2aeb31a58e64262b5ca73d29aedb9a2f",
-    "place/engine.js": "43a0f2ad39a5093f82661bb9685d296ad252dc100ebb14e76b00b80a15b435a6",
-    "place/env.js": "ac8ea1bd70bb3b34c475cac56037331403916beaf6ec2cd6266e03d44b1dc22b",
-    "place/index.html": "4a8bca30a54baf7a58797885988ae19b5f50bec3d35a025b26a2c05f7431004f",
+    "place/engine.js": "5d8f803e4087a2e47dc3e0139ceb64708a4925abf5e51a7ba3924ca7ea70e5bd",
     "place/sans-a.woff2": "637eb50e961c0c1d8d92a2b955a0b6c4d24fb07fe80db2420b1f0df03847cdf9",
     "place/sans-b.woff2": "a65b83fb01757f5be1785f73a34638b246c803c1eb4b262694e1530b95a4c8c3",
     "server/mobile.html.txt": "f2af1696cf79025cac67fde99d2947494b0f6069b337ec17b397885e6146bb47",
@@ -268,7 +266,7 @@
     "server/demo1.png": "de94865139a09709b5c54187a12c914917f1277adf89b3efeb5fd1d7559c9e2e",
     "server/lease1.png": "f1559460d695c0867502a750d96a03b4ef6d6fec37a6217600d181aa09fa5949",
     "server/sale1.png": "df6d8c1e1e339bb52ee67d07e95750534aa308f22c15e774243c04c4c216013b",
-    "files.json": "0a9d830bdc2bea24680dff050cd3726e7173d47a315289bad26d5c70f626703c"
+    "files.json": "aa0c63803eb773d80ea31f09c9b18c0c4b07d6864a62299c1c85ec0784dae9f3"
    }
   }
  ]

@@ -174,3 +174,4 @@ main:has(>.placeBox){max-width:none!important;padding:0!important;margin:0!impor
 #view>.bar.one.s1{--bg1:6px;--fw:150px}#view>.bar.one.s1>:is(input[type=search],select,button,label){font-size:14px;padding-inline:10px;letter-spacing:-.02em}#view>.bar.one.s1>select{padding-right:22px}#view>.bar.one.s1>label{padding-inline:0}
 #view>.bar.one.s2 .lo{display:none}#view>.bar.one.s2{--bg1:5px;--fw:120px}
 #view>.bar.one.s3{--bg1:4px;--sw:60px;--fw:80px}#view>.bar.one.s3>:is(input[type=search],select,button,label){font-size:13px;padding-inline:6px;letter-spacing:-.04em;box-shadow:none}#view>.bar.one.s3:not(.wrap)>select{flex:0 1 auto;min-width:var(--sw);padding-right:16px}#view>.bar.one.s3>label{padding-inline:0}
+.placeAsk{color:var(--ink);max-width:640px;margin:0 auto}.placeAsk ol{display:inline-block;text-align:left;margin:8px 0 16px}.placeAsk li{margin:6px 0}
