@@ -153,10 +153,10 @@
    "dir": "place",
    "folder": "플레이스 순위추적",
    "id": "dpelimmihjhijjnkogemhakjjdiogpmd",
-   "version": "1.2.4",
+   "version": "1.2.5",
    "files": {
     "app.js": "82468946471bc61ec493d0f671e1f127b906653096bc409c16de9d46c9c68a39",
-    "background.js": "b28f92537714adadd033f19f8a642578bbbd5580ccc91d3fa5477277d47a8c29",
+    "background.js": "14e187696349aa5bd392c93a207a0bffec6d8e048157623bcc2a6d5093015d31",
     "backup-core.js": "2cabef878b929cb64753fde0b83e4cdc3c13a8fd6d4507a656e4a4bea91ac866",
     "backup.js": "8dfa21a394e995dcd3060efb5cf782aeaa6eaca87db5c002dbe5a5f4c23ddc34",
     "env.js": "5f96faefbf502c740f4014e5e5c7ea4de51afbd332c73117037f946994fd7cef",
@@ -167,11 +167,11 @@
     "app.css": "52a50a44b4a81c474b51174f1b50588d87058f54fa564690abe27b5544c8ecd1",
     "sans-a.woff2": "637eb50e961c0c1d8d92a2b955a0b6c4d24fb07fe80db2420b1f0df03847cdf9",
     "sans-b.woff2": "a65b83fb01757f5be1785f73a34638b246c803c1eb4b262694e1530b95a4c8c3",
-    "manifest.json": "373b839177215112646f2466b552826673f1f72c75a4483d1354b01ec8cfa067",
+    "manifest.json": "25ed99b177c68218aade88fe845f15887e922e429b4cbfce1afe2c6f2d15ab43",
     "icons/128.png": "2e9a0ee45a011c73489198fd661d0cedd816aa8791a9421e66197965ffdbbcab",
     "icons/16.png": "095289a3f3e8f19b59c181c3a2a478fc212c9b3b085384b28d683c6d3240b860",
     "icons/48.png": "833af96b9d94d535361d84dbf833f7cd57f772192e4173bb0ef8aac8596f2038",
-    "files.json": "ea56f379711d090750dee805be1fdd7ca8b01955ee0337fd311225140c1afca0"
+    "files.json": "8ed39ccf2c9cf1597a95038255285fa9be7dec859cc46bca825510a5f5d4b8bc"
    }
   },
   {

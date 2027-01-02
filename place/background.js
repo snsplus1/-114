@@ -15,15 +15,21 @@ let saving = Promise.resolve();
 const change = (key, f) => (saving = saving.catch(() => {}).then(async () => { const v = await f((await box.get(key))[key]); await box.set({ [key]: v }); return v; }));
 
 /* ---------- 사용자 등록과 승인 ---------- */
+const post = d => fetch(USERS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: 'n2m-usage-v1', app: APP, ...d }), signal: AbortSignal.timeout(30000) }).then(x => x.json()).then(x => (x?.error ? null : x)).catch(() => null);
+let telling = null; // 화면과 예약이 함께 확인해도 한 번만 알린다
 async function check() {
   if (ENV.usage) return ENV.usage(true); // 이미 승인받은 프로그램 안에서는 그 승인을 쓴다
   const { usage: u } = await box.get('usage'); if (!u?.email) return { none: true };
-  const r = await fetch(USERS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: 'n2m-usage-v1', q: 1, type: 'check', app: APP, email: u.email, deviceId: u.deviceId, firstUse: u.firstUse, version: chrome.runtime.getManifest().version }), signal: AbortSignal.timeout(30000) }).then(x => x.json()).catch(() => null);
+  const version = chrome.runtime.getManifest().version, who = { email: u.email, deviceId: u.deviceId, firstUse: u.firstUse, version };
+  const r = await post({ ...who, q: 1, type: 'check' });
   if (typeof r?.blocked !== 'boolean') return { ...u, offline: true }; // 연결하지 못하면 마지막 상태를 쓴다
-  return change('usage', v => ({ ...v, blocked: r.blocked, pending: !!r.pending, expired: !!r.expired, endDate: r.endDate || '', pcs: r.pcs || 0, checked: today() }));
+  const now = await change('usage', v => (v.email !== u.email ? v : { ...v, blocked: r.blocked, pending: !!r.pending, expired: !!r.expired, endDate: r.endDate || '', pcs: r.pcs || 0, checked: today() }));
+  // 승인된 뒤 버전마다 한 번 알린다. 이메일만 적힌 줄에 이 PC의 기기 번호가 적혀, 한 번의 승인으로 여러 PC에서 쓰지 못한다
+  if (!now.blocked && now.told !== version) telling ||= post({ ...who, useDays: 1, date: new Date().toISOString() }).then(ok => ok && change('usage', v => (v.email !== u.email ? v : { ...v, told: version }))).finally(() => { telling = null; });
+  return now;
 }
 async function register(email) {
-  await change('usage', u => ({ firstUse: today(), deviceId: crypto.randomUUID(), blocked: true, pending: true, ...u, email }));
+  await change('usage', u => ({ firstUse: today(), deviceId: crypto.randomUUID(), blocked: true, pending: true, ...u, email, told: u?.email === email ? u.told : '' }));
   return check();
 }
 const allowed = async () => { if (ENV.usage) return (await ENV.usage()).blocked === false; let { usage: u } = await box.get('usage'); if (!u?.email) return false; if (u.blocked || u.checked !== today()) u = await check(); return !u.blocked; };
