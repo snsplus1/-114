@@ -1,5 +1,5 @@
 import { SOURCE } from './config.js';
-import { loadList, loadMine, userOf, download, writeAll, jsonAt, loadRoot, saveRoot, state, patch, newer, badge } from './lib.js';
+import { loadList, loadMine, mineOf, allowedFor, userOf, download, writeAll, jsonAt, loadRoot, saveRoot, state, patch, newer, badge } from './lib.js';
 
 const $ = id => document.getElementById(id), me = chrome.runtime.getManifest();
 let list = [], user = {}, root = null, busy = false, last = 0, retry = null;
@@ -168,11 +168,15 @@ async function refresh() {
   // 업데이터 자신의 버전을 먼저 확인하고, 최신일 때만 프로그램을 확인해 보여 준다
   say('업데이터 버전을 확인하는 중입니다.');
   user = await userOf();
-  const all = await loadList(), self = all.find(p => p.id === chrome.runtime.id), old = !!self && newer(self.version, me.version);
+  const got = loadList(), asked = user.email ? allowedFor(user.email) : null; // 승인 서버는 2초쯤 걸리므로 목록과 동시에 묻는다
+  const all = await got, self = all.find(p => p.id === chrome.runtime.id), old = !!self && newer(self.version, me.version);
   first = old && !later;
   $('ver').textContent = `업데이터 ${me.version}${old ? ` (새 버전 ${self.version})` : ' (최신 버전)'}`;
-  if (!first) say('프로그램의 새 버전을 확인하는 중입니다.');
-  try { list = await loadMine(false, all); } catch (e) { if (!first) throw e; list = [self]; } // 승인 서버가 안 돼도 업데이터는 바꿀 수 있다
+  // 지난번에 허용된 프로그램의 새 버전을 먼저 보여 준다. 버튼은 승인 서버의 답이 온 뒤에 눌린다.
+  list = mineOf(all, user.names);
+  if (!first) say(user.names ? '승인을 확인하는 중입니다. 잠시 뒤 버튼을 누를 수 있습니다.' : '프로그램의 새 버전을 확인하는 중입니다.');
+  if (first || user.names) await draw();
+  if (!first || !user.names && user.email) try { list = await loadMine(false, all, asked); } catch (e) { if (!first) throw e; list = [self]; } // 승인 서버가 안 돼도 업데이터는 바꿀 수 있다
   last = Date.now();
   await badge(list);
   say('');
@@ -187,7 +191,7 @@ $('openTab').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('pa
 $('ver').textContent = `업데이터 ${me.version}`;
 chrome.storage.onChanged.addListener(() => { if (!busy) draw(); });
 for (const e of ['onInstalled', 'onUninstalled', 'onEnabled', 'onDisabled']) chrome.management[e].addListener(() => { if (!busy) setTimeout(draw, 300); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && Date.now() - last > 600000) $('refresh').click(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && $('how').hidden && Date.now() - last > 60000) $('refresh').click(); });
 // 옆 패널을 계속 열어 둬도 새 버전이 보이게 한다. 안내나 오류를 읽는 중이면 지우지 않는다.
 setInterval(() => { if (!document.hidden && !busy && !$('msg').textContent && $('how').hidden && Date.now() - last > 600000) $('refresh').click(); }, 60000);
 root = await loadRoot().catch(() => null) || null;

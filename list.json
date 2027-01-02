@@ -7,21 +7,21 @@
    "dir": "updater",
    "folder": "세븐업데이터",
    "id": "dhhhniocoefkckligefnfocccepodneo",
-   "version": "1.1.8",
+   "version": "1.1.9",
    "files": {
-    "background.js": "262887c940b6ba15d2183a65f66f77534acb2f48071f2f1146bdf5e635ff0214",
+    "background.js": "16fcf4c6fab5d175951380cd299f03422c37c63d09ce9d641e5c3f40db4367f5",
     "config.js": "eb130f6720b1030a43aa46171dbbb666493548880b246ab7df1d3c2fe6023e28",
     "guide.js": "4cd5c2c7a138131f308deb2c926560ad137f5245843c2121aaeb59d278dcfdec",
-    "lib.js": "d86d04eaf30a9bf850f3be682660cdcba3ac3f21ecb8fb55f67cb5f9e2e8965f",
-    "panel.js": "5e0bbc7808847e601c4ead2383a40f1c8b37118863b39b8bd23ef8d2432d39ec",
+    "lib.js": "9e52480eb454d91c4191d103bffef837409869854e22dd8dcb59cd2851c25a86",
+    "panel.js": "d58976285f23594d042812b1333305250941396adc82ac80a56504f65611797e",
     "panel.html": "09a2d33950e183d683003934e437c814a8761a9f1a8700aba4e3b7d01c886e63",
     "guide.css": "e1f3ab9c92227fd771baa20f3ff34f2912adc416278f948be0c5a13ddc2c53d1",
     "panel.css": "c8cd62a2d7b64d7bfce929900b3d7376bc0ad30f306aca078e9279d6648367fa",
-    "manifest.json": "afae354925a8f9bdcda9c55baba284336c5173ecd89bc2c2ec49a9531f6d0cae",
+    "manifest.json": "eac4990a30a349a6bc1fc63341492607b9e041eb38ec6d6fc77bdef599f70a4f",
     "icons/128.png": "3f45cbc48f86114ffd1f5f09855fcb3b700421117611190332df1464f70cff2a",
     "icons/16.png": "cfab61c6e27f9210d5695505278f7fe305f1687105a403dbd20508cce8189d81",
     "icons/48.png": "e0d1e453c9dd20301f4e0468809c1613ad499b4153724c9513f686f49ba58bbc",
-    "files.json": "2e4c7645f755ac30de64382448df6ccea11bf1c2546fe250e5c1419c72d98ea4"
+    "files.json": "7866b96fa2c2b645aff17ccd2a6acf2678c72fb7f62782c963742b151b3c1874"
    }
   },
   {
@@ -172,6 +172,34 @@
     "icons/16.png": "095289a3f3e8f19b59c181c3a2a478fc212c9b3b085384b28d683c6d3240b860",
     "icons/48.png": "833af96b9d94d535361d84dbf833f7cd57f772192e4173bb0ef8aac8596f2038",
     "files.json": "ea56f379711d090750dee805be1fdd7ca8b01955ee0337fd311225140c1afca0"
+   }
+  },
+  {
+   "name": "N 매물 순위체크",
+   "title": "N 매물 순위체크",
+   "desc": "네이버 부동산에서 내 매물의 순위와 등록하면 좋은 매물을 찾아 줍니다.",
+   "dir": "rank",
+   "folder": "매물 순위체크",
+   "id": "ppdpljadimfejoajcdpceibmpjdjphja",
+   "version": "1.0.0",
+   "files": {
+    "app.js": "a49488c8d0c79ac50c0dd8c30c73d6e207638b666e4d01c45efdff6bc79d338f",
+    "background.js": "6d6612a7f1535797f10167fc637d30c242e7cfc8407ed285683d08f40d4e6235",
+    "core.js": "42dde2d44e57862bf7c888576244c69026c18059825a8424d14b6cba48d85883",
+    "gate.js": "ce076bf26d59c33d00434b59c82dbdc0b7058805eb4ec28d530bd660a7b35c6d",
+    "geo_main.js": "eb96d6b376906ec3d6af88164e23b70875f2374ff4aa3bec3194aea0e136a588",
+    "hook.js": "708231c09691088dbcb378e6b2036c1c97e827cb7aabc4c345542eafa3f9e5d8",
+    "read.js": "33b0c9dcdbfb398ccebf9e17b1ecb9cbbef57b457bd41f98ac2ee742b6ea1578",
+    "regions.js": "7881619056f42b357aa387b83c658d66e2ca84188e041bc4496b968863aab49e",
+    "update.js": "b4a55cbb5f98403381460d7bce1e37f741af2262486f6c0eedfe20390bc2d84c",
+    "xlsx.js": "710eb74a50aa33b0665c5f71cdc53d9e817d23df03321de4f5056d3985a6044a",
+    "app.html": "db3a37f6e817c8a7a15dceb6e2498f34541e2664447a4f91b46ce17c0f623182",
+    "app.css": "f7aa2c75f22804647c066434f4baa69c081562bd3bc373f5615770ebc23a4cf1",
+    "manifest.json": "0fe09d3faf9ca96e774e6c0418e5de672a4bb791d3308bf3c205c5f50b490f62",
+    "icons/128.png": "af5af968e0cb91f9f43e3d98fe43a6c93d2f54a683bc5d238eb766cbaa1573e8",
+    "icons/16.png": "401745a2b4765bc3c960bcc92d9a48e98b73e4746034033f6a52313bc48d8272",
+    "icons/48.png": "7a913a2d96429b46fb18c74c8ad1400ee8b98de311360257b50b45ebdf5f8c96",
+    "files.json": "6c06d39070295c9a4374f5286d006d24358c2717863f279068f63b38b31e65a5"
    }
   },
   {

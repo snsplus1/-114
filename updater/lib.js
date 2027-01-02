@@ -34,16 +34,18 @@ export async function allowedFor(email) {
   return Array.isArray(r?.programs) ? r.programs : null;
 }
 // quick: 배경에서 자주 확인할 때. 승인 서버에 묻지 않고 마지막으로 받은 허용 목록을 쓴다.
-export async function loadMine(quick, got) {
+// asked: 이미 승인 서버에 물어본 답(Promise). 프로그램 목록과 동시에 물어 기다리는 시간을 줄인다.
+export const mineOf = (all, names) => all.filter(p => p.id === chrome.runtime.id || (names || []).includes(p.folder));
+export async function loadMine(quick, got, asked) {
   const all = got || await loadList(), u = await userOf();
   let names = [];
   if (quick && u.email && u.names) names = u.names;
   else if (u.email) {
-    names = await allowedFor(u.email);
+    names = await (asked || allowedFor(u.email));
     if (names) { if ((await userOf()).email === u.email) await chrome.storage.local.set({ user: { email: u.email, names } }); }
     else if (!(names = u.names)) throw new Error('사용자를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 [다시 확인]을 눌러 주세요.');
   }
-  return all.filter(p => p.id === chrome.runtime.id || names.includes(p.folder));
+  return mineOf(all, names);
 }
 
 // 모든 파일을 먼저 받아 확인한다. 하나라도 다르면 PC의 파일은 건드리지 않는다.

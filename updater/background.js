@@ -21,8 +21,8 @@ async function look() {
 let going = null; // 여러 신호가 한꺼번에 와도 한 번만 확인한다
 const check = () => going ||= look().catch(() => {}).finally(() => { going = null; }); // 연결이 안 되면 다음에 다시 확인
 
-// 한 시간마다 확인한다. 크롬이 예약을 지웠거나 예전 버전이 6시간으로 잡아 둔 것이면 다시 잡는다.
-chrome.alarms.get('check').then(a => { if (a?.periodInMinutes !== 60) chrome.alarms.create('check', { delayInMinutes: 1, periodInMinutes: 60 }); });
+// 10분마다 확인한다. 크롬이 예약을 지웠거나 예전 버전이 더 길게 잡아 둔 것이면 다시 잡는다.
+chrome.alarms.get('check').then(a => { if (a?.periodInMinutes !== 10) chrome.alarms.create('check', { delayInMinutes: 1, periodInMinutes: 10 }); });
 // 크롬을 켠 직후에는 인터넷이 아직 연결되지 않았을 수 있어 1분 뒤에 한 번 더 확인한다
 const soon = () => { check(); chrome.alarms.create('again', { delayInMinutes: 1 }); };
 chrome.runtime.onInstalled.addListener(soon);

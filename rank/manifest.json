@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3Uod+HMpyDmTXL+8efJ4lZlUkJaNGFbhMN7FllDNQUvX4EE8t13ZAcNe06WpDqry4bcNHr7qpP6vAr7vsDLDXFzWI68gc6X8GGZYciPJyCiclWi2KRXTf3HwEtbk1oJNkPTgf5GiX3lJK1WmH6G5ZBsYCto2+FfsuAuo9SubMK79oefb3VMcmNB2+BeFj2GR9ZYKpCEHesciL34WUqF7h84u4QS7Mt4a9KRfZBe6m6xRJWlrmisoyK7RkVHPsFwGiMYfP/GUEf4W2Go5WKp3hQxquYgQh2c49YS4j5Z1AvKKsGInQ8yQmbr8g/3O2Bpbr/8+bnHGcUZk/9u1wlxm8QIDAQAB",
+  "name": "N 매물 순위체크",
+  "version": "1.0.0",
+  "description": "네이버 부동산에서 내 매물의 순위와, 다른 업체는 올렸지만 나에게 없는 매물을 찾아 줍니다.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "scripting",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://land.naver.com/*",
+    "https://*.land.naver.com/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "app.html"
+  },
+  "action": {
+    "default_title": "N 매물 순위체크 열기"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}
