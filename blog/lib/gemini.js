@@ -1,4 +1,4 @@
-import { PERSONAS, PRESETS, LISTING_PROMPT, SOURCE_PROMPT, LINK_RULES, NAVER_RULES, OPINION_RULES, OPINION_RAW, PARA_RULE, BLOG_RULES, AREA_RULES, OUTPUT_RULES, DEFAULT_IMAGE_PROMPT, fill } from './prompts.js';
+import { PERSONAS, PRESETS, LISTING_PROMPT, LISTING_INFO_PROMPT, PRICE_RULE, SOURCE_PROMPT, LINK_RULES, NAVER_RULES, OPINION_RULES, OPINION_RAW, PARA_RULE, BLOG_RULES, AREA_RULES, OUTPUT_RULES, DEFAULT_IMAGE_PROMPT, fill } from './prompts.js';
 import { base64ToBlob } from './util.js';
 import { describe } from './myblog.js';
 import { lacksArea } from './compose.js';
@@ -150,7 +150,7 @@ ${body}`, ctl).then(t => t.replace(/^\s*TITLE:.*\n+/, '').replace(/^\s*BODY:\s*/
 }
 
 // 지침 칸에서 고친 내용. 글 종류마다 따로 저장한다. _listing: 매물 글, _source: 직접 쓴 내용과 링크 글
-export const basePrompt = k => ({ _listing: LISTING_PROMPT, _source: SOURCE_PROMPT }[k] || PRESETS[k].prompt);
+export const basePrompt = k => ({ _listing: LISTING_PROMPT, _listinfo: LISTING_INFO_PROMPT, _source: SOURCE_PROMPT }[k] || PRESETS[k].prompt);
 const promptOf = (s, k) => (s.customPrompts?.[k]?.trim() ? s.customPrompts[k] : basePrompt(k));
 // 고친 지침에서 꼭 필요한 자리표시를 지웠으면 그 내용을 끝에 붙인다.
 const withData = (tpl, need) => tpl + need.filter(([k]) => !tpl.includes(`{${k}}`)).map(([k, name]) => `\n\n[${name}]\n{${k}}`).join('');
@@ -165,7 +165,7 @@ export function buildPrompt({ keyword, source, posts, memo, listing, link, opini
   // 지침을 고쳐도 항상 붙는 규칙
   const RULES = (listing ? '' : fill(NAVER_RULES, { today: day(new Date()) })) + (blog?.length ? blogRules(blog) : '') + (area ? fill(AREA_RULES, { area: area.name, info: area.info || '(없음)' }) : '') + (opinion ? fill(opinion.raw ? OPINION_RAW : OPINION_RULES, { opinion: opinion.memo || '(없음)' }) : '') + OUTPUT_RULES + (s.layoutOn ? fill(PARA_RULE, { para: s.paraLen }) : '');
   const persona = PERSONAS[s.tone] || PERSONAS['전문가형'];
-  if (listing) return fill(withData(promptOf(s, '_listing'), [['facts', '매물 정보'], ['note', '중개사 설명']]), { facts: listing.facts.filter(f => !/: 확인 필요$/.test(f)).join('\n'), note: listing.note || '(없음)', extra: source || '(없음)', persona, keyword }) + RULES;
+  if (listing) return fill(withData(promptOf(s, listing.info ? '_listinfo' : '_listing'), [['facts', '매물 정보'], ['note', '중개사 설명']]), { facts: listing.facts.filter(f => !/: 확인 필요$/.test(f)).join('\n'), note: listing.note || '(없음)', extra: source || '(없음)', persona, keyword }) + (listing.info ? fill(PRICE_RULE, { price: listing.price.text }) : '') + RULES;
   if (source) return fill(withData(promptOf(s, '_source'), [['source', '입력 내용']]), { source, persona }) + (link ? LINK_RULES : '') + RULES;
   const tpl = promptOf(s, s.preset);
   return fill(tpl, {

@@ -109,6 +109,9 @@
         <p class="hint need" id="landGoMsg" role="status"></p>
       </div>
       <div id="landBox" data-from="naver maekyung serve bank">
+        <p class="bare" id="landKindName"><b>글 종류</b></p>
+        <div class="seg" id="landKind" role="group" aria-labelledby="landKindName"><button type="button" data-v="promo">매물 홍보용</button><button type="button" data-v="info">정보성 글</button></div>
+        <p class="hint" id="landKindInfo">정확한 금액 대신 '14억원대', '월세 300만원선'처럼 대략만 적고, 최근 3개월 실거래가가 있으면 표로 넣습니다. 매물설명 원문과 지번, 매물번호는 넣지 않습니다.</p>
         <div class="grid2">
           <label>등록할 최대 건수<input id="landMax" type="number" min="1" max="100"></label>
           <label data-from="naver">내 사무소 이름<input id="officeName" placeholder="예: 용두공인"></label>
@@ -188,7 +191,7 @@
       <textarea id="memo" rows="4" placeholder="직접 겪은 일이나 매물 정보를 적어 주세요. 여기에 없는 경험은 글에 쓰지 않습니다."></textarea>
     </label>
     <details class="inner"><summary>글쓰기 프롬프트 수정</summary>
-      <label data-mode="source">고칠 지침<select id="promptKind"><option value="_listing">매물 글</option><option value="_source">직접 쓴 내용 · URL 링크 글</option></select></label>
+      <label data-mode="source">고칠 지침<select id="promptKind"><option value="_listing">매물 글 (홍보용)</option><option value="_listinfo">매물 글 (정보성)</option><option value="_source">직접 쓴 내용 · URL 링크 글</option></select></label>
       <p class="hint">고치면 바로 저장되고, <b id="promptFor"></b>에만 적용됩니다. 쓸 수 있는 자리표시: <span id="promptKeys"></span></p>
       <textarea id="prompt" rows="12" aria-label="글쓰기 지침"></textarea>
       <p class="hint" id="promptMsg" role="status"></p>

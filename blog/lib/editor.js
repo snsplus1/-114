@@ -187,7 +187,7 @@ function splitLong(paras, want) {
 }
 
 // 본문을 순서대로 실행할 작업 목록으로 바꾼다. 소제목 → 사진 → 글 순서로, 사진을 문단마다 고르게 나눈다.
-export function planBody(body, { thumb, photos = [], aiImages = {}, cards = {}, fixed, memo = '', place = '', shop = null, placeNote = '', placeEnd = false, shape = null } = {}) {
+export function planBody(body, { thumb, photos = [], aiImages = {}, cards = {}, fixed, memo = '', place = '', shop = null, placeNote = '', placeEnd = false, shape = null, memoHead = '매물 소개' } = {}) {
   const ops = [], pic = (file, label = '본문 이미지') => ({ t: 'image', file, label });
   const all = body.split('\n'), at = all.findLastIndex(l => l.trim() === '## 매물 정보'), isHead = l => /^##?\s+\S/.test(l) && !isTagLine(l);
   const secs = [{ head: '', paras: [] }], tail = [], tags = [];
@@ -210,7 +210,7 @@ export function planBody(body, { thumb, photos = [], aiImages = {}, cards = {}, 
   // 네이버 부동산과 매경의 매물설명은 '매물 소개' 바로 밑에 고치지 않고 줄바꿈 그대로 넣는다.
   if (memo.trim()) {
     let sec = secs.find(x => /매물\s*소개/.test(x.head));
-    if (!sec) { sec = { head: '매물 소개', paras: [] }; secs.splice(1, 0, sec); }
+    if (!sec) { sec = { head: memoHead, paras: [] }; secs.splice(1, 0, sec); }
     sec.paras.forEach(p => { p.first = false; });
     sec.paras.unshift({ text: '', lines: memo.replace(/\r/g, '').trim().split('\n').map(l => l.trim()), first: true, blank: true, sec });
   }
@@ -244,10 +244,11 @@ export function planBody(body, { thumb, photos = [], aiImages = {}, cards = {}, 
   if (!slots.length) ops.push(...photos.map(f => pic(f)));
   // 매물 정보와 사무소 정보는 '항목: 값' 줄을 모아 표로 만든다.
   for (const line of tail) {
-    const m = line.match(/^([^:]{1,20}): (.+)$/), last = ops.at(-1);
+    const m = line.match(/^([^:]{1,20}): (.+)$/), last = ops.at(-1), cols = line.split(' | ');
     if (!line) continue;
+    if (cols.length > 2) { if (last.t === 'table' && last.grid) last.rows.push(cols); else ops.push({ t: 'table', grid: true, rows: [cols] }); continue; } // 여러 칸 표. 첫 줄이 제목이다
     if (isHead(line)) heading(line.replace(/^#+\s+/, ''));
-    else if (m && last.t === 'table') last.rows.push([m[1], m[2]]);
+    else if (m && last.t === 'table' && !last.grid) last.rows.push([m[1], m[2]]);
     else if (m && last.t === 'hr') ops.push({ t: 'table', rows: [[m[1], m[2]]] });
     else ops.push({ t: 'p', text: line });
   }
@@ -277,8 +278,9 @@ function rich(text, spots) {
   return html + esc(text.slice(at));
 }
 function copyTable(rows, tels) {
-  const css = 'border:1px solid #bbb;padding:8px;';
-  return copyHtml(`<table style="border-collapse:collapse;width:100%"><tbody>${rows.map(([k, v]) => `<tr><td style="${css}width:30%;background-color:#f3f6f4"><b>${esc(k)}</b></td><td style="${css}width:70%">${rich(v, telSpots(v, tels))}</td></tr>`).join('')}</tbody></table>`, rows.map(r => r.join('\t')).join('\n'));
+  const css = 'border:1px solid #bbb;padding:8px;', plain = rows.map(r => r.join('\t')).join('\n');
+  if (rows[0].length > 2) return copyHtml(`<table style="border-collapse:collapse;width:100%"><tbody>${rows.map((r, i) => `<tr>${r.map(c => `<td style="${css}${i ? '' : 'background-color:#f3f6f4'}">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`, plain);
+  return copyHtml(`<table style="border-collapse:collapse;width:100%"><tbody>${rows.map(([k, v]) => `<tr><td style="${css}width:30%;background-color:#f3f6f4"><b>${esc(k)}</b></td><td style="${css}width:70%">${rich(v, telSpots(v, tels))}</td></tr>`).join('')}</tbody></table>`, plain);
 }
 
 // 장소 검색 결과에서 업체가 아닌 주소 항목을 고른다. 번지가 같은 주소가 먼저고, 없으면 도로명만 적힌 주소를 쓴다.
@@ -440,7 +442,7 @@ export class Editor {
   // 표를 붙여 넣는다. 표로 들어가지 않으면 '항목: 값' 줄로 쓴다.
   async table(rows) {
     const n = await this.page('comps', '.se-table'), cells = rows.flat().map(squeeze);
-    const tels = this.telOff ? [] : this.tels || [], links = rows.some(r => telSpots(r[1], tels).length) && await this.page('telLinks');
+    const tels = this.telOff ? [] : this.tels || [], links = rows[0].length === 2 && rows.some(r => telSpots(r[1], tels).length) && await this.page('telLinks');
     if (copyTable(rows, tels)) {
       await this.paste();
       if (await this.ctl.waitFor(async () => await this.page('comps', '.se-table') > n, 5000, 200)) { this.log(`표 입력 (${rows.length}줄)`, 'ok'); if (links !== false) await this.checkTel(links); return; }
@@ -448,7 +450,7 @@ export class Editor {
       if (cells.every(c => now.includes(c))) { this.log('정보가 표가 아닌 글로 들어갔습니다.', 'warn'); return; }
     }
     this.log('표를 넣지 못해 글로 적습니다.', 'warn');
-    for (const r of rows) { await this.type(r.join(': ')); await this.key('Enter'); }
+    for (const r of rows) { await this.type(r.join(r.length > 2 ? ' / ' : ': ')); await this.key('Enter'); }
   }
 
   async insertComponent(button, cls) {

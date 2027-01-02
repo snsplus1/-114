@@ -97,6 +97,16 @@ export async function reportLog(text) {
   if (!r.logged) throw new Error('시트에 기록하지 못했습니다.');
 }
 
+// 국토교통부 실거래가. 인증키는 관리자 서버에만 있고, 여기에는 지역과 건물 종류만 보낸다.
+export async function trades({ kind, rent, code, dong }) {
+  const u = await loadUsage(), who = { app: APP, email: u.email, deviceId: u.deviceId };
+  const c = await send({ type: 'check', ...who });
+  if (!c.features?.includes('trades')) throw new Error('관리자 서버에 실거래가 기능이 아직 없습니다.');
+  const r = await send({ type: 'trades', ...who, kind, rent: !!rent, code, dong });
+  if (r.tradeError) throw new Error(r.tradeError);
+  return r.trades || [];
+}
+
 // 발행 뒤 주소에서 https://blog.naver.com/아이디/글번호 를 만든다.
 export function postUrl(text) {
   let u;

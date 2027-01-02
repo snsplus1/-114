@@ -321,9 +321,9 @@ export async function photos(urls, ctl, log, style) {
 // AI가 숫자를 바꿔 쓰더라도 정확한 값이 남도록 매물 정보와 사무소 정보는 원본 그대로 덧붙인다. 편집기에는 표로 들어간다.
 export const OFFICE = [['중개사무소 명칭', 'name'], ['개업공인중개사', 'owner'], ['등록번호', 'reg'], ['사무소 소재지', 'addr'], ['연락처', 'tel']];
 // office가 null이면 사무소 정보 표를 넣지 않는다.
-export function addFacts(body, item, office = {}, extra = '') {
+export function addFacts(body, item, office = {}, extra = '', deals = '') {
   const lines = body.trim().split('\n'), tag = /^#[^\s#]+(\s+#[^\s#]+)*$/.test(lines.at(-1).trim()) ? lines.pop() : '';
   const rows = !office ? [] : OFFICE.map(([k, f]) => [k, (office[f] || '').trim() || (item.strict ? '확인 필요' : '')]).filter(r => r[1]).map(r => r.join(': '));
   const info = office && [rows.join('\n'), extra.trim()].filter(Boolean).join('\n\n');
-  return [lines.join('\n').trim(), `## 매물 정보\n\n${item.facts.join('\n')}`, info && `## 중개사무소 정보\n\n${info}`, tag].filter(Boolean).join('\n\n');
+  return [lines.join('\n').trim(), `## 매물 정보\n\n${item.facts.join('\n')}`, deals, info && `## 중개사무소 정보\n\n${info}`, tag].filter(Boolean).join('\n\n');
 }

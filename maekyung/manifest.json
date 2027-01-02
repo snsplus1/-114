@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwF4MwPeN3cbZNWS0Le/HazCzkWzN6Iiam2bWZj0vcOLOBGk3QlS6MjZMuTlkWIHrb5N6sOVdHxGZWY0PxV2jeIyBjglswZE9COxXCIszd574aOMyyNXMbbwPaeGBHkNE+GOi/YQlWSEuifuSsagC5PVkeGZjm+cXX2OrjfeSvcnvVN4EM/+knZ/pZ3KUV1EYN3EFXFS1xqbj1h1ftrRRr3w0oWLhVygbYVuNELy7PyXPCpS2lriMg0bti7uRcPkGnfrqjbRZIIl3RXVbJrhIRLht61t2regEfjxZg0NdxQboCRiqWqlYrZUm0lHsQPtSRnEBaQ4qI5jyBV6BmY1qPQIDAQAB",
   "name": "네이버 매물 → 매경(이실장) 자동등록",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "네이버 부동산 매물 정보를 읽어 매경 이실장(aipartner)과 부동산써브 매물 등록 폼에 자동으로 채워줍니다.",
   "permissions": [
     "storage",
@@ -29,6 +29,11 @@
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
   },
   "action": {
     "default_popup": "popup.html",

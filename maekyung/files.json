@@ -1,5 +1,5 @@
 {
- "version": "1.9.0",
+ "version": "1.9.1",
  "files": {
   "aipartner.js": "dbfd710b6f8aeaa3d24c2f1919e8525ab8bf80e22545d83427ec453e20d2236d",
   "background.js": "c9f1dfae08c37c4b499e8c47beea321ea58df8b6e9aded8e5a28a09deb346bb4",
@@ -23,6 +23,9 @@
   "report.html": "e272adcb27bd1c70a84647444d59e8d503f5997af289e3c8966fc354256538ff",
   "regions.json": "b63a0b3307d3110400d5c8083f25e324cdd1c2eb9db977df6ff2f3ac97fbaf6d",
   "naver_key.txt": "5960cb5e4e949f3eb10dcd32228a61bddf1f558dd765e3f59d4807fac5cad9dc",
-  "manifest.json": "f0ec67537351923bcc53cf7e447f506b8295fa2027f7820df98bf8aa02309396"
+  "manifest.json": "97c2711986d7a0ab936d6d1be9c39ba9dd3b3bfc0bd8297d816a347471d813ca",
+  "icons/128.png": "83cc4a5d5f8e7b49529cdd85482c7ef6e96836d1549a07e9625858eec8334dee",
+  "icons/16.png": "5dd69709293e033f974b826d0ce6b55fddbe2ae28815886be3862caed85e70df",
+  "icons/48.png": "261fd3ffbce0369827451f6635c79b58175c23e6fb1533294f30ca2b28b0e1fe"
  }
 }

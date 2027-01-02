@@ -31,41 +31,42 @@
    "dir": "blog",
    "folder": "블로그 자동 포스팅",
    "id": "flgaabbichacdldidmkfkgpehmkgllnl",
-   "version": "1.24.1",
+   "version": "1.25.0",
    "files": {
     "background.js": "bced2338e606b97788ec4e1ef298f558a74122fcf3ac3ced039dd3ead227f644",
     "fonts.html": "0268c0d87b0c3845dee13c73067149e475e86f1fd85ec478c81086182144dfb8",
     "fonts.js": "64e734e972be6d32635a9c6c93dc5c63619b9d5eda7e4dd763cab19459e29a6f",
-    "sidepanel.html": "ffeb654cad955ab04ff413b79ff7d2deae40f659ca4e994225414cc05a3a3f93",
+    "sidepanel.html": "64ecb2e1dfeee2f0f221ebfdb71de7ae3282f011647869f8c5d891393b71be14",
     "sidepanel.css": "1a509e45f796d73f79069585931b08990459d76a4157a852e6ae6ba3204e0ffa",
-    "sidepanel.js": "a15ceb3b7b9ab34116b99edbcb3af291b4bf7fa0d61240d66db5325129004436",
+    "sidepanel.js": "750beb01d15b95e58e9af34423b6fc79d2bb2c32b5310bfc6028f4390cf8558d",
     "backup.html": "5b85a526dbe0a981f126e3204c9faf70fdd8a2c0972dbee29f0e0e29a1ebf8c6",
     "backup.js": "8dfa21a394e995dcd3060efb5cf782aeaa6eaca87db5c002dbe5a5f4c23ddc34",
     "backup-core.js": "8959c1ebe682ee5346ca8872d06244c521f5f730ab00994811b0518454ae60e1",
-    "manifest.json": "67f3398c7c2675acc8fef8368328613f7bb52d9447dd95a9f98bf713d783409c",
-    "icons/128.png": "f6bd50dafbcc97ec73150da38cce14beb88df80f4a63f15d2c6251fc1c30e20e",
-    "icons/16.png": "be274c1cfafa86a975a4a552b9f5fcebc1471af0de80026310dd0f3c1396adc2",
-    "icons/48.png": "f1f381a58ef35e36f4a7567c438719ca73a5fea217b2b76d1f5b2375d4ca94c2",
+    "manifest.json": "32a9c97fc0edd2f41b3c90b263f4b50c27383eb59194ce22eeac65446dc1056f",
+    "icons/128.png": "f920928baa96b888d430abef1c23f20e5752640cfb57a5309e45f366334902fa",
+    "icons/16.png": "dadb2d0dab57f50b547922573152a367a84d50346ecc254958652a459da0055e",
+    "icons/48.png": "a752981fdd6da750c77a30318057fd3b3e19c74973f247f4606df0ece277fd8e",
     "lib/boot.js": "653e31c0a4608181dcc909dfaa35cf003e21a17968370144e036cafc0bbe3b33",
     "lib/bulk.js": "20b560655272824fa13614fa3cc6da6cc9766cb55e1bedd5b8cec0c8c9695099",
     "lib/card.js": "a8a9872bd267adcff51b5b7744b70060edf24cca477ebc8ceddcb5d3e7914d8d",
     "lib/clean.js": "da93771fd2167d1c150360d042779c467a4b6b383237d84eba9bad8d7205c4ed",
     "lib/compose.js": "1e8b2ddc43b42f9f23643c0acc90f571cf2b06a879423f04c106584cc5c0ca39",
-    "lib/editor.js": "e0938d64c108585ece57d9d7abbb5fe1b574934f849aca979ff499e3b6c4e619",
-    "lib/gemini.js": "6e0a2204dd60d9de8d5d18867348ee3c16662f2cc40d5ff85687d021c60b1e53",
+    "lib/editor.js": "e9b2190ff266f2d2433cbcfbc1293d27a89a3f0f2fb071d632dbd16fcb0c55de",
+    "lib/gemini.js": "13207bd3be298b4ef09374752f9bac0668e0a50db6d4a6eb89c7b89980d4f5b2",
     "lib/image.js": "89044ba4bf7e573bba58cea18d1bd9cdf9cc20c70f1e995bd126ba59108da53a",
-    "lib/land.js": "111e396bbdc378d8c4dce67ee1ea21488ed34da14eb523f94060a1f5b65157bd",
+    "lib/info.js": "bd30c97dc6254103060f1b31b9128e5435ad7a7c8e40f7d525122d7f4a429056",
+    "lib/land.js": "ac4a415434d68aba31cc2e5f49746dc6d198d78235ee04384f2ec56597735466",
     "lib/leads.js": "64ac3027a001a85ab2e3d8de4451d9ed8f0441bf033bdab42a11e272f5c563dc",
     "lib/link.js": "e4a590b1ef4e4dec9b791a56ee22aebbe33ff54b90612b03c570f4bb5ae76e98",
     "lib/myblog.js": "b2f05b6211434810ade642dceed193c44147b2267f21c23b7481b80725d9d0ff",
-    "lib/prompts.js": "7382305a8cb10df3bf377308a5abeedd991bb3c5c1005cd8630178440a3338bb",
+    "lib/prompts.js": "13aca0515d127772575c0e1058e7c7b6658236f2fb83dc5641713bf21813850e",
     "lib/scraper.js": "b87d13de7a1593761ed02650fc10fd2ff4495047e0edf6c69392b63885d6a100",
     "lib/sites.js": "b37876aa4cd99ebe18a3d1264e64f660a8906454a3ec57db634606bf6217dfa7",
     "lib/source.js": "a7cb01445883e4d29cde56552a727663d380a079247de736c87d3834a323e3f6",
     "lib/store.js": "957284581cb466f2f4518d45d8a8fc4100434d3c951053cf0ae4cd4d74b2eb9d",
     "lib/template.js": "bf81d4693e2ef08293ea0a4cc5be95846ee62fe46b272237fb225bc5c03dd424",
     "lib/update.js": "d37e90ef1abbee17b451c579affd6e02d4e53b3b9cfb3c52f76e23e4fdf718e1",
-    "lib/usage.js": "0aaad15d476864a795a2919bbab56bb05c72c5977853b47dabc32c9e18a26fba",
+    "lib/usage.js": "22496f81756430b7d3042c38fc5c20714f9c455e1749f3c06565e2a81cf3e63f",
     "lib/util.js": "dcf5f8afb90468d6e4495419f6014a864dfbf774e1dbc2fbf0fd5b96bdc58ead",
     "lib/webai.js": "3add82fcdedf8a27b191f924552a5673dc27ba12c6922806e535a71a2d98cdfc",
     "land/bank.js": "45476c036e47e100a768a7e40a3e5b3dc864054dced054d147bbe086532a186b",
@@ -76,8 +77,8 @@
     "land/list.js": "0d92f6345f857989494e9b7c6221545e3cdafb44bb86a9ee1a052905f017c528",
     "land/maekyung.js": "325c0c6e11794561de82952d761f2b74d3059090c37ef121f9b00335dda284e3",
     "land/regions.json": "b63a0b3307d3110400d5c8083f25e324cdd1c2eb9db977df6ff2f3ac97fbaf6d",
-    "사용법.md": "b12a0ccd8b0ac4e0fba9580b2e0a2ad81e0650a24df82bd812cef9508c2d09eb",
-    "files.json": "1a6f6f25be3eb6e3564a188283a0a2b9b4d3ac57616c479cb98b968a06aa0026"
+    "사용법.md": "b18cf2eeb676780c5065c7bc105d5fc9d0928c0f8b3fa96f4c18d9d524785401",
+    "files.json": "ceaaefd1912b1da6737a3886a0706216a69b741c7ae41a814b7fd7bf27cd11e1"
    }
   },
   {
@@ -87,7 +88,7 @@
    "dir": "maekyung",
    "folder": "매경 자동등록",
    "id": "jmpmafkfheobnekomkpabddmdoppjmnk",
-   "version": "1.9.0",
+   "version": "1.9.1",
    "files": {
     "aipartner.js": "dbfd710b6f8aeaa3d24c2f1919e8525ab8bf80e22545d83427ec453e20d2236d",
     "background.js": "c9f1dfae08c37c4b499e8c47beea321ea58df8b6e9aded8e5a28a09deb346bb4",
@@ -111,9 +112,12 @@
     "report.html": "e272adcb27bd1c70a84647444d59e8d503f5997af289e3c8966fc354256538ff",
     "regions.json": "b63a0b3307d3110400d5c8083f25e324cdd1c2eb9db977df6ff2f3ac97fbaf6d",
     "naver_key.txt": "5960cb5e4e949f3eb10dcd32228a61bddf1f558dd765e3f59d4807fac5cad9dc",
-    "manifest.json": "f0ec67537351923bcc53cf7e447f506b8295fa2027f7820df98bf8aa02309396",
+    "manifest.json": "97c2711986d7a0ab936d6d1be9c39ba9dd3b3bfc0bd8297d816a347471d813ca",
+    "icons/128.png": "83cc4a5d5f8e7b49529cdd85482c7ef6e96836d1549a07e9625858eec8334dee",
+    "icons/16.png": "5dd69709293e033f974b826d0ce6b55fddbe2ae28815886be3862caed85e70df",
+    "icons/48.png": "261fd3ffbce0369827451f6635c79b58175c23e6fb1533294f30ca2b28b0e1fe",
     "사용법.md": "212fc3f032f209ff4d9ab10efa21c00e30f7acdf5a330ebe1cf639ed5fc60c44",
-    "files.json": "943d28698fd617b0fab5bea103523493db1909116d540d7d71a7dfdee9de5340"
+    "files.json": "4bd98f56c5e9ff4a600a6f88f9d0100c84262b7096533e43f3a539606c491369"
    }
   },
   {
@@ -123,7 +127,7 @@
    "dir": "youtube",
    "folder": "유튜브 모아보기",
    "id": "efhagbbfmdnledoijjnkcmmiamodnjeh",
-   "version": "2.5.0",
+   "version": "2.5.1",
    "files": {
     "background.js": "807ca404361fd7581de695b113f8d571f8fbfcd55f4294d0f8ca256fabb197ab",
     "backup-core.js": "de38cfa9d8ba91eced80a58ff864fd771ea1bd368e578d799ab68c2b6ee9f307",
@@ -133,17 +137,17 @@
     "dashboard.html": "76315360ab9e87e1912e4f84edbfca3f0afabec4a9222c01b681793fc4885f74",
     "backup.html": "11260a44c40ddc80fc8a6870622a22ab4324913b9e0191b728652d978bffe356",
     "dashboard.css": "2231b5d065079ef57cc661050d27250dc50f50c65936fa69d3d01c41207a7125",
-    "manifest.json": "e3e4dfc6766fb3de05b2608c1bb658ee8443981226405d8f6ce46d68ebdd3abd",
-    "icons/128.png": "99cf805a9facdc5486376f64733a7731a09e4faa88899f839807d925a2fab7b6",
-    "icons/16.png": "042052ad1a0ec36f53dce99870d3ec060fa633b47311f2bf40734492d98d7066",
-    "icons/48.png": "6f244adba596543c63acd0980621421b6e8f7b84352561f8923b655b120de728",
+    "manifest.json": "28a5f82c3507e8f826076b58fa86dad7ae667b469d14299b7135ee73d399d319",
+    "icons/128.png": "82e7e474d18a54a9d3cbf8e5e730088fda767de2054ddf324b71f4c96f5c776c",
+    "icons/16.png": "41138f7867401952771ddc66a4441948b65e9db7bc1a98870ed51875ce20df16",
+    "icons/48.png": "5a0d90b9f63841491dc955bf11bb569e3f879448340ead0ccd69d8074be81759",
     "lib/control.js": "e30e67b2a0dab94677a0c9cecde641214dd56273c6a0bf5f7b96c63757b580ba",
     "lib/gemini-web.js": "75dc45ac51be9685f0ea4a368c4281db6bbfaeb2218fdef7fd81e50d0f1a0720",
     "lib/script.js": "066b5d228e5b4e5f099ff032a249d85dbf079a3e54a9ef0b5669e76272581939",
     "lib/update.js": "ffbfb0f6e31b2a21ba64e1142274f7abfbd9c62a1b689a7c616dd82654d6a818",
     "lib/usage.js": "56acba6292175bdb20ab0824bbcf0e6a95aa019a62a93cdd424c3492dccf792a",
     "사용법.md": "d131752fc65e824420baad50be9c4cf9aa3822814bb836118269d5278bbddf92",
-    "files.json": "837663fe9b087f73947d4b96bda82361c3faa0c0bb7d96cfc877ec9ae1ec1a4b"
+    "files.json": "14916cf2d1219012d9d284a710fa61dd2ccd4e4cabd73d36a3e62443f8e5e1a9"
    }
   },
   {
@@ -153,7 +157,7 @@
    "dir": "place",
    "folder": "플레이스 순위추적",
    "id": "dpelimmihjhijjnkogemhakjjdiogpmd",
-   "version": "1.2.5",
+   "version": "1.2.6",
    "files": {
     "app.js": "82468946471bc61ec493d0f671e1f127b906653096bc409c16de9d46c9c68a39",
     "background.js": "14e187696349aa5bd392c93a207a0bffec6d8e048157623bcc2a6d5093015d31",
@@ -167,11 +171,11 @@
     "app.css": "52a50a44b4a81c474b51174f1b50588d87058f54fa564690abe27b5544c8ecd1",
     "sans-a.woff2": "637eb50e961c0c1d8d92a2b955a0b6c4d24fb07fe80db2420b1f0df03847cdf9",
     "sans-b.woff2": "a65b83fb01757f5be1785f73a34638b246c803c1eb4b262694e1530b95a4c8c3",
-    "manifest.json": "25ed99b177c68218aade88fe845f15887e922e429b4cbfce1afe2c6f2d15ab43",
-    "icons/128.png": "2e9a0ee45a011c73489198fd661d0cedd816aa8791a9421e66197965ffdbbcab",
-    "icons/16.png": "095289a3f3e8f19b59c181c3a2a478fc212c9b3b085384b28d683c6d3240b860",
-    "icons/48.png": "833af96b9d94d535361d84dbf833f7cd57f772192e4173bb0ef8aac8596f2038",
-    "files.json": "8ed39ccf2c9cf1597a95038255285fa9be7dec859cc46bca825510a5f5d4b8bc"
+    "manifest.json": "cbd0f6fd70b7a6fc070a947aae65b4db1d5df6d17f304acf9aefeb5e9fbb692d",
+    "icons/128.png": "cd466bc0c4380d148c44e2acd2a337c15eb5a79cf967a1946f36a508fc0b6ed8",
+    "icons/16.png": "672020ea06b2eb3dd20bd7055984922a3b6506290ab46ac917038791fa855f9e",
+    "icons/48.png": "8473f5f9f0759de9ec5d23922f109a08b518fb27f49f72683310c194408a76a2",
+    "files.json": "103e4ef3e1f8377ed0f64684eddd215b7312d7ec7057f01a2de5ea9905f30f49"
    }
   },
   {
@@ -181,7 +185,7 @@
    "dir": "rank",
    "folder": "매물 순위체크",
    "id": "ppdpljadimfejoajcdpceibmpjdjphja",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "files": {
     "app.js": "a49488c8d0c79ac50c0dd8c30c73d6e207638b666e4d01c45efdff6bc79d338f",
     "background.js": "6d6612a7f1535797f10167fc637d30c242e7cfc8407ed285683d08f40d4e6235",
@@ -195,11 +199,11 @@
     "xlsx.js": "710eb74a50aa33b0665c5f71cdc53d9e817d23df03321de4f5056d3985a6044a",
     "app.html": "db3a37f6e817c8a7a15dceb6e2498f34541e2664447a4f91b46ce17c0f623182",
     "app.css": "f7aa2c75f22804647c066434f4baa69c081562bd3bc373f5615770ebc23a4cf1",
-    "manifest.json": "0fe09d3faf9ca96e774e6c0418e5de672a4bb791d3308bf3c205c5f50b490f62",
-    "icons/128.png": "af5af968e0cb91f9f43e3d98fe43a6c93d2f54a683bc5d238eb766cbaa1573e8",
-    "icons/16.png": "401745a2b4765bc3c960bcc92d9a48e98b73e4746034033f6a52313bc48d8272",
-    "icons/48.png": "7a913a2d96429b46fb18c74c8ad1400ee8b98de311360257b50b45ebdf5f8c96",
-    "files.json": "6c06d39070295c9a4374f5286d006d24358c2717863f279068f63b38b31e65a5"
+    "manifest.json": "609177fb3f1e35b850fe690589c2b6fc1bc8577c3b0bad8a4595a491a374c6a7",
+    "icons/128.png": "3e7feedfb06dcc57ef6c59377132ad2972c2ec3d918266d2a8d5364ec878b3a5",
+    "icons/16.png": "878332fb0e13b1cfd26789bf5a541bebadc14e786faa6f0585f3d8a7fe81acc5",
+    "icons/48.png": "2b306571d3650855fd306be2505dba03ae3af7dbf06ff175420abce7adaaf4d7",
+    "files.json": "d65c39023fb20999d84471d5823c353fb0435c0e0aab5a4fa0a088674db881f4"
    }
   },
   {

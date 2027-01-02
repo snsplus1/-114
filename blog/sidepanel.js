@@ -10,6 +10,7 @@ import { blogId, readMyBlog } from './lib/myblog.js';
 import { makeThumbnail, preparePhoto, useFont } from './lib/image.js';
 import { readSheet, schedule, placeTimes, freeTime, parseTime, fmt, roundUp10 } from './lib/bulk.js';
 import { collectLand, collectMaekyung, parseLandUrl, landLink, singleNo, screenLand, loadDone, markDone, clearDone, addFacts, OFFICE } from './lib/land.js';
+import { infoItem, hidePrice, addPrice, dealSection } from './lib/info.js';
 import { collectServe, collectBank } from './lib/sites.js';
 import { linkList, linkUrl, askLink, readLink, linkParts, shareRoom, LINKS } from './lib/link.js';
 import { initLeads, renderLeads, markLeads, moveLead, leadTitle } from './lib/leads.js';
@@ -26,7 +27,7 @@ const DEFAULTS = {
   linkUrl: '', linkText: '', linkFrom: '', linkSrc: [], linkEach: true, linkDone: [], // linkFrom: linkText를 가져온 주소, linkSrc: 가져온 글의 제목과 사이트와 주소, linkEach: 기사마다 글 1개, linkDone: 이미 글로 쓴 주소
   expOn: true, expRaw: false, expText: '', expIntro: '', layoutOn: true, paraLen: 80, lineMin: 20, lineMax: 30, refOn: true, cardOn: true, spotOn: false, spotAddr: '', spotName: '', spotNote: '', spotInfo: '', areaOn: true, blogOn: true, blogUrl: '', seoOn: true, landCard: false, cardStyle: -1, // cardStyle: -1이면 글마다 자동
  srcWord: '', srcDays: '180', srcMine: [], srcOff: [], srcHide: false, // srcOff: 꺼 둔 출처, srcMine: 사용자가 추가한 자료 출처 { name, url }
-  landFrom: 'naver', landUrl: '', landMax: 3, officeName: '', officeInfo: '', landPhotos: true, officeOn: true,
+  landKind: 'promo', landFrom: 'naver', landUrl: '', landMax: 3, officeName: '', officeInfo: '', landPhotos: true, officeOn: true,
   imgMode: 'none', aiCount: 3, webImgCount: 2, imgPeople: true, imagePrompt: DEFAULT_IMAGE_PROMPT, caption: false, mark: false, markOpacity: 65, markY: 0, markText: '', markSize: 'L', ofName: '', ofOwner: '', ofReg: '', ofAddr: '', ofTel: '',
   placeOn: true, placeMiss: 'near', tplMk: true, rev: 0, placeNote: '본 매물의 위치 입니다. 참고용으로 지도표시 위치 부근이라고 생각하시기 바랍니다.',
   thumbMode: 'auto', line1: '', line2: '', line3: '', fontSize: 150,
@@ -36,7 +37,7 @@ const DEFAULTS = {
 const TEXTS = ['apiKey', 'keyword', 'source', 'memo', 'line1', 'line2', 'line3', 'imagePrompt', 'landUrl', 'linkUrl', 'linkText', 'officeName', 'officeInfo', 'markText', 'ofName', 'ofOwner', 'ofReg', 'ofAddr', 'ofTel', 'placeNote', 'expText', 'expIntro', 'spotAddr', 'spotName', 'spotNote', 'spotInfo', 'blogUrl', 'srcWord'];
 const NUMBERS = { aiCount: [1, 5], webImgCount: [1, 5], fontSize: [40, 300], interval: [10, 1440], daily: [0, 100], landMax: [1, 100], markOpacity: [0, 100], markY: [-50, 50], paraLen: [40, 300], lineMin: [5, 50], lineMax: [10, 60] };
 const CHECKS = ['saveKey', 'reduceRepeat', 'boldKeyword', 'imgPeople', 'caption', 'confirmFirst', 'autoPub', 'landPhotos', 'mark', 'placeOn', 'tplMk', 'officeOn', 'expOn', 'expRaw', 'layoutOn', 'refOn', 'cardOn', 'spotOn', 'areaOn', 'blogOn', 'linkEach', 'seoOn', 'landCard', 'srcHide'];
-const SEGS = ['engine', 'sourceMode', 'landFrom', 'imgMode', 'thumbMode', 'publishMode', 'markSize', 'srcDays'];
+const SEGS = ['engine', 'sourceMode', 'landFrom', 'landKind', 'imgMode', 'thumbMode', 'publishMode', 'markSize', 'srcDays'];
 const PICK = { photos: ['image/*', true], fixed: ['image/*', false], bg: ['image/*', false], font: ['.ttf,.otf,.woff,.woff2', false] };
 let s, ctl = null, saveTimer, webTab = null;
 
@@ -84,8 +85,8 @@ const canLand = c => c.sourceMode === 'source' && c.landFrom !== 'url'; // 매�
 const cardsShown = c => (!isMk(c) && c.cardOn) || (canLand(c) && c.landCard);
 const isLink = c => c.sourceMode === 'source' && c.landFrom === 'url';
 let kind = null; // 소스 입력에서 직접 고른 지침 종류. 비어 있으면 출처에 맞춘다
-const promptKey = () => (s.sourceMode !== 'source' ? s.preset : kind || (s.landFrom === 'url' ? '_source' : '_listing'));
-const PROMPT_KEYS = { _listing: '{keyword} {facts} {note} {extra} {persona}', _source: '{source} {persona}' };
+const promptKey = () => (s.sourceMode !== 'source' ? s.preset : kind || (s.landFrom === 'url' ? '_source' : s.landKind === 'info' ? '_listinfo' : '_listing'));
+const PROMPT_KEYS = { _listing: '{keyword} {facts} {note} {extra} {persona}', _listinfo: '{keyword} {facts} {note} {extra} {persona}', _source: '{source} {persona}' };
 const webImg = c => c.engine === 'gemini'; // AI 그림을 API 대신 제미나이 웹에서 만든다
 const photoStyle = c => ({ caption: c.caption ? c.line3.trim() : '', mark: c.mark ? c.markText.trim() : '', markSize: c.markSize, markOpacity: c.markOpacity, markY: c.markY });
 
@@ -101,6 +102,7 @@ function render() {
   $('blogBox').hidden = s.sourceMode === 'source' && s.landFrom !== 'url' && land;
   renderBooked(); renderCards();
   $('expBulk').hidden = s.sourceMode !== 'bulk' || !s.expOn; if (s.sourceMode === 'bulk') $('expFields').hidden = true;
+  $('landKindInfo').hidden = s.landKind !== 'info'; if (s.landKind === 'info') $('tplSec').hidden = true;
   $('introBox').hidden = s.sourceMode === 'source' && isMk(s);
   $('missLabel').hidden = $('placeMiss').hidden = !s.placeOn && !s.spotOn;
   $('photoLimit').textContent = s.landFrom === 'naver' ? ' (등록된 사진 전부)' : ' (전체)';
@@ -120,7 +122,7 @@ function render() {
   const pk = promptKey();
   if (document.activeElement !== $('prompt')) $('prompt').value = s.customPrompts[pk]?.trim() ? s.customPrompts[pk] : basePrompt(pk);
   $('promptKind').value = pk in PROMPT_KEYS ? pk : '_listing';
-  $('promptFor').textContent = { _listing: '매물 글', _source: '직접 쓴 내용과 URL 링크 글' }[pk] || `'${pk}' 글`;
+  $('promptFor').textContent = { _listing: '매물 홍보 글', _listinfo: '매물 정보성 글', _source: '직접 쓴 내용과 URL 링크 글' }[pk] || `'${pk}' 글`;
   $('promptKeys').textContent = PROMPT_KEYS[pk] || '{keyword} {first_title} {first_content} {scrap_data} {memo} {persona}';
   const q = encodeURIComponent(s.keyword.split(',')[0].trim());
   $('pixabay').href = `https://pixabay.com/ko/images/search/${q}/`;
@@ -306,7 +308,7 @@ async function init() {
   $('interval2').onchange = () => { $('interval').value = $('interval2').value; $('interval').onchange(); };
   $('landClear').onclick = clearLand;
   for (const id of CHECKS) { $(id).checked = s[id]; $(id).onchange = () => { s[id] = $(id).checked; render(); if (id === 'tplMk') remake(''); if (id === 'srcHide') renderLeads(); persist(); }; }
-  for (const id of SEGS) $(id).onclick = e => { if (e.target.dataset.v) { s[id] = e.target.dataset.v; if (['sourceMode', 'landFrom'].includes(id)) { kind = null; $('promptMsg').textContent = ''; } render(); if (id === 'srcDays') renderLeads(); persist(); } };
+  for (const id of SEGS) $(id).onclick = e => { if (e.target.dataset.v) { s[id] = e.target.dataset.v; if (['sourceMode', 'landFrom', 'landKind'].includes(id)) { kind = null; $('promptMsg').textContent = ''; } render(); if (id === 'srcDays') renderLeads(); persist(); } };
   $('prompt').oninput = async () => {
     const t = $('prompt').value, k = promptKey();
     if (t.trim() && t !== basePrompt(k)) s.customPrompts[k] = t; else delete s.customPrompts[k];
@@ -646,7 +648,8 @@ async function start() {
         log(now.no ? `지금 화면의 매물 ${now.no}을 가져옵니다.` : '지금 화면에 열린 매물이 없어 화면의 매물 목록에서 가져옵니다.', 'ok');
       }
       const items = await (SITES[cfg.landFrom] || collectLand)(opt, ctl, log);
-      jobs = items.map((listing, i) => ({ ...jobs[i], listing, keyword: listing.name }));
+      jobs = items.map((listing, i) => ({ ...jobs[i], listing: cfg.landKind === 'info' ? infoItem(listing) : listing, keyword: listing.name }));
+      if (items.length && cfg.landKind === 'info') log('정보성 글로 씁니다. 금액은 대략만 적고 매물설명 원문은 넣지 않습니다.');
       if (!items.length) log('새로 작업할 매물이 없습니다.', 'ok');
     } catch (e) { log(e.message, e instanceof StopError ? 'warn' : 'bad'); jobs = []; }
     if (!jobs.length) { finish(); return; }
@@ -760,7 +763,15 @@ async function runJob(job, cfg, last) {
   if (job.listing) {
     if (opinion) art.body = compose(art.body, mine, log);
     const it = job.listing, of = officeOf(cfg, it);
-    art.body = addFacts(art.body, it, cfg.officeOn ? of : null, cfg.officeInfo);
+    let deals = '';
+    if (it.info) {
+      const fix = t => hidePrice(t, it.price), was = art.title + art.body;
+      art.title = fix(art.title); art.body = fix(art.body); if (art.thumb) art.thumb = art.thumb.map(fix);
+      if (was !== art.title + art.body) log('글에 적힌 정확한 금액을 대략의 금액으로 바꿨습니다.');
+      if (!art.body.includes(it.price.key)) art.body = addPrice(art.body, it.price.text);
+      try { deals = await dealSection(it, log); } catch (e) { ctl.check(); log(`실거래가 표 없이 씁니다. ${e.message}`, 'warn'); }
+    }
+    art.body = addFacts(art.body, it, cfg.officeOn ? of : null, cfg.officeInfo, deals);
     if (!cfg.officeOn) log('중개사무소 정보 표는 넣지 않습니다. (설정에서 꺼짐)');
     if (it.strict) lacks.push(...it.missing, ...(cfg.officeOn ? OFFICE : []).filter(([, f]) => !(of[f] || '').trim()).map(([k]) => k));
     if (lacks.length) log(`법정 표시사항 중 빈 항목: ${lacks.join(', ')}. 표에 '확인 필요'로 적었으니 발행 전에 채워 주세요.`, 'warn');
@@ -779,10 +790,10 @@ async function runJob(job, cfg, last) {
     ed.placeMiss = cfg.placeMiss;
     ed.tels = (fmtTel(officeOf(cfg, job.listing).tel).match(/[\d-]{9,}/g) || []).map(t => t.replace(/\D/g, '')); // 누르면 전화가 걸리게 할 내 번호
     if (!cfg.boldKeyword) log('본문 키워드 굵게가 꺼져 있어 일반 글자로 씁니다.');
-    if (job.listing) { const t = cfg.tpl.slots[cfg.tpl.active]; log(`매물설명: ${cfg.desc?.no === job.listing.no && cfg.desc.edited && cfg.desc.text.trim() ? '직접 고쳐 둔 글' : cfg.tplMk && t?.body ? `템플릿 '${t.name || cfg.tpl.active + 1}'` : '설명 원문 그대로 (템플릿 사용 안 함)'}`); }
+    if (job.listing && !job.listing.info) { const t = cfg.tpl.slots[cfg.tpl.active]; log(`매물설명: ${cfg.desc?.no === job.listing.no && cfg.desc.edited && cfg.desc.text.trim() ? '직접 고쳐 둔 글' : cfg.tplMk && t?.body ? `템플릿 '${t.name || cfg.tpl.active + 1}'` : '설명 원문 그대로 (템플릿 사용 안 함)'}`); }
     const more = job.listing ? (job.source || '').trim() : ''; // 덧붙일 내용은 매물설명 바로 밑에 적은 그대로 넣는다
-    if (more) log(`덧붙일 내용 ${more.split('\n').filter(l => l.trim()).length}줄을 매물설명 밑에 넣습니다.`);
-    const problems = await ed.write(art.title, planBody(art.body, { ...media, memo: [descFor(cfg, job.listing).trim(), more].filter(Boolean).join('\n\n'), place: job.listing ? (cfg.placeOn ? job.listing.place : '') : cfg.spotOn ? cleanPlace(cfg.spotAddr) || cfg.spotName.trim() : '', shop: job.listing ? null : cfg.spotName.trim(), placeNote: job.listing ? cfg.placeNote : cfg.spotNote, placeEnd: !job.listing, shape: cfg.layoutOn ? { para: cfg.paraLen, min: cfg.lineMin, max: cfg.lineMax } : null }), cfg.boldKeyword ? art.keywords : []);
+    if (more) log(`덧붙일 내용 ${more.split('\n').filter(l => l.trim()).length}줄을 ${job.listing.info ? '글 앞부분' : '매물설명 밑'}에 넣습니다.`);
+    const problems = await ed.write(art.title, planBody(art.body, { ...media, memoHead: job.listing?.info ? '먼저 알아두면 좋은 내용' : undefined, memo: [job.listing?.info ? '' : descFor(cfg, job.listing).trim(), more].filter(Boolean).join('\n\n'), place: job.listing ? (cfg.placeOn ? job.listing.place : '') : cfg.spotOn ? cleanPlace(cfg.spotAddr) || cfg.spotName.trim() : '', shop: job.listing ? null : cfg.spotName.trim(), placeNote: job.listing ? cfg.placeNote : cfg.spotNote, placeEnd: !job.listing, shape: cfg.layoutOn ? { para: cfg.paraLen, min: cfg.lineMin, max: cfg.lineMax } : null }), cfg.boldKeyword ? art.keywords : []);
     for (const why of [job.hold, media.hold].filter(Boolean)) { problems.push(why); log(why, 'warn'); } // 빠진 것이 있으면 바로 발행하지 않고 임시저장한다
     if (lacks.length) problems.push('법정 표시사항 누락');
     let mode = cfg.publishMode;
