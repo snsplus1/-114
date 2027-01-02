@@ -45,3 +45,6 @@ export const fmtTel = text => (text || '').replace(/(?<![\d-])(?:0\d{1,3}|1[568]
   const d = m.replace(/\D/g, ''), p = d.match(/^(02|0[3-9]\d|01\d|050\d)(\d{3,4})(\d{4})$/) || d.match(/^(1\d{3})(\d{4})$/);
   return p ? p.slice(1).join('-') : m;
 });
+
+// 화면 읽기용으로 링크에 숨겨 둔 '새창 열림' 같은 글자를 뺀다.
+export const dropNewWin = t => (t || '').replace(/[ \t]*(?:[\[(（]\s*)?새\s?창(?:으로)?\s?(?:열림|열기|열립니다|이동)(?:\s*[\])）])?|[ \t]*[\[(（]\s*새\s?창\s*[\])）]/g, '');

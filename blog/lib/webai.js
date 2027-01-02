@@ -1,5 +1,6 @@
 // 웹 AI(제미나이, 클로드, 챗GPT)로 글쓰기. 제미나이는 입력, 전송, 복사까지 자동이고 나머지는 사용자가 직접 누른다.
 import { buildPrompt, parseArticle, pickLine, THUMB_RULE } from './gemini.js';
+import { dropNewWin } from './util.js';
 import { SEO_RULES, SEO_INFO, SEO_LISTING, fill } from './prompts.js';
 
 export const WEB_AI = {
@@ -31,7 +32,7 @@ export function htmlToText(html) {
     if (block) out.push('\n\n');
   };
   walk(new DOMParser().parseFromString(html, 'text/html').body);
-  return out.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return dropNewWin(out.join('')).replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 // 웹 검색을 쓴 답변에 붙는 출처 표시와 링크를 뺀다.

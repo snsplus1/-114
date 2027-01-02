@@ -1,4 +1,5 @@
 // 자료 출처: 검색 화면이나 목록 화면을 탭으로 열어, 화면에 보이는 글의 제목과 주소와 날짜만 읽는다.
+import { dropNewWin } from './util.js';
 const K = '{검색어}', enc = t => encodeURIComponent(t).replace(/%20/g, '+'), z = n => String(n).padStart(2, '0');
 const ymd = (t, sep) => { const d = new Date(t); return [d.getFullYear(), z(d.getMonth() + 1), z(d.getDate())].join(sep); };
 export const DAYS = [10, 30, 60, 90, 180];
@@ -34,22 +35,32 @@ export function urlKey(href) {
   } catch { return href; }
 }
 export const titleKey = t => t.replace(/^\s*(?:[([（][^)\]）]{1,12}[)\]）]\s*)+/, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase().slice(0, 40);
-// 목록에 없는 글만 앞에 더한다. 주소나 제목이 같으면 같은 글로 본다.
-export function mergeLeads(list, found) {
-  const urls = new Set(list.map(x => urlKey(x.url))), titles = new Set(list.map(x => titleKey(x.title))), add = [];
+// 기사가 아니라 사이트의 첫 화면인 주소 (검색 결과의 언론사 이름 링크 등)
+export function isHome(href) {
+  try { const u = new URL(href); return /^\/(?:(?:index|main|home|default)(?:\.\w+)?\/?)?$/i.test(u.pathname) && !/\d{3,}/.test(u.search + u.hash) && !/^#!?\/./.test(u.hash); } catch { return true; }
+}
+export const posted = x => !!x.done && !/임시저장|확인/.test(x.state || ''); // 발행했거나 예약한 자료
+// 가져온 글을 목록에 더한다. 이미 포스팅한 글만 빼고, 전에 가져온 글은 다시 보여 준다. 주소나 제목이 같으면 같은 글로 본다.
+export function mergeLeads(list, found, seen = Date.now()) {
+  const urls = new Map(list.map(x => [urlKey(x.url), x])), titles = new Map(list.map(x => [titleKey(x.title), x])), add = [], n = { added: 0, again: 0, done: 0 };
   for (const x of found) {
-    const u = urlKey(x.url), t = titleKey(x.title);
-    if (urls.has(u) || (t.length >= 8 && titles.has(t))) continue;
-    urls.add(u); titles.add(t); add.push(x);
+    const u = urlKey(x.url), t = titleKey(x.title), old = urls.get(u) || (t.length >= 8 && titles.get(t));
+    if (old) {
+      if (posted(old)) n.done++;
+      else if (old.seen !== seen) { n.again++; old.seen = seen; old.off = false; if (x.day) Object.assign(old, { day: x.day, last: x.last }); }
+      continue;
+    }
+    const y = { ...x, seen };
+    urls.set(u, y); titles.set(t, y); add.push(y); n.added++;
   }
-  return { list: [...add, ...list], added: add.length, same: found.length - add.length };
+  return { list: [...add, ...list], ...n };
 }
 
 // 출처 하나를 읽는다. 사람인지 확인하는 화면이 나오면 넘기지 않고 탭을 남겨 사용자가 직접 확인하게 한다.
 export async function readSource(src, word, days, ctl) {
   const w = word.trim(), to = Date.now(), from = to - days * 86400000, out = [];
   if (src.needWord && !w) throw new Error('검색어를 넣어 주세요.');
-  const tab = (await chrome.tabs.create({ url: 'about:blank', active: false })).id;
+  const tab = (await chrome.tabs.create({ url: 'about:blank', active: true })).id; // 가려진 탭은 느리게 열리므로 앞에 열어 둔다
   let keep = false;
   try {
     for (let p = 1; p <= src.pages; p++) {
@@ -60,8 +71,8 @@ export async function readSource(src, word, days, ctl) {
         const t = await chrome.tabs.get(tab).catch(() => { throw new Error('자료를 읽던 탭이 닫혔습니다.'); });
         if (t.pendingUrl || !/^https?:/.test(t.url || '') || (t.status !== 'complete' && i < 6)) { same = 0; continue; } // 광고나 그림이 덜 받아졌어도 3초 뒤에는 읽는다
         const [r] = await Promise.race([chrome.scripting.executeScript({ target: { tabId: tab }, func: pageItems, args: [src.only || ''] }).catch(() => []), new Promise(ok => setTimeout(ok, 5000, []))]);
-        if (r?.result?.robot) { keep = true; chrome.tabs.update(tab, { active: true }).catch(() => {}); throw new Error('사람인지 확인하는 화면이 나왔습니다. 열린 탭에서 직접 확인한 뒤 다시 눌러 주세요.'); }
-        const got = (r?.result?.items || []).filter(x => !src.own?.test(new URL(x.url).hostname) && !out.some(y => y.url === x.url)); // 앞쪽에서 읽은 글은 뺀다
+        if (r?.result?.robot) { keep = true; throw Object.assign(new Error('사람인지 확인하는 화면이 나왔습니다. 열린 탭에서 직접 확인한 뒤 다시 눌러 주세요.'), { tab }); }
+        const got = (r?.result?.items || []).map(x => ({ ...x, title: dropNewWin(x.title).trim() })).filter(x => x.title.length >= 10 && !isHome(x.url) && !src.own?.test(new URL(x.url).hostname) && !out.some(y => y.url === x.url)); // 앞쪽에서 읽은 글은 뺀다
         if (got.length > best.length) { best = got; same = 0; } else same++;
       }
       if (!best.length) break;
@@ -84,7 +95,8 @@ export function pageItems(only) {
     if (!/^https?:/.test(a.href) || a.closest('nav,header,footer,[role=navigation],[role=banner],[role=contentinfo]') || !shown(a)) continue;
     if (a.href.split('#')[0] === here && !/#[!/]/.test(a.href)) continue;
     const t = tidy((a.querySelector('[role=heading],h1,h2,h3,h4,dt,strong.title,.title,.tit,.subject') || a).textContent);
-    if (t.length < 10) continue;
+    const u = new URL(a.href), home = u.pathname === '/' && !/\d{3,}/.test(u.search + u.hash) && !/^#!?\/./.test(u.hash); // 언론사 이름처럼 첫 화면으로 가는 링크
+    if (home || t.replace(/새\s?창\s?(열림|열기)/g, '').trim().length < 10) continue;
     if (!found.has(a.href)) found.set(a.href, { a, title: t });
   }
   const all = [...found.values()], out = [];

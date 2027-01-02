@@ -527,9 +527,25 @@ export class Editor {
       await this.ctl.waitFor(async () => { found = await this.page('places'); if (named || pickPlace(found, query) >= 0) return true; await this.page('morePlaces'); return false; }, this.placeMiss === 'near' ? 1200 : 2500, 300);
       return found;
     };
+    // 아무 결과도 없으면 마지막 검색을 한 번 더 눌러 늦게 오는 결과를 기다린다
+    const late = async () => {
+      this.log('장소 검색 결과가 늦습니다. 조금 더 기다립니다.');
+      const got = ms => this.ctl.waitFor(async () => { const l = await this.page('places'); return l.length && l; }, ms, 300);
+      let l = await got(8000);
+      if (!l) { await this.page('press', SEL.placeSearch); l = await got(15000); }
+      return l || [];
+    };
     const run = async () => {
       if (!await this.click('map') && !await this.page('pressHidden', SEL.map)) return '장소 버튼을 찾지 못했습니다';
-      if (!await this.ctl.waitFor(() => this.page('locate', SEL.placeInput), 6000, 200)) return '장소 검색 칸이 열리지 않았습니다';
+      // 인터넷이 느린 곳에서는 장소 창과 검색 결과가 10초 넘게 걸리기도 한다
+      const opened = ms => this.ctl.waitFor(() => this.page('locate', SEL.placeInput), ms, 200);
+      if (!await opened(6000)) {
+        this.log('장소 창이 늦게 열립니다. 조금 더 기다립니다.');
+        if (!await opened(14000)) {
+          if (!await this.click('map')) await this.page('pressHidden', SEL.map);
+          if (!await opened(15000)) return '장소 검색 칸이 열리지 않았습니다. 인터넷이 느리면 잠시 뒤 다시 해 주세요';
+        }
+      }
       await this.ctl.sleep(400);
       // 주소 자체가 결과에 나올 때까지 '서울 성동구 …'처럼 짧은 시 이름, 동과 번지, 전체 주소, 추천 주소, 도로명 순으로 찾는다. 업체는 고르지 않는다.
       const [city, ...rest] = query.split(' '), near = [shortCity(city), ...rest].join(' ');
@@ -540,6 +556,7 @@ export class Editor {
         const byAddr = isAddress(query) ? tries.slice(0, 3).map(t => t[0]) : [query];
         const first = async () => { for (const q of byAddr) { const l = await search(q); if (l?.length) return l; } return []; };
         found = await first();
+        if (!found.length) found = await late();
         if (shop) {
           k = findShop(found, shop);
           for (let i = 0; i < 4 && k < 0 && found.length; i++) { // 아래쪽 결과까지 펼쳐 본다
@@ -562,6 +579,7 @@ export class Editor {
       for (let i = 0; !named && i < tries.length && k < 0; i++) {
         found = await search(...tries[i]);
         if (!found) return '장소 검색어가 입력되지 않았습니다';
+        if (!found.length && !seen.length && i === tries.length - 1) found = await late();
         if (found.length) seen.push([tries[i][0], found]);
         k = pickPlace(found, query, road);
         // 네이버는 번지로 찾아도 도로명 주소로 보여 준다. 결과가 나왔으면 다시 찾지 않고 이 목록에서 바로 고른다: 한 건물에 모여 있으면 그 건물, 아니면 첫 장소
@@ -601,13 +619,13 @@ export class Editor {
       if (!await this.page('addPlace', k)) return '장소 추가 버튼을 찾지 못했습니다';
       await this.ctl.sleep(700);
       if (!await this.click('placeConfirm', '확인')) return '장소 확인 버튼을 찾지 못했습니다';
-      let ok = await this.ctl.waitFor(inBody, 5000, 250);
+      let ok = await this.ctl.waitFor(inBody, 12000, 250);
       if (!ok && await this.page('count', SEL.placeInput)) { // 눌리지 않았으면 추가와 확인을 마우스로 다시 누른다
         this.log('장소가 들어가지 않아 추가와 확인을 다시 누릅니다.');
         const p = await this.page('addSpot', k);
         if (p) { await this.clickAt(p); await this.ctl.sleep(900); }
         await this.page('press', SEL.placeConfirm, '확인');
-        ok = await this.ctl.waitFor(inBody, 8000, 250);
+        ok = await this.ctl.waitFor(inBody, 15000, 250);
       }
       if (!ok) return '추가와 확인을 눌렀지만 장소가 본문에 들어가지 않았습니다';
       this.log(`장소 추가: ${found[k].slice(0, 60)}${road ? ' (번지로 찾은 건물입니다)' : ''}`, 'ok');

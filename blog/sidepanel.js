@@ -1,5 +1,5 @@
 import { PERSONAS, PRESETS, DEFAULT_IMAGE_PROMPT } from './lib/prompts.js';
-import { fmtTel, Control, StopError, base64ToBlob } from './lib/util.js';
+import { fmtTel, Control, StopError, base64ToBlob, dropNewWin } from './lib/util.js';
 import { loadSettings, saveSettings, putFiles, getFiles, delFiles } from './lib/store.js';
 import { collect } from './lib/scraper.js';
 import { TEXT_MODELS, IMAGE_MODELS, listModels, writeArticle, thumbText, splitTitle, fitLine, makeImage, imagePromptFor, boldWords, basePrompt, missingKeys, titleKeys, traits } from './lib/gemini.js';
@@ -741,6 +741,7 @@ async function runJob(job, cfg, last) {
   let art;
   if (WEB_AI[cfg.engine]) art = await askWeb(args, job);
   else { log(`AI가 글을 쓰는 중입니다. (${cfg.model})`); art = await writeArticle(args, ctl, log); }
+  art.title = dropNewWin(art.title).trim(); art.body = dropNewWin(art.body);
   const miss = missingKeys(art), keys = titleKeys(art.title);
   if (miss.length) log(`본문에 없는 제목 키워드: ${miss.join(', ')}. 발행 전에 확인해 주세요.`, 'warn');
   else if (keys.length) log(`제목 키워드가 본문에 모두 들어갔습니다: ${keys.join(', ')}`, 'ok');

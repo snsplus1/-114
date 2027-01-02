@@ -1,6 +1,7 @@
 // 주소에 있는 글의 본문만 가져온다. 메뉴, 광고, 댓글은 뺀다.
 import { htmlToText } from './webai.js';
 import { parseLandUrl } from './land.js';
+import { dropNewWin } from './util.js';
 
 export const LINK_MAX = 12000;
 const LAND_MSG = '네이버 부동산 주소입니다. 매물 글은 위의 [네이버부동산] 버튼에서 써 주세요.';
@@ -91,6 +92,7 @@ export async function readLink(u, ctl) {
     }
     const text = best ? htmlToText(best.html).replace(/[\u200b\u200c\ufeff]/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/^https?:\/\/\S{60,}$/gm, '').replace(/\n{3,}/g, '\n\n').trim() : '';
     if (text.replace(/\s/g, '').length < 100) throw new Error('이 주소에서 본문을 찾지 못했습니다. 로그인이 필요하거나, 글이 그림으로 되어 있거나, 목록 화면일 수 있습니다. 본문을 복사해 아래 칸에 직접 붙여 넣어도 됩니다.');
+    best.title = dropNewWin(best.title).trim();
     const full = `제목: ${best.title}\n\n${text}`;
     return { title: best.title, site: /blog\.naver\.com$/.test(at.hostname) ? '네이버 블로그' : best.site.replace(/^(Daum|다음|네이버 뉴스|Naver)\s*\|\s*/i, '') || at.hostname.replace(/^(www|m)\./, ''), text: full.slice(0, LINK_MAX), cut: full.length > LINK_MAX };
   } finally { chrome.tabs.remove(tab).catch(() => {}); }
